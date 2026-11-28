@@ -285,13 +285,26 @@ página nunca tinha devolução, e o agente ou roteador fora dela fazia a sessã
 atenda. O `SCAN_LIMIT` das conversas e o `ASSIGNMENT_EVENT_LIMIT` não mudaram. Teste:
 `tests/unit/crons-de-devolucao-leem-tudo.test.ts`.
 
+Os dois crons de catálogo e o de lembrete (MIA-376, 28/11/2026): `sync-model-catalog` lê o catálogo
+conhecido da OpenRouter em `ai_models` (660 linhas na produção em 28/11, e só cresce);
+`catalog-feed-sync` lê o catálogo da empresa em `catalog_products` (o maior tinha 318 produtos);
+`task-reminder` lê os avisos já gravados das tarefas da rodada em `agent_inbox_items` (a varredura de
+28/11 trazia 10 tarefas e 5 avisos, mas cada tarefa ganha um aviso a cada responsável e prazo novos).
+Os três paginam por `id`. Antes, o modelo fora da primeira página que saiu da origem nunca era
+aposentado, o produto fora dela parecia novo e era gravado de novo, e a ocasião fora dela parecia nunca
+avisada. Cortada ou ilegível: no catálogo de modelos a rodada sai 500 antes de qualquer escrita; no
+catálogo por feed a fonte falha sem tocar no catálogo (a falha fica na fonte e conta para o aviso, como
+qualquer outra) e as outras fontes seguem; no lembrete a rodada sai 500 e ninguém é avisado. O
+`LIMITE_DA_VARREDURA`, o prazo do lembrete e a regra de sincronização não mudaram. Teste:
+`tests/unit/crons-de-catalogo-e-lembrete-leem-tudo.test.ts`.
+
 **O que a cerca não vê.** `rpc(...)`, o `workers/` da raiz, se o teto que existe é o certo (um
 `.limit(5000)` passa e devolve 1000) e se a ordem da paginação é estável. Esses ficam com a revisão.
 
 ```bash
 npx vitest run tests/unit/leitura-sem-teto-em-worker-e-cron.test.ts lib/leitura/todas-as-paginas.test.ts \
   tests/unit/crons-de-proposta-leem-tudo.test.ts tests/unit/crons-de-automacao-por-tempo-leem-tudo.test.ts \
-  tests/unit/crons-de-devolucao-leem-tudo.test.ts
+  tests/unit/crons-de-devolucao-leem-tudo.test.ts tests/unit/crons-de-catalogo-e-lembrete-leem-tudo.test.ts
 ```
 
 ---

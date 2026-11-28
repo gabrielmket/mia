@@ -111,15 +111,6 @@ const CONHECIDAS: readonly Conhecida[] = [
     motivo: "As conexões do Outlook saudáveis da instalação inteira; cresce com usuários.",
   },
   {
-    arquivo: `${CRON}/catalog-feed-sync/route.ts`,
-    tabela: "catalog_products",
-    quantas: 1,
-    classe: "a trocar",
-    motivo:
-      "O catálogo inteiro de uma empresa, comparado com o feed. Com mais de 1000 produtos, o que " +
-      "ficasse fora da página pareceria novo e seria gravado de novo.",
-  },
-  {
     arquivo: `${CRON}/contact-avatars/route.ts`,
     tabela: "channel_sessions",
     quantas: 1,
@@ -214,28 +205,11 @@ const CONHECIDAS: readonly Conhecida[] = [
     motivo: "Trocada por `lerTodasAsPaginas` no PR #168 (MIA-320), que entra na .120.",
   },
   {
-    arquivo: `${CRON}/sync-model-catalog/route.ts`,
-    tabela: "ai_models",
-    quantas: 1,
-    classe: "a trocar",
-    motivo:
-      "O catálogo de modelos da plataforma, que só cresce (o aposentado fica marcado). Com mais de " +
-      "1000, o que ficasse fora da página pareceria novo.",
-  },
-  {
     arquivo: `${CRON}/task-reminder/route.ts`,
     tabela: "user_organizations",
     quantas: 1,
     classe: "teto natural",
     motivo: "Os vínculos dos responsáveis de até 200 tarefas (`LIMITE_DA_VARREDURA`).",
-  },
-  {
-    arquivo: `${CRON}/task-reminder/route.ts`,
-    tabela: "agent_inbox_items",
-    quantas: 1,
-    classe: "a trocar",
-    motivo:
-      "Os avisos de até 200 tarefas, mas vários por tarefa (um por prazo e responsável): passa de 1000.",
   },
   {
     arquivo: `${CRON}/varredura-de-avisos/route.ts`,
