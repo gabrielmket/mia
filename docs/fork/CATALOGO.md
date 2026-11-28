@@ -246,14 +246,16 @@ fluxo pula a passada).
 **A cerca.** `tests/unit/leitura-sem-teto-em-worker-e-cron.test.ts` lê o código pela árvore do
 TypeScript e reprova leitura sem teto fora da lista `CONHECIDAS`. Cada entrada da lista tem arquivo,
 tabela, quantas leituras e a classe: **teto natural** (o conjunto é pequeno por construção e o motivo
-diz qual é o teto), **a trocar** (cresce com a empresa ou com a instalação e hoje ainda cabe) ou
-**resolvido** (já trocado num PR que ainda não entrou). A lista só encolhe: trocou uma leitura,
-baixe o número ou apague a entrada no mesmo PR.
+diz qual é o teto) ou **resolvido** (já trocado num PR que ainda não entrou). A lista só encolhe:
+trocou uma leitura, baixe o número ou apague a entrada no mesmo PR.
 
-**Quando trocar um "a trocar".** Ao mexer no arquivo, ou antes, quando a contagem só leitura na
-produção (skill `mia-implantacao`, seção 2) mostrar a tabela perto de 1000 linhas no recorte que a
-leitura pega. Em 27/11/2026 (MIA-340) só as duas leituras de inscrições encerradas do
-`lib/followup/silence-sweep.ts` (pausa de reentrada e cooldown) passavam de 1000, e foram trocadas.
+**Não há mais "a trocar".** Havia uma terceira classe, para o conjunto que cresce com a empresa ou com
+a instalação e ainda cabia em 1000 linhas por sorte do tamanho. Eram 25 quando a cerca nasceu
+(MIA-340, 27/11/2026); a MIA-383 trocou as últimas 6 e a classe saiu do tipo. Daqui em diante,
+leitura nova sem teto num worker ou cron só entra na lista como **teto natural**, com o motivo que diz
+qual é o teto. Conjunto que cresce lê com `lerTodasAsPaginas` e falha fechado quando vem cortado. Em
+27/11/2026 só as duas leituras de inscrições encerradas do `lib/followup/silence-sweep.ts` (pausa de
+reentrada e cooldown) passavam de 1000 na produção, e foram trocadas primeiro.
 
 **Trocadas depois, por área.** Os três crons de proposta (MIA-367, 28/11/2026):
 `proposal-promised-not-created` passou a FILTRAR antes de paginar (só as promessas vencidas com
@@ -298,13 +300,31 @@ qualquer outra) e as outras fontes seguem; no lembrete a rodada sai 500 e ningu�
 `LIMITE_DA_VARREDURA`, o prazo do lembrete e a regra de sincronização não mudaram. Teste:
 `tests/unit/crons-de-catalogo-e-lembrete-leem-tudo.test.ts`.
 
+As últimas seis (MIA-383, 28/11/2026), de 0 a 68 linhas na produção, todas da instalação inteira:
+o sweep de silêncio lê os fluxos ativos em `followup_flow_pointers`; `agenda-microsoft-sync` lê as
+conexões saudáveis do Outlook em `mia_agenda_microsoft_conexoes`; `contact-proposals-watcher` lê as
+propostas vencidas das duas filas (`contact_field_proposals` e `lead_field_proposals`) para montar a
+lista de empresas; `kb-conversations-batch` lê os agentes ativos em `ai_agents`; `recurring-entries`
+lê os moldes ativos em `recurring_entries`. Todos paginam por `id`, menos os agentes, que paginam por
+`created_at` com desempate por `id`: o "primeiro ativo" de cada empresa, o único que é ingerido, passa
+a ser o mais antigo, e não o que a ordem física da tabela desse. Antes, o fluxo, a conta, a empresa e
+o molde depois da linha 1000 ficavam de fora sem erro. Cortada ou ilegível: o sweep lança (a
+varredura inteira falha na passada) e os quatro crons saem 500 antes de qualquer efeito. A fila do
+card ilegível continua sem congelar a do contato (o clone antigo sem a tabela); cortada, derruba a
+rodada. O `ORG_LIMIT`, os tetos do Outlook, o prazo dos lançamentos e o critério das propostas não
+mudaram. Fica de fora a leitura dos vínculos em `lib/agenda/google/membros.ts`
+(`apenasDeMembrosAtivos`, fora do escopo da cerca): com mais de 1000 vínculos ela também corta, e
+a conta que cai fora é tratada como de quem saiu (não sincroniza, que é o lado seguro). Teste:
+`tests/unit/crons-e-silencio-leem-tudo.test.ts`.
+
 **O que a cerca não vê.** `rpc(...)`, o `workers/` da raiz, se o teto que existe é o certo (um
 `.limit(5000)` passa e devolve 1000) e se a ordem da paginação é estável. Esses ficam com a revisão.
 
 ```bash
 npx vitest run tests/unit/leitura-sem-teto-em-worker-e-cron.test.ts lib/leitura/todas-as-paginas.test.ts \
   tests/unit/crons-de-proposta-leem-tudo.test.ts tests/unit/crons-de-automacao-por-tempo-leem-tudo.test.ts \
-  tests/unit/crons-de-devolucao-leem-tudo.test.ts tests/unit/crons-de-catalogo-e-lembrete-leem-tudo.test.ts
+  tests/unit/crons-de-devolucao-leem-tudo.test.ts tests/unit/crons-de-catalogo-e-lembrete-leem-tudo.test.ts \
+  tests/unit/crons-e-silencio-leem-tudo.test.ts
 ```
 
 ---

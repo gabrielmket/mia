@@ -30,6 +30,7 @@ import type { NextRequest } from "next/server";
 import { ok, fail } from "@/lib/api/wrappers";
 import { vencePropostasDeDado } from "@/lib/contacts/proposta-de-dado";
 import { vencePropostasDeCampo } from "@/lib/leads/proposta-de-campos-por-documento";
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { autorizaCron } from "@/lib/auth/cron-auth";
@@ -38,6 +39,14 @@ export const dynamic = "force-dynamic";
 
 /** Teto por invocação — a próxima passada pega o resto. */
 const ORG_LIMIT = 50;
+
+/**
+ * FORK MIA (MIA-383) — quantas páginas de 1000 as propostas vencidas de CADA
+ * fila podem ocupar. A rodada de hora em hora vence o que acha, então a fila
+ * fica perto de zero; 50 mil é folga para uma parada longa do agendador.
+ * Passou disso, a rodada falha FECHADA (500, nada vence).
+ */
+const PAGINAS_DAS_PROPOSTAS = 50;
 
 async function handle(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
@@ -51,14 +60,29 @@ async function handle(req: NextRequest): Promise<Response> {
 
   // Só quem TEM proposta vencida. Varrer todas as organizações a cada hora para
   // não achar nada é custo sem informação.
-  const { data: rows, error } = await admin
-    .from("contact_field_proposals")
-    .select("organization_id")
-    .eq("status", "pending")
-    .lt("expires_at", agora.toISOString());
+  //
+  // FORK MIA (MIA-383) — as duas filas são lidas INTEIRAS, página a página, na
+  // ordem de `id`. Antes eram leituras sem `range`: o PostgREST corta em 1000
+  // linhas sem avisar, e a empresa cujas propostas vencidas caíssem todas depois
+  // da linha 1000 nunca entrava na lista (a mesma forma do observador de risco,
+  // MIA-320). Leitura cortada, de qualquer das duas filas: 500 antes de vencer
+  // qualquer proposta, em vez de tratar as primeiras empresas como todas.
+  const vencidasDaFila = (tabela: "contact_field_proposals" | "lead_field_proposals") =>
+    lerTodasAsPaginas<{ organization_id: string }>(
+      (de, ate, pedirContagem) =>
+        admin
+          .from(tabela)
+          .select("organization_id", pedirContagem ? { count: "exact" } : undefined)
+          .eq("status", "pending")
+          .lt("expires_at", agora.toISOString())
+          .order("id", { ascending: true })
+          .range(de, ate),
+      { paginasMaximas: PAGINAS_DAS_PROPOSTAS },
+    );
+  const doContato = await vencidasDaFila("contact_field_proposals");
 
-  if (error) {
-    logger.error("[contact-proposals-watcher] query falhou", { error: error.message, requestId });
+  if (doContato.erro) {
+    logger.error("[contact-proposals-watcher] query falhou", { error: doContato.erro, requestId });
     return fail("internal_error", "Failed to list organizations.", 500, { requestId });
   }
 
@@ -71,26 +95,33 @@ async function handle(req: NextRequest): Promise<Response> {
   // entrypoint do scheduler e já paga o custo de acordar de hora em hora; uma
   // rota nova custaria uma linha de crontab, um teste de rota agendada e mais
   // uma coisa para o self-hoster esquecer.
-  const { data: rowsDoCard, error: erroDoCard } = await admin
-    .from("lead_field_proposals")
-    .select("organization_id")
-    .eq("status", "pending")
-    .lt("expires_at", agora.toISOString());
+  const doCard = await vencidasDaFila("lead_field_proposals");
 
-  if (erroDoCard) {
+  if (doCard.erro) {
     // Falha aqui NÃO derruba o vencimento das propostas de dado do contato (as
     // de cima já foram lidas): uma tabela que ainda não existe num clone antigo
     // não pode congelar a fila que já rodava.
     logger.error("[contact-proposals-watcher] query do card falhou", {
-      error: erroDoCard.message,
+      error: doCard.erro,
       requestId,
     });
   }
 
+  // FORK MIA (MIA-383) — cortada não é o mesmo que ilegível: a tabela existe e
+  // tem mais do que coube, e seguir com o recorte trataria metade como tudo.
+  if (doContato.truncado || doCard.truncado) {
+    logger.error("[contact-proposals-watcher] leitura das propostas cortada", {
+      contato: doContato.linhas.length,
+      card: doCard.linhas.length,
+      requestId,
+    });
+    return fail("internal_error", "Failed to list organizations.", 500, { requestId });
+  }
+
   const orgs = [
     ...new Set([
-      ...((rows ?? []) as Array<{ organization_id: string }>).map((r) => r.organization_id),
-      ...((rowsDoCard ?? []) as Array<{ organization_id: string }>).map((r) => r.organization_id),
+      ...doContato.linhas.map((r) => r.organization_id),
+      ...doCard.linhas.map((r) => r.organization_id),
     ]),
   ].slice(0, ORG_LIMIT);
 
