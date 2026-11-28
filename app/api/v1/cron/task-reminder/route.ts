@@ -92,6 +92,7 @@ import { contatosDonosDosExtras } from "@/lib/channels/contato-por-telefone";
 import { phoneLookupVariants } from "@/lib/channels/phone-variants";
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { recursoOcioso } from "@/lib/cron/piso-ocioso";
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
 import { logger } from "@/lib/logger";
 import { truncar } from "@/lib/notifications/push_payload";
 import { enviarPushAoUsuario } from "@/lib/notifications/web_push";
@@ -122,6 +123,16 @@ const MAIOR_JANELA_MIN = Math.max(...ANTCEDENCIAS_DE_TAREFA_MIN);
 
 /** Teto de tarefas examinadas por rodada. */
 const LIMITE_DA_VARREDURA = 200;
+
+/**
+ * FORK MIA (MIA-376) — quantas páginas de 1000 os avisos já gravados das
+ * tarefas da rodada podem ocupar. Em 28/11/2026 a varredura da produção trazia
+ * 10 tarefas e 5 avisos, no máximo 1 por tarefa; mas a tarefa ganha um aviso
+ * novo a cada responsável e prazo novos (#3639), e são até 200 por rodada. 10
+ * mil (50 por tarefa) é folga larga. Passou disso, a rodada falha FECHADA (500,
+ * ninguém avisado) em vez de tratar os primeiros avisos como todos.
+ */
+const PAGINAS_DOS_AVISOS = 10;
 
 /**
  * Até quando uma vencida ainda é candidata a `task_overdue`.
@@ -406,13 +417,26 @@ async function rodar(admin: ReturnType<typeof createAdminClient>, requestId: str
   // originou o aviso (`task_reminder_due_at`, 9038) e o responsável que o
   // recebeu (`para_user_id`, 0689) vêm junto, senão o aviso antigo de um prazo
   // ou de uma pessoa cobre o prazo/pessoa novo.
-  const { data: avisos, error: erroAvisos } = await admin
-    .from("agent_inbox_items")
-    .select("kind, ref_id, para_user_id, task_reminder_due_at")
-    .in("ref_id", linhas.map((t) => t.id))
-    .in("kind", [...TIPOS_DE_AVISO_DE_TAREFA]);
-  if (erroAvisos) throw new Error(`query_avisos_failed: ${erroAvisos.message}`);
-  const jaAvisados = chavesJaAvisadas((avisos ?? []) as AvisoGravado[]);
+  //
+  // FORK MIA (MIA-376) — os avisos INTEIROS, página a página, na ordem de `id`.
+  // Antes era uma leitura só, sem `range`: o PostgREST corta em 1000 linhas sem
+  // avisar, e a ocasião fora da página pareceria nunca avisada (aviso repetido).
+  // Erro ou leitura cortada lança: a rodada falha inteira e não avisa ninguém.
+  const idsDasTarefas = linhas.map((t) => t.id);
+  const avisos = await lerTodasAsPaginas<AvisoGravado>(
+    (de, ate, pedirContagem) =>
+      admin
+        .from("agent_inbox_items")
+        .select("kind, ref_id, para_user_id, task_reminder_due_at", pedirContagem ? { count: "exact" } : undefined)
+        .in("ref_id", idsDasTarefas)
+        .in("kind", [...TIPOS_DE_AVISO_DE_TAREFA])
+        .order("id", { ascending: true })
+        .range(de, ate),
+    { paginasMaximas: PAGINAS_DOS_AVISOS },
+  );
+  if (avisos.erro) throw new Error(`query_avisos_failed: ${avisos.erro}`);
+  if (avisos.truncado) throw new Error(`query_avisos_cortada: ${avisos.linhas.length} linhas`);
+  const jaAvisados = chavesJaAvisadas(avisos.linhas);
 
   const decididos = lembretesDaRodada({ tarefas: linhas, preferencias, jaAvisados, membrosAtivos }, agora);
   let avisadas = 0;

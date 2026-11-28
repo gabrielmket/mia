@@ -223,11 +223,21 @@ export async function GET(req: NextRequest): Promise<Response> {
    * É a régua das abas em que alguém AGE, e a única saída da fábrica que TEM
    * `count`. A aba "Pessoal" (#4434) também passa por aqui, com o `pessoalVisivel`
    * — o repasse conferido na revisão continua byte a byte igual.
+   *
+   * FORK MIA (MIA-380): `limit(0)`, porque o `head` não poupa o banco. O PostgREST
+   * monta DUAS leituras com o mesmo `where`: a página (`pgrst_source`, com o
+   * `LIMIT` do `max_rows`, 1000) e o total (`pgrst_source_count`). O `head` só
+   * descarta o corpo depois. Na Fila e no Automático o `where` chama
+   * `comando_da_conversa` linha a linha, e a conta saía em dobro: medido na
+   * produção em 28/11, 1,57 s com a página e 0,82 s sem ela, o mesmo total. Com
+   * `limit=0` o Postgres nem abre a página, e o número continua vindo do
+   * `pgrst_source_count`: o `Content-Range` traz só o total (asterisco, barra,
+   * total), lido igual pelo supabase-js. Nada muda na tela.
    */
   const countExact = (
     filtrosDaAba: readonly FiltroDeContagem[] = auxiliares,
     pessoalVisivel?: readonly string[],
-  ) => consultaCom({ count: "exact", head: true }, filtrosDaAba, pessoalVisivel);
+  ) => consultaCom({ count: "exact", head: true }, filtrosDaAba, pessoalVisivel).limit(0);
   /**
    * As LINHAS das pastas de histórico — no máximo `TETO_DAS_PASTAS`, sem `count`.
    *

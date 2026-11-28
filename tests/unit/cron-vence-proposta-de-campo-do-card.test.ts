@@ -35,12 +35,17 @@ vi.mock("@/lib/auth/cron-auth", () => ({ autorizaCron: () => true }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (tabela: "contact_field_proposals" | "lead_field_proposals") => {
+      // FORK MIA (MIA-383): as filas vêm página a página (`order` + `range`), e
+      // a página depois da última linha vem vazia, que é o que prova o fim.
+      let de = 0;
       const b = {
         select: () => b,
         eq: () => b,
         lt: () => b,
+        order: () => b,
+        range: (inicio: number) => ((de = inicio), b),
         then: (ok: (r: { data: unknown; error: null }) => unknown) =>
-          Promise.resolve({ data: h.orgsPorTabela[tabela], error: null }).then(ok),
+          Promise.resolve({ data: h.orgsPorTabela[tabela].slice(de), error: null }).then(ok),
       };
       return b;
     },
