@@ -28,7 +28,16 @@ const composes = fs
   .readdirSync(RAIZ)
   .filter((f) => /^docker-compose.*\.ya?ml$/.test(f))
   .map((f) => ({ arquivo: f, texto: fs.readFileSync(path.join(RAIZ, f), "utf8") }))
-  .filter(({ texto }) => texto.includes("WAHA_API_KEY_SHA512"));
+  // FORK MIA: "compose que entrega a chave" é o que cita o nome FORA de comentário. O
+  // `docker-compose.easypanel.yml` só o cita num comentário que explica por que ele leva a
+  // chave em texto puro pelo `env_file` (o WAHA confere literal); a seleção pelo texto inteiro
+  // o arrastava para a régua sem que ele entregue o hash. Compose novo que entregue o hash
+  // continua entrando sozinho.
+  .filter(({ texto }) =>
+    texto
+      .split("\n")
+      .some((l) => !l.trimStart().startsWith("#") && l.includes("WAHA_API_KEY_SHA512")),
+  );
 
 describe("a chave do WAHA chega ao contêiner como hash declarado", () => {
   it("existe ao menos um compose que entrega a chave (a varredura não está cega)", () => {

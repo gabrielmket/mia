@@ -990,15 +990,17 @@ const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
     motivo:
       "endpoint da Bot API do Telegram (canal nativo do #3440): é para onde `lib/channels/bot/credentials.ts` envia `sendMessage` e registra o webhook. Endpoint padrão fixo de propósito — instalação que não configura nada tem de funcionar —, com override por TELEGRAM_API_BASE_URL para a prova em tela.",
   },
+  // FORK MIA — as duas agendas do Outlook convivem (docs/fork/agenda-microsoft.md, seção 10), e o
+  // objeto não aceita a mesma chave duas vezes: uma entrada por domínio, com os dois usos no motivo.
   "graph.microsoft.com": {
     categoria: "FORNECEDOR",
     motivo:
-      "API da Microsoft que a agenda do Outlook lê (#1754). O aplicativo é do cliente; o domínio é do fornecedor.",
+      "API da Microsoft que a agenda do Outlook lê (#1754). O aplicativo é do cliente; o domínio é do fornecedor. FORK MIA: é também a Graph da nossa agenda do Outlook (calendários, eventos, assinaturas de mudança e a reunião do Teams), com a raiz em lib/agenda-mia/microsoft/enderecos.ts; o app é o que a instalação registrou no Azure.",
   },
   "login.microsoftonline.com": {
     categoria: "FORNECEDOR",
     motivo:
-      "consentimento e token do OAuth da Microsoft para a agenda do Outlook (`lib/agenda/microsoft/oauth.ts`).",
+      "consentimento e token do OAuth da Microsoft para a agenda do Outlook (`lib/agenda/microsoft/oauth.ts`). FORK MIA: é também a identidade da nossa agenda do Outlook (`lib/agenda-mia/microsoft/`): a tela de consentimento para onde o usuário é REDIRECIONADO, o endpoint de token e o link de aprovação do TI da empresa, o par de `accounts.google.com` + `oauth2.googleapis.com`.",
   },
   "www.googleapis.com": {
     categoria: "FORNECEDOR",
@@ -1014,17 +1016,6 @@ const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
     categoria: "FORNECEDOR",
     motivo:
       "endpoint da Google Ads API, para onde `lib/plataformas-de-anuncio/google/conversions.ts` reporta a venda de volta ao anúncio que trouxe o lead. Irmão de `graph.facebook.com` no eixo da Meta: é contrato do fornecedor, não escolha nossa — a conta de anúncios é do cliente, o domínio é do Google.",
-  },
-  // FORK MIA — a agenda do Outlook e a reunião do Teams (docs/fork/agenda-microsoft.md).
-  "graph.microsoft.com": {
-    categoria: "FORNECEDOR",
-    motivo:
-      "endpoint da Graph da Microsoft que a agenda do Outlook usa (calendários, eventos, assinaturas de mudança e a reunião do Teams). O app é o que a instalação registrou no Azure; o domínio é do fornecedor. A raiz mora em lib/agenda-mia/microsoft/enderecos.ts.",
-  },
-  "login.microsoftonline.com": {
-    categoria: "FORNECEDOR",
-    motivo:
-      "plataforma de identidade da Microsoft: a tela de consentimento para onde o usuário é REDIRECIONADO, o endpoint de token e o link de aprovação do TI da empresa. O par de `accounts.google.com` + `oauth2.googleapis.com` no fluxo da agenda do Outlook.",
   },
   "accounts.google.com": {
     categoria: "FORNECEDOR",

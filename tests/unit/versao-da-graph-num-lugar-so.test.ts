@@ -52,7 +52,7 @@ const MODULO_UNICO = path.join("lib", "graph-version.ts");
  * regra é a mesma, com o lugar próprio dela: só este arquivo escreve o número,
  * e ele não pode citar a Graph da Meta (conferido no caso abaixo).
  */
-const MODULO_UNICO_DA_MICROSOFT = path.join("lib", "agenda", "microsoft", "enderecos.ts");
+const MODULO_UNICO_DA_MICROSOFT = path.join("lib", "agenda-mia", "microsoft", "enderecos.ts");
 
 /** Onde mora código que chama a Graph valendo. */
 const ONDE_PROCURAR = ["app", "lib", "components", "hooks", "workers", "scripts"];

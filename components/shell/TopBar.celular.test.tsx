@@ -91,6 +91,16 @@ vi.mock("./AlertsBell", () => ({
   ),
 }));
 vi.mock("./AvisoDePropostaEmDestaque", () => ({ AvisoDePropostaEmDestaque: () => null }));
+// FORK MIA (.88): o botão "Assistente" mora no grupo da direita, ao lado do sino,
+// e lê `useAuth().user`, que o dublê acima não traz. Entra como a marca de 44px
+// que ele ocupa abaixo de `xl` (só o ícone), para a conta do espaço seguir honesta.
+vi.mock("@/components/assistente/BotaoDoAssistente", () => ({
+  BotaoDoAssistente: () => (
+    <button type="button" data-testid="botao-do-assistente" aria-label="Assistente" className="h-11 px-2">
+      assistente
+    </button>
+  ),
+}));
 vi.mock("@/components/modulo/PainelDoModulo", () => ({
   PainelDoModuloProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   BotaoDoPainelDoModulo: () => null,
