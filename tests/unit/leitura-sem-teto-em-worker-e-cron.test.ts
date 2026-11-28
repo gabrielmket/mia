@@ -72,7 +72,7 @@ import { arquivosDeCodigo, caminhoRelativo } from "./helpers/varrer-codigo";
  *     1000 vale para ela também. Fica para a régua seguinte;
  *   · o `workers/` da raiz (agente, voz, sentimento): fora do escopo da
  *     MIA-340, que é `lib/` de worker e sweep e as rotas de cron;
- *   · o resto de `lib/agenda` e de `lib/channels` (MIA-385): quase tudo é de
+ *   · o resto de `lib/agenda` e de `lib/channels` (MIA-385 e MIA-389): quase tudo é de
  *     tela ou lê por id de UMA empresa, e classificar as 50 leituras de lá
  *     uma a uma é trabalho de uma parte própria. As que liam a empresa ou a
  *     instalação inteira no caminho de um cron foram trocadas e entraram aqui
@@ -159,6 +159,56 @@ const CONHECIDAS: readonly Conhecida[] = [
     classe: "teto natural",
     motivo:
       "Os números de UMA empresa, pelos ids das quedas lidas ou das importações lidas com `.limit(LOTE_DE_PREPARO)` (50).",
+  },
+  // ── MIA-389: coexistência, histórico e avisos dos leads da Meta (28/11/2026) ─
+  // As três leituras de `messages` e as duas de pedidos da coexistência têm o
+  // teto numa trava ÚNICA do banco, e `sincronizacoes-leem-tudo-parte-8.test.ts`
+  // reprova se a trava ou o tamanho do lote mudarem.
+  {
+    arquivo: "lib/channels/historico/rodada.ts",
+    tabela: "messages",
+    quantas: 2,
+    classe: "teto natural",
+    motivo:
+      "Lote de no máximo `IDS_POR_LOTE` (100) `external_id` de UMA empresa por `buscaEmLotes`, e a unique `messages_org_external_id_unique` (organization_id, external_id) dá no máximo uma mensagem por id. `buscaEmLotesSemTeto` não serve: não tem o `bytesPorLote` que o `external_id` pede (414 do Kong).",
+  },
+  {
+    arquivo: "lib/channels/meta/coexistencia/gravar-lote.ts",
+    tabela: "messages",
+    quantas: 1,
+    classe: "teto natural",
+    motivo:
+      "Lote de no máximo `IDS_POR_LOTE` (100) `external_id` de UMA empresa por `buscaEmLotes`, e a unique `messages_org_external_id_unique` dá no máximo uma mensagem por id.",
+  },
+  {
+    arquivo: "lib/channels/meta/coexistencia/leitura.ts",
+    tabela: "mia_coexistencia_sincronizacoes",
+    quantas: 1,
+    classe: "teto natural",
+    motivo:
+      "Fatia de `IDS_POR_CONSULTA` (100) ciclos, e a unique `mia_coexistencia_sincronizacoes_um_por_tipo` (conexao_id, tipo) com o tipo em contatos ou histórico: no máximo 200 pedidos.",
+  },
+  {
+    arquivo: "lib/channels/meta/coexistencia/leitura.ts",
+    tabela: "channel_sessions",
+    quantas: 1,
+    classe: "teto natural",
+    motivo: "Fatia de `IDS_POR_CONSULTA` (100) ids de número, uma linha por id.",
+  },
+  {
+    arquivo: "lib/channels/meta/coexistencia/varredura.ts",
+    tabela: "mia_coexistencia_sincronizacoes",
+    quantas: 1,
+    classe: "teto natural",
+    motivo:
+      "Os pedidos dos ciclos lidos com `.limit(LIMITE)` (200), e a unique (conexao_id, tipo) dá no máximo dois por ciclo: 400 linhas.",
+  },
+  {
+    arquivo: "lib/leads-da-meta/aviso-de-falha.ts",
+    tabela: "user_organizations",
+    quantas: 1,
+    classe: "teto natural",
+    motivo: "Os administradores de UMA empresa, para o push do aviso de falha.",
   },
   {
     arquivo: "lib/leads-da-meta/rodada.ts",
@@ -430,6 +480,10 @@ function leiturasSemTeto(texto: string, arquivo: string): LeituraSemTeto[] {
  * FORK MIA (MIA-385) — as sincronizações que rodam sem tela fora de `*worker*`
  * e `*sweep*`: a agenda do Google e a do Outlook inteiras, e os quatro arquivos
  * que liam a empresa ou a instalação inteira no caminho de um cron.
+ *
+ * FORK MIA (MIA-389) — e mais cinco, por arquivo e não por pasta: a varredura,
+ * a leitura e a gravação dos lotes da coexistência, a rodada do histórico de
+ * conversas e o aviso de falha dos leads da Meta.
  */
 const PASTAS_DE_SINCRONIZACAO = ["lib/agenda/google/", "lib/agenda/microsoft/"];
 const ARQUIVOS_DE_SINCRONIZACAO = new Set([
@@ -437,6 +491,11 @@ const ARQUIVOS_DE_SINCRONIZACAO = new Set([
   "lib/channels/historico/quedas.ts",
   "lib/channels/meta/template-sync.ts",
   "lib/leads-da-meta/rodada.ts",
+  "lib/channels/meta/coexistencia/varredura.ts",
+  "lib/channels/meta/coexistencia/leitura.ts",
+  "lib/channels/meta/coexistencia/gravar-lote.ts",
+  "lib/channels/historico/rodada.ts",
+  "lib/leads-da-meta/aviso-de-falha.ts",
 ]);
 
 function noEscopo(relativo: string): boolean {
