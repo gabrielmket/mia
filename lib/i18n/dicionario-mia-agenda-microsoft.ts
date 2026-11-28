@@ -16,7 +16,7 @@ export const DICIONARIO_DA_AGENDA_MICROSOFT: Record<string, { es: string }> = {
   },
   "Cadastre o app da Microsoft na tela Microsoft 365.": { es: "Registra la app de Microsoft en la pantalla Microsoft 365." },
 
-  // /admin/microsoft
+  // /admin/microsoft-365
   "Copiado.": { es: "Copiado." },
   "Não deu para copiar. Selecione o texto e copie.": { es: "No se pudo copiar. Selecciona el texto y cópialo." },
   "Microsoft 365 desta instalação": { es: "Microsoft 365 de esta instalación" },

@@ -8,7 +8,7 @@
  * repete dele o desenho (o mesmo rascunho, os mesmos textos da parte do Google):
  * a regra dele já era "um destino entre todas as contas", e aqui ela passa a
  * valer entre os dois provedores. Salvar grava as duas listas numa transação só
- * (`PATCH /api/v1/agenda/microsoft/calendarios`, `fn_mia_agenda_selecao`).
+ * (`PATCH /api/v1/agenda-mia/microsoft/calendarios`, `fn_mia_agenda_selecao`).
  *
  * Regras que a tela carrega: agenda só-leitura nunca é destino (o rádio fica
  * desabilitado e o banco recusa); o que "conta como ocupado" só bloqueia horário
@@ -74,7 +74,7 @@ export function AgendasConectadasMia({ tiposTeamsDaPessoa = [] }: { tiposTeamsDa
   });
   const outlook = useQuery({
     queryKey: ["agenda", "calendarios-outlook"],
-    queryFn: async () => (await apiClient.get<{ data: CatalogoDoOutlook }>("/api/v1/agenda/microsoft/calendarios")).data,
+    queryFn: async () => (await apiClient.get<{ data: CatalogoDoOutlook }>("/api/v1/agenda-mia/microsoft/calendarios")).data,
   });
   const [rascunho, setRascunho] = useState<Rascunho | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -113,7 +113,7 @@ export function AgendasConectadasMia({ tiposTeamsDaPessoa = [] }: { tiposTeamsDa
 
   const salvar = () =>
     executar(() =>
-      apiClient.patch("/api/v1/agenda/microsoft/calendarios", {
+      apiClient.patch("/api/v1/agenda-mia/microsoft/calendarios", {
         revisions: {
           google: (g?.connections ?? []).map((c) => ({ connection_id: c.id, revision: c.calendar_selection_revision })),
           microsoft: (o?.connections ?? []).map((c) => ({ connection_id: c.id, revision: c.selection_revision })),
@@ -243,7 +243,7 @@ export function AgendasConectadasMia({ tiposTeamsDaPessoa = [] }: { tiposTeamsDa
                 {t("Outlook · não conectado. Conecte para escolher uma agenda do Outlook como destino.")}
               </p>
               <Button variant="outline" size="sm" asChild>
-                <a href="/api/v1/agenda/microsoft/connect">{t("Conectar Outlook")}</a>
+                <a href="/api/v1/agenda-mia/microsoft/connect">{t("Conectar Outlook")}</a>
               </Button>
             </div>
           ) : (
@@ -261,7 +261,7 @@ export function AgendasConectadasMia({ tiposTeamsDaPessoa = [] }: { tiposTeamsDa
                     disabled={ocupado}
                     onClick={() =>
                       void executar(() =>
-                        apiClient.post("/api/v1/agenda/microsoft/calendarios/atualizar", { connection_id: conexao.id }),
+                        apiClient.post("/api/v1/agenda-mia/microsoft/calendarios/atualizar", { connection_id: conexao.id }),
                       )
                     }
                   >

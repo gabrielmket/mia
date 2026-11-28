@@ -24,6 +24,7 @@ import { sePropostasDesligadas } from "@/lib/propostas/porta";
 import { resolverAvisoDeRevisaoSeProntaOuEncerrada } from "@/lib/propostas/aviso-de-revisao";
 // FORK MIA (.109): o valor do negócio com os itens do bloco (docs/fork/produto-no-negocio.md).
 import { recalcularValorDoNegocio } from "@/lib/produto-no-negocio/servidor";
+import { gravarValorDaPropostaNoNegocio } from "@/lib/propostas/valor-do-negocio";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
@@ -366,23 +367,30 @@ export async function POST(_req: NextRequest, ctx: Ctx): Promise<Response> {
   const totalDoLead = propostaAlvo.total_cents;
   const valorAntes = lead?.value_cents ?? null;
   if (proposta.lead_id) {
-    await admin.from("crm_leads").update({ value_cents: totalDoLead }).eq("organization_id", authz.org.orgId).eq("id", proposta.lead_id);
+    // Com venda registrada o valor é a soma das vendas, e o envio não o troca (#5254).
+    const valorMudou = await gravarValorDaPropostaNoNegocio(admin, {
+      organizationId: authz.org.orgId, leadId: proposta.lead_id, totalCents: totalDoLead,
+    });
     // FORK MIA (.109): os itens da proposta entram no bloco do negócio, e o valor
     // volta a ser a SOMA (os do bloco e os da proposta). Sem item no bloco, a soma
     // é o total da proposta que a linha de cima gravou. Nunca derruba o envio.
-    await recalcularValorDoNegocio(admin, authz.org.orgId, proposta.lead_id);
+    // Só quando a linha de cima gravou: com venda registrada (#5254) o valor é a
+    // soma das vendas, e a soma dos itens não pode passar por cima dela.
+    if (valorMudou) await recalcularValorDoNegocio(admin, authz.org.orgId, proposta.lead_id);
     await emitLeadActivity(admin, {
       organizationId: authz.org.orgId, leadId: proposta.lead_id, contactId: proposta.contact_id,
       type: "proposal_sent", sourceModule: "proposals", sourceId: propostaAlvo.id,
       actor: { type: "user", id: authz.user.id },
       reason: `Proposta ${numeroEAno.numero}/${numeroEAno.ano} enviada ao cliente`,
     });
-    await emitLeadActivity(admin, {
-      organizationId: authz.org.orgId, leadId: proposta.lead_id, contactId: proposta.contact_id,
-      type: "proposal_value_changed", sourceModule: "proposals", sourceId: propostaAlvo.id,
-      actor: { type: "user", id: authz.user.id },
-      reason: `Valor do negócio atualizado de ${valorAntes ?? "—"} para ${totalDoLead} centavos (proposta enviada)`,
-    });
+    if (valorMudou) {
+      await emitLeadActivity(admin, {
+        organizationId: authz.org.orgId, leadId: proposta.lead_id, contactId: proposta.contact_id,
+        type: "proposal_value_changed", sourceModule: "proposals", sourceId: propostaAlvo.id,
+        actor: { type: "user", id: authz.user.id },
+        reason: `Valor do negócio atualizado de ${valorAntes ?? "—"} para ${totalDoLead} centavos (proposta enviada)`,
+      });
+    }
 
     // N2 — ao enviar, agenda o retorno automático (nunca bloqueia o envio:
     // qualquer recusa/erro do agendamento é fire-and-forget).

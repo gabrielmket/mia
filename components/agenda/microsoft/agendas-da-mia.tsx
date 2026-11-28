@@ -8,7 +8,7 @@
 
 import type * as React from "react";
 
-import { microsoftEstaConfigurada } from "@/lib/agenda/microsoft/config";
+import { microsoftEstaConfigurada } from "@/lib/agenda-mia/microsoft/config";
 
 import { AgendasConectadasMia } from "./AgendasConectadasMia";
 

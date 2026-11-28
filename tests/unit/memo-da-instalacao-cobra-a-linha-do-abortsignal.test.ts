@@ -124,9 +124,9 @@ const SITIOS: Sitio[] = [
   // `globalThis` e, desde a .81, o mesmo contador de geração (#2905).
   {
     chave: "credencial da Microsoft (Outlook)",
-    arquivoDaLeitura: "lib/agenda/microsoft/config.ts",
+    arquivoDaLeitura: "lib/agenda-mia/microsoft/config.ts",
     tabela: "mia_microsoft_oauth_da_plataforma",
-    arquivoDoMemo: "lib/agenda/microsoft/config.ts",
+    arquivoDoMemo: "lib/agenda-mia/microsoft/config.ts",
     marcadorDoMemo: "expiraEm: Date.now() + TTL_MS",
   },
 ];

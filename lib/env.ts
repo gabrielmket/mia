@@ -615,7 +615,9 @@ const schema = z.object({
   GOOGLE_CALENDAR_CLIENT_SECRET: z.string().optional().default(""),
 
   // FORK MIA (9011): a agenda do Outlook / Microsoft 365. O mesmo contrato das
-  // duas de cima: opcionais, e a tela `/admin/microsoft` vale por cima delas.
+  // duas de cima: opcionais, e a tela `/admin/microsoft-365` vale por cima delas.
+  // (A `/admin/microsoft`, desde a v1.129, é a agenda do Outlook do upstream, que
+  // não lê estas variáveis: só a linha dela no banco.)
   // `TENANT` vazio é `common` (conta de trabalho e pessoal). Ver
   // docs/fork/agenda-microsoft.md.
   MICROSOFT_CALENDAR_CLIENT_ID: z.string().optional().default(""),

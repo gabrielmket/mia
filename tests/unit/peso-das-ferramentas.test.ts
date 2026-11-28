@@ -71,8 +71,8 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
     motivo: "ferramenta nova de retomada da IA (#4517), medida na criação (2026-11-12)",
   },
   "crm_close_conversation": {
-    tokens: 256,
-    motivo: "ferramenta nova de fechamento por token (#4517), medida na criação (2026-11-12)",
+    tokens: 715,
+    motivo: "PR 01: ganhou pré-condições de encerramento seguro condicional (safe_close, expected_status, expected_last_inbound_message_id, expected_assigned_to_user_id, expected_sector_id, idempotency_key), medido após merge com origin/main",
   },
   "crm_reopen_conversation": {
     tokens: 242,
@@ -147,7 +147,7 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
   "crm_get_human_case": { tokens: 208, motivo: BASE },
   "crm_find_and_book_appointment": { tokens: 1170, motivo: "FORK MIA: +15 do e-mail que o CLIENTE informa para o convite (vai para a ficha e para o Google), por cima dos 1155 do upstream (+127 da sala, #5225)" },
   "crm_book_appointment": { tokens: 1456, motivo: "FORK MIA: +126 do resumo da qualificação na anotação (o vendedor recebe o que a IA apurou) e do e-mail do cliente para o convite, por cima dos 1330 do upstream (+127 da sala, #5225)" },
-  "crm_reschedule_appointment": { tokens: 572, motivo: BASE },
+  "crm_reschedule_appointment": { tokens: 610, motivo: "DES-1952: ganhou `idempotency_key` opcional (+38) — repetir a remarcação com a mesma chave não remarca de novo, no local e no Amigo (pedido do DeskVoice, R7). Base: 572" },
   "crm_cancel_appointment": { tokens: 275, motivo: BASE },
   "crm_confirm_appointment": { tokens: 318, motivo: BASE },
   "crm_set_appointment_outcome": { tokens: 263, motivo: BASE },
@@ -162,9 +162,9 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
   "crm_propose_lead_fields_from_document": { tokens: 583, motivo: BASE },
   "crm_save_lead_diagnosis": { tokens: 353, motivo: "capacidade nova (#4632, decisão D7): o agente qualificador grava o diagnóstico da empresa na ficha; a descrição diz QUANDO usar (o que ele concluiu da empresa, só do contato da conversa), que grava DIRETO com o selo e que não serve para dado pessoal nem para copiar a fala do cliente" },
   "crm_send_whatsapp_message": {
-    tokens: 320,
+    tokens: 367,
     motivo:
-      "#5034: media_storage_path e media_filename, para mandar arquivo já enviado ao CRM sem link público (documento de cliente não vai para a internet); a descrição ficou em uma frase, com a rota de upload",
+      "#5034 + #5284 mensagens institucionais: +47 tokens do campo opcional `dispatch_mode` (operational|institutional) para aviso sem efeitos colaterais no atendimento (medido em 367 vs 320)",
   },
   // #4129 — capacidade de WIRE que envia o material da empresa como documento.
   // O peso é quase todo a descrição: é ela que ensina o integrador que o
@@ -306,7 +306,16 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
 // aimlapi no enum de `crm_save_ai_agent_draft` não entram: no fork ela não oferece provedor (MIA-115).
 // FORK MIA, na fusão da v1.127: 49935 = 49894 + 41 (o `phone_whatsapp` em
 // `crm_start_conversation_and_send`, DES-1950; o upstream mediu 47986 = 47945 + 41).
-const TETO_TOTAL = 49935;
+// Do upstream, v1.128 e v1.129 (de 47986 a 48530, +544):
+// +38 do `idempotency_key` em `crm_reschedule_appointment` (DES-1952, #5300). MEDIDO no merge
+// com a main de 2026-11-27 (`f28f722ae5`, que tinha 47986): 48024 = 47986 + 38, não somado à mão.
+// +47 do `dispatch_mode` opcional em `crm_send_whatsapp_message` (#5284, mensagens
+// institucionais). MEDIDO no merge com a main de 2026-11-27 (`127390e21e`, que tinha 48024).
+// +459 em `crm_close_conversation` com as pré-condições de encerramento seguro condicional
+// (#5311, @fcostamil-hub). MEDIDO no merge com a main de 2026-11-27 (`795f5f2379`, que tinha
+// 48071): 48530 = 48071 + 459, não somado à mão.
+// FORK MIA, na fusão da v1.128 e v1.129: 50479 = 49935 + 544.
+const TETO_TOTAL = 50479;
 
 const VARIANTE = "schedule_followup (com negócio)";
 

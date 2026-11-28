@@ -27,6 +27,8 @@ function consulta(data: unknown) {
   const resposta = { data, error: null };
   const elo = {
     eq: () => elo,
+    neq: () => elo,
+    limit: () => elo,
     is: () => elo,
     order: () => elo,
     maybeSingle: () => Promise.resolve(resposta),
@@ -64,6 +66,8 @@ vi.mock("@/lib/agenda-mia/tipos-com-teams", () => ({
     tiposTeamsDaPessoa: [],
   }),
 }));
+vi.mock("@/lib/agenda-mia/microsoft/config", () => ({ microsoftEstaConfigurada: async () => false }));
+// A agenda do Outlook do upstream (v1.129) mora em `lib/agenda/microsoft`; a página lê as duas.
 vi.mock("@/lib/agenda/microsoft/config", () => ({ microsoftEstaConfigurada: async () => false }));
 vi.mock("@/components/agenda/microsoft/agendas-da-mia", () => ({
   agendasConectadasDaMia: async () => undefined,
