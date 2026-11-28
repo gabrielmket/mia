@@ -231,6 +231,20 @@ git grep -c "FORK MIA" HEAD -- lib app components easypanel .github | sed 's/^[^
 diff /tmp/marc-antes.txt /tmp/marc-depois.txt        # linha com contagem MENOR depois = encaixe que sumiu
 ```
 
+**Encaixe de desempenho na contagem do inbox** (MIA-380). Em `app/api/v1/conversations/counts/route.ts`
+(do upstream), o `countExact` termina em `.limit(0)`. O badge das abas se refaz a cada 30 s com a tela
+aberta, e sem o limite o PostgREST lê o mesmo `where` duas vezes, a página de até 1000 linhas e o total.
+Na Fila e no Automático o `where` chama `comando_da_conversa` por linha, então a conta custava o dobro
+(medido na produção em 28/11/2026: 1,57 s com a página e 0,82 s sem ela, o mesmo total). Se a fusão
+reescrever o `countExact` e o limite sumir, a tela continua certa e só o banco sente, por isso a cerca:
+
+```bash
+npx vitest run tests/unit/contagem-do-inbox-nao-le-a-pagina.test.ts   # toda contagem exata da rota leva limit(0)
+```
+
+O resto do custo (0,6 ms por conversa sem dono, quase todo na chamada da `comando_da_conversa`) é da
+função do upstream e só sai lá: a proposta está na MIA-380.
+
 Arquivos do upstream que levam encaixe de **várias** funções (confira primeiro, quase toda fusão
 os toca): `lib/audit/actions.ts` (códigos de auditoria `*.` das funções), `lib/i18n/dicionario.ts`
 (uma linha que espalha cada `lib/i18n/dicionario-mia-*.ts`), `lib/auth/public-paths.ts` (rotas
