@@ -158,8 +158,8 @@ CRONS="
 # Graph. As assinaturas das notificações duram menos de 7 dias; de hora em hora
 # basta para renovar com folga.
 # Desde a v1.129 o upstream tem a agenda do Outlook DELE (#1754, só a ocupação),
-# com o cron `agenda-microsoft-sync` acima; as nossas rotinas moram em
-# `agenda-outlook-mia-*` para os dois nunca chamarem a mesma rota.
+# com o cron agenda-microsoft-sync acima; as nossas rotinas moram em
+# agenda-outlook-mia-* para os dois nunca chamarem a mesma rota.
 */10 * * * *|60|api/v1/cron/agenda-outlook-mia-refresh
 * * * * *|55|api/v1/cron/agenda-outlook-mia-sync
 */5 * * * *|60|api/v1/cron/agenda-outlook-mia-push
