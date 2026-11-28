@@ -21,7 +21,9 @@ import { arquivosDeCodigo, caminhoRelativo } from "./helpers/varrer-codigo";
  *
  * ## A régua
  *
- * Em `lib/**\/*worker*`, `lib/**\/*sweep*` e `app/api/v1/cron/**`, toda cadeia
+ * Em `lib/**\/*worker*`, `lib/**\/*sweep*` e `app/api/v1/cron/**` (e, desde a
+ * MIA-385, nas sincronizações de `PASTAS_DE_SINCRONIZACAO` e
+ * `ARQUIVOS_DE_SINCRONIZACAO`), toda cadeia
  * que começa em `.from(...).select(...)` tem de ter teto ou paginar:
  * `.range()`, `.limit()`, `.single()`, `.maybeSingle()` ou `head: true` no
  * `select`. Contam também, por serem a mesma cadeia escrita em dois passos:
@@ -70,6 +72,11 @@ import { arquivosDeCodigo, caminhoRelativo } from "./helpers/varrer-codigo";
  *     1000 vale para ela também. Fica para a régua seguinte;
  *   · o `workers/` da raiz (agente, voz, sentimento): fora do escopo da
  *     MIA-340, que é `lib/` de worker e sweep e as rotas de cron;
+ *   · o resto de `lib/agenda` e de `lib/channels` (MIA-385): quase tudo é de
+ *     tela ou lê por id de UMA empresa, e classificar as 50 leituras de lá
+ *     uma a uma é trabalho de uma parte própria. As que liam a empresa ou a
+ *     instalação inteira no caminho de um cron foram trocadas e entraram aqui
+ *     por arquivo;
  *   · se o teto que existe é o CERTO: um `.limit(5000)` passa aqui e devolve
  *     1000. Isso é matéria de revisão e de `curso-tetos-do-supabase`;
  *   · se a ordem da paginação é estável: o auxiliar documenta, a revisão confere.
@@ -95,6 +102,71 @@ const CRON = "app/api/v1/cron";
 
 /** As leituras sem teto de 27/11/2026. Só encolhe. */
 const CONHECIDAS: readonly Conhecida[] = [
+  // ── MIA-385: as sincronizações fora de worker e cron (28/11/2026) ──────────
+  {
+    arquivo: "lib/agenda/google/calendar-executor.ts",
+    tabela: "calendar_appointments",
+    quantas: 1,
+    classe: "teto natural",
+    motivo: "Lote de `IDS_POR_CONSULTA` (50) ids de evento de uma página do Google, um compromisso por evento.",
+  },
+  {
+    arquivo: "lib/agenda/google/contexto-do-negocio.ts",
+    tabela: "crm_proposals",
+    quantas: 1,
+    classe: "teto natural",
+    motivo: "As propostas aceitas ou enviadas de UM negócio.",
+  },
+  {
+    arquivo: "lib/agenda/google/contexto-do-negocio.ts",
+    tabela: "crm_proposal_items",
+    quantas: 1,
+    classe: "teto natural",
+    motivo: "Os itens de UMA proposta, a vigente do negócio.",
+  },
+  {
+    arquivo: "lib/agenda/google/convidados-da-equipe.ts",
+    tabela: "user_organizations",
+    quantas: 2,
+    classe: "teto natural",
+    motivo: "Os vínculos, numa empresa, dos convidados de UM evento: no máximo `MAXIMO_DE_CONVIDADOS_DA_EQUIPE` (20).",
+  },
+  {
+    arquivo: "lib/agenda/google/convidados-da-equipe.ts",
+    tabela: "calendar_connections",
+    quantas: 2,
+    classe: "teto natural",
+    motivo: "As conexões, numa empresa, dos convidados de UM evento: no máximo 20 pessoas.",
+  },
+  {
+    arquivo: "lib/agenda/google/mudanca-vinda-do-google.ts",
+    tabela: "crm_lead_links",
+    quantas: 1,
+    classe: "teto natural",
+    motivo: "Os negócios ligados a UM compromisso.",
+  },
+  {
+    arquivo: "lib/agenda/microsoft/notificacoes.ts",
+    tabela: "mia_agenda_microsoft_calendarios",
+    quantas: 2,
+    classe: "teto natural",
+    motivo: "As agendas de UMA conexão do Outlook (o catálogo de uma conta).",
+  },
+  {
+    arquivo: "lib/channels/historico/quedas.ts",
+    tabela: "channel_sessions",
+    quantas: 2,
+    classe: "teto natural",
+    motivo:
+      "Os números de UMA empresa, pelos ids das quedas lidas ou das importações lidas com `.limit(LOTE_DE_PREPARO)` (50).",
+  },
+  {
+    arquivo: "lib/leads-da-meta/rodada.ts",
+    tabela: "mia_leads_da_meta_formularios",
+    quantas: 1,
+    classe: "teto natural",
+    motivo: "Os formulários ligados de UMA empresa, um por formulário da Meta que ela escolheu ler.",
+  },
   {
     arquivo: `${CRON}/agenda-expira-pendentes/route.ts`,
     tabela: "organizations",
@@ -354,9 +426,24 @@ function leiturasSemTeto(texto: string, arquivo: string): LeituraSemTeto[] {
   return achadas;
 }
 
+/**
+ * FORK MIA (MIA-385) — as sincronizações que rodam sem tela fora de `*worker*`
+ * e `*sweep*`: a agenda do Google e a do Outlook inteiras, e os quatro arquivos
+ * que liam a empresa ou a instalação inteira no caminho de um cron.
+ */
+const PASTAS_DE_SINCRONIZACAO = ["lib/agenda/google/", "lib/agenda/microsoft/"];
+const ARQUIVOS_DE_SINCRONIZACAO = new Set([
+  "lib/channels/aviso-do-agendador.ts",
+  "lib/channels/historico/quedas.ts",
+  "lib/channels/meta/template-sync.ts",
+  "lib/leads-da-meta/rodada.ts",
+]);
+
 function noEscopo(relativo: string): boolean {
   if (relativo.startsWith(`${CRON}/`)) return true;
   if (!relativo.startsWith("lib/")) return false;
+  if (ARQUIVOS_DE_SINCRONIZACAO.has(relativo)) return true;
+  if (PASTAS_DE_SINCRONIZACAO.some((pasta) => relativo.startsWith(pasta))) return true;
   const nome = relativo.slice(relativo.lastIndexOf("/") + 1);
   return /worker|sweep/.test(nome);
 }
@@ -375,6 +462,10 @@ describe("worker e cron não leem sem teto (MIA-340)", () => {
     expect(relativos).toContain("lib/leads/risk-worker.ts");
     expect(relativos).toContain("lib/followup/silence-sweep.ts");
     expect(relativos).toContain(`${CRON}/risk-watcher/route.ts`);
+    // MIA-385: e as sincronizações fora de worker e cron.
+    expect(relativos).toContain("lib/agenda/google/membros.ts");
+    expect(relativos).toContain("lib/agenda/microsoft/notificacoes.ts");
+    for (const arquivo of ARQUIVOS_DE_SINCRONIZACAO) expect(relativos).toContain(arquivo);
     expect(relativos.filter((r) => r.startsWith(`${CRON}/`)).length).toBeGreaterThan(40);
     // E ACHA alguma coisa: zero achados seria indistinguível de varredura quebrada.
     expect(ACHADAS.length).toBeGreaterThan(10);

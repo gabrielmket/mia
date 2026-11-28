@@ -589,12 +589,13 @@ export async function rodarLeadsDaMeta(
   // erro já lançava: nenhuma empresa roda pela metade da lista.
   const lidas = await lerTodasAsPaginas<{ organization_id: string; dias_de_recuperacao: number }>(
     (de, ate, pedirContagem) => {
-      let consulta = admin
+      const pagina = admin
         .from("mia_leads_da_meta_config")
         .select("organization_id, dias_de_recuperacao", pedirContagem ? { count: "exact" } : undefined)
-        .eq("ativo", true);
-      if (opcoes.organizationId) consulta = consulta.eq("organization_id", opcoes.organizationId);
-      return consulta.order("organization_id", { ascending: true }).range(de, ate);
+        .eq("ativo", true)
+        .order("organization_id", { ascending: true })
+        .range(de, ate);
+      return opcoes.organizationId ? pagina.eq("organization_id", opcoes.organizationId) : pagina;
     },
     { paginasMaximas: PAGINAS_DAS_CONFIGURACOES },
   );

@@ -31,8 +31,8 @@ import { CHANNEL_PROVIDER_WAHA } from "@/lib/channels/capabilities";
 import { avisarResumoDaRecuperacao, type MotivoDoResumo } from "@/lib/channels/historico/avisos-da-queda";
 import { numeroObservadoDaSessao } from "@/lib/channels/numero-observado";
 import { canonicalPhoneBR } from "@/lib/channels/phone-variants";
-import { logger } from "@/lib/logger";
 import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
+import { logger } from "@/lib/logger";
 import { STATUS_OPERANTE } from "@/lib/organizacao/operante";
 import { getWahaClient } from "@/lib/waha/client";
 
