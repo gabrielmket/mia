@@ -44,6 +44,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { kickLocalPipeline } from "@/lib/dev/kick-local-pipeline";
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
 import { logger } from "@/lib/logger";
 import { lerLeadsDoFormulario, type PaginaDoToken } from "@/lib/plataformas-de-anuncio/meta/leads";
 
@@ -78,6 +79,8 @@ const DIVISOES_DA_JANELA = 4;
 const DIAS_DO_HISTORICO = 30;
 const DIAS_DOS_RECEBIDOS = 120;
 const DIA = 24 * 60 * 60 * 1000;
+/** MIA-385: 20 páginas de 1000 = 20 mil empresas com a chave ligada antes de sair cortada. */
+const PAGINAS_DAS_CONFIGURACOES = 20;
 
 export interface ResultadoDoFormulario {
   formularioId: string;
@@ -579,18 +582,26 @@ export async function rodarLeadsDaMeta(
     porFormulario: [],
   };
 
-  let consulta = admin
-    .from("mia_leads_da_meta_config")
-    .select("organization_id, dias_de_recuperacao")
-    .eq("ativo", true);
-  if (opcoes.organizationId) consulta = consulta.eq("organization_id", opcoes.organizationId);
-  const { data: configs, error } = await consulta;
-  if (error) throw new Error(`leitura da configuração falhou: ${error.message}`);
+  // MIA-385 — as configurações ligadas INTEIRAS, página a página, na ordem da
+  // chave (`organization_id`). Antes era uma leitura só, sem `range`: o
+  // PostgREST corta em 1000 linhas sem avisar, e a empresa depois da linha 1000
+  // nunca tinha os leads da Meta lidos. Erro ou leitura cortada lança, como o
+  // erro já lançava: nenhuma empresa roda pela metade da lista.
+  const lidas = await lerTodasAsPaginas<{ organization_id: string; dias_de_recuperacao: number }>(
+    (de, ate, pedirContagem) => {
+      let consulta = admin
+        .from("mia_leads_da_meta_config")
+        .select("organization_id, dias_de_recuperacao", pedirContagem ? { count: "exact" } : undefined)
+        .eq("ativo", true);
+      if (opcoes.organizationId) consulta = consulta.eq("organization_id", opcoes.organizationId);
+      return consulta.order("organization_id", { ascending: true }).range(de, ate);
+    },
+    { paginasMaximas: PAGINAS_DAS_CONFIGURACOES },
+  );
+  if (lidas.erro) throw new Error(`leitura da configuração falhou: ${lidas.erro}`);
+  if (lidas.truncado) throw new Error("leitura da configuração falhou: cortada no teto de páginas");
 
-  for (const config of (configs ?? []) as Array<{
-    organization_id: string;
-    dias_de_recuperacao: number;
-  }>) {
+  for (const config of lidas.linhas) {
     const org = config.organization_id;
     if (!(await leadsDaMetaLiberados(admin, org))) continue;
 
