@@ -224,8 +224,9 @@ avisa. Em worker e cron ninguém olha o resultado, então a leitura cortada vira
 observador de risco gravou o mesmo "Negócio esfriou" milhares de vezes por dia numa empresa
 (MIA-267), e a lista de empresas do mesmo cron só via quem caía nas primeiras 1000 linhas (MIA-320).
 
-**A regra.** Em `lib/**/*worker*`, `lib/**/*sweep*` e `app/api/v1/cron/**`, toda leitura
-`.from(...).select(...)` tem `.range()`, `.limit()`, `.single()`, `.maybeSingle()` ou `head: true`.
+**A regra.** Em `lib/**/*worker*`, `lib/**/*sweep*` e `app/api/v1/cron/**`, e desde a MIA-385 em
+`lib/agenda/google/`, `lib/agenda/microsoft/` e nos arquivos de sincronização listados na cerca
+(`ARQUIVOS_DE_SINCRONIZACAO`), toda leitura `.from(...).select(...)` tem `.range()`, `.limit()`, `.single()`, `.maybeSingle()` ou `head: true`.
 Para ler tudo, use `lerTodasAsPaginas` (`lib/leitura/todas-as-paginas.ts`): a consulta ordenada por
 uma chave única (`.order("id")`), `{ count: "exact" }` na primeira página e `range(de, ate)` no fim.
 Leitura por lista de ids com várias linhas por id: `buscaEmLotesSemTeto`
@@ -302,10 +303,29 @@ o molde depois da linha 1000 ficavam de fora sem erro. Cortada ou ilegível: o s
 varredura inteira falha na passada) e os quatro crons saem 500 antes de qualquer efeito. A fila do
 card ilegível continua sem congelar a do contato (o clone antigo sem a tabela); cortada, derruba a
 rodada. O `ORG_LIMIT`, os tetos do Outlook, o prazo dos lançamentos e o critério das propostas não
-mudaram. Fica de fora a leitura dos vínculos em `lib/agenda/google/membros.ts`
-(`apenasDeMembrosAtivos`, fora do escopo da cerca): com mais de 1000 vínculos ela também corta, e
-a conta que cai fora é tratada como de quem saiu (não sincroniza, que é o lado seguro). Teste:
-`tests/unit/crons-e-silencio-leem-tudo.test.ts`.
+mudaram. Teste: `tests/unit/crons-e-silencio-leem-tudo.test.ts`.
+
+As sincronizações fora de worker e cron (MIA-385, 28/11/2026). A cerca passou a olhar também
+`lib/agenda/google/`, `lib/agenda/microsoft/` e quatro arquivos que liam a empresa ou a instalação
+inteira no caminho de um cron. As seis trocadas: `apenasDeMembrosAtivos`
+(`lib/agenda/google/membros.ts`, chamada pelos sete crons da agenda do Google e do Outlook) lê os
+vínculos em `user_organizations` em lotes de 50 pares (cabe na URL como um lote de 100 ids), cada lote
+até o fim por `id`; `organizacoesOperantes` (`lib/channels/historico/quedas.ts`, do cron do histórico)
+lê as empresas que operam; `sincronizarAvisoDoAgendador` (`lib/channels/aviso-do-agendador.ts`) lê
+todas as empresas e os avisos abertos dele em `agent_inbox_items`; `rodarLeadsDaMeta`
+(`lib/leads-da-meta/rodada.ts`) lê as configurações ligadas, pela chave `organization_id`;
+`syncTemplates` (`lib/channels/meta/template-sync.ts`) lê o espelho de `meta_templates` da conta.
+Antes, a pessoa cujo vínculo caía depois da linha 1000 era tratada como quem saiu (a agenda parava de
+sincronizar, calada); a empresa depois da linha 1000 não tinha os avisos do histórico fechados, nem o
+aviso do agendador, nem os leads da Meta lidos; a que já tinha o aviso do agendador depois da linha 1000
+da Central ganhava um repetido a cada batida que falhasse; e o modelo sumido da Meta depois da linha
+1000 do espelho nunca era marcado DISABLED. Cortada ou ilegível: a checagem de membros não deixa
+ninguém passar (falha fechada, como já era no erro), o aviso do agendador não abre nada e avisa no log,
+e as outras três lançam como já lançavam no erro. As outras leituras sem teto das pastas novas na cerca
+são de UMA empresa, UMA conexão ou UM evento, e entraram como `teto natural`. O resto de `lib/agenda`
+e de `lib/channels` (50 leituras, quase todas de tela ou por id de uma empresa) fica para uma parte
+própria. Testes: `tests/unit/agenda-apenas-de-membros-ativos.test.ts` e
+`tests/unit/sincronizacoes-leem-tudo.test.ts`.
 
 **O que a cerca não vê.** `rpc(...)`, o `workers/` da raiz, se o teto que existe é o certo (um
 `.limit(5000)` passa e devolve 1000) e se a ordem da paginação é estável. Esses ficam com a revisão.
@@ -314,7 +334,8 @@ a conta que cai fora é tratada como de quem saiu (não sincroniza, que é o lad
 npx vitest run tests/unit/leitura-sem-teto-em-worker-e-cron.test.ts lib/leitura/todas-as-paginas.test.ts \
   tests/unit/crons-de-proposta-leem-tudo.test.ts tests/unit/crons-de-automacao-por-tempo-leem-tudo.test.ts \
   tests/unit/crons-de-devolucao-leem-tudo.test.ts tests/unit/crons-de-catalogo-e-lembrete-leem-tudo.test.ts \
-  tests/unit/crons-e-silencio-leem-tudo.test.ts
+  tests/unit/crons-e-silencio-leem-tudo.test.ts tests/unit/sincronizacoes-leem-tudo.test.ts \
+  tests/unit/agenda-apenas-de-membros-ativos.test.ts
 ```
 
 ---
