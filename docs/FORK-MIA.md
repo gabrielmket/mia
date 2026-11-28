@@ -156,8 +156,9 @@ npx vitest run
   dentro de arquivos do upstream em vários lugares (navegação, canais, agenda). A
   medição de 25/09 deu 15 arquivos em conflito, todos de código. Mover para módulos
   próprios é trabalho contínuo, feito a cada vez que se mexe num desses arquivos.
-  A agenda do Outlook (9011, 9014, 9015) mora em `lib/agenda/microsoft/`,
-  `lib/agenda-mia/` e `components/agenda/microsoft/`, e a lista fechada dos pontos
+  A agenda do Outlook (9011, 9014, 9015) mora em `lib/agenda-mia/microsoft/`,
+  `lib/agenda-mia/` e `components/agenda/microsoft/` (desde a v1.129 o upstream tem a dele em
+  `lib/agenda/microsoft/`, e as duas convivem: seção 10 do documento), e a lista fechada dos pontos
   de ligação dela no código do upstream está em
   [`docs/fork/agenda-microsoft.md`](fork/agenda-microsoft.md), seção 3.4.
   As conversões da Meta por etapa são do upstream desde a .72 (0524); o que é só
