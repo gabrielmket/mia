@@ -910,8 +910,8 @@ tela geral; o desempate é por chamadas de IA e nome, e na tela geral por mensag
 do fork; o `mes` e a chamada a `lerConsumoDoPeriodo`), `lib/mcp-plataforma/ferramentas.ts`
 (`FERRAMENTAS_DE_CONSUMO_DE_IA`), `app/api/v1/admin/usage/route.ts` (o `mes`, `periodoDoPedido` e o dia de
 Brasília nas séries), `app/admin/(protected)/usage/_client.tsx` e `components/admin/usage/UsageTable.tsx` (o
-seletor e o nome do CSV), `hooks/useAdminUsage.ts`, `lib/i18n/dicionario.ts` (o espalhamento de
-`DICIONARIO_DO_CONSUMO_DE_IA`), `app/api/v1/admin/custo-da-meta/route.ts` (`FORK MIA (MIA-99)`: a conta pela
+seletor e o nome do CSV), `hooks/useAdminUsage.ts`, `lib/i18n/dicionario-mia.ts` (o agregador
+nosso, que liga o `DICIONARIO_DO_CONSUMO_DE_IA`), `app/api/v1/admin/custo-da-meta/route.ts` (`FORK MIA (MIA-99)`: a conta pela
 vigência), `lib/mcp-plataforma/operacoes.ts` (`definir_custo_da_meta`). Do upstream, só as colunas de `llm_calls`: `agent_id` (0130), `purpose`,
 `input_tokens`, `output_tokens`, `cache_read_tokens`, `cost_cents`.
 
