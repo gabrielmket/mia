@@ -120,6 +120,14 @@ beforeAll(async () => {
     // Sem as FKs: o que se mede é o predicado e o plano, não o vínculo.
     await c.query("set local session_replication_role = replica");
     const org = randomUUID();
+    // A organização existe e está `active`, como na produção. Sem ela, o
+    // `exists` de `organizations` não acha linha nenhuma e o planejador nem
+    // chega a ler as inscrições: o controle sairia com zero blocos.
+    await c.query(
+      `insert into public.organizations (id, slug, legal_name, display_name)
+       values ($1::uuid, $1::text, 'Piso ocioso', 'Piso ocioso')`,
+      [org],
+    );
     await c.query(
       `insert into public.followup_enrollments
          (organization_id, pointer_id, version_id, contact_id, current_node_id, status, next_eval_at)
@@ -149,7 +157,7 @@ beforeAll(async () => {
       [org, ENTRADAS_ACEITAS_DE_OUTRO_CANAL],
     );
     await c.query("set local session_replication_role = origin");
-    await c.query("analyze public.followup_enrollments, public.webhook_events_log");
+    await c.query("analyze public.organizations, public.followup_enrollments, public.webhook_events_log");
 
     depois = await plano(c, texto, valores);
 
