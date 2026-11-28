@@ -46,12 +46,18 @@ import { arquivosDeCodigo, caminhoRelativo } from "./helpers/varrer-codigo";
  *   · `teto natural`: o conjunto é pequeno por construção (uma linha por id de
  *     uma lista que já veio com teto, os números de UMA empresa, um aviso por
  *     contato e ano num lote de 100). O motivo diz qual é o teto;
- *   · `a trocar`: o conjunto cresce com a empresa ou com a instalação, e hoje
- *     cabe em 1000 linhas por sorte do tamanho. Troca para o auxiliar quando
- *     alguém mexer no arquivo, ou antes, quando a contagem na produção chegar
- *     perto de 1000;
  *   · `resolvido`: já trocado num PR que ainda não entrou na `main`. A entrada
  *     some quando ele entrar (a régua aceita zero para esta classe).
+ *
+ * Havia uma terceira, `a trocar`: o conjunto que cresce com a empresa ou com a
+ * instalação e cabia em 1000 linhas por sorte do tamanho. Eram 25 quando a
+ * régua nasceu (#174); foram trocadas pelo auxiliar em #184, #185, #187 e #188,
+ * e as últimas 6 na MIA-383, quando a classe saiu do tipo.
+ *
+ * DAQUI EM DIANTE, leitura nova sem teto num worker ou cron só entra na lista
+ * como `teto natural`, com o motivo que diz qual é o teto. Conjunto que cresce
+ * lê com `lerTodasAsPaginas` e falha fechado quando a leitura vem cortada; não
+ * há mais vaga "para trocar depois".
  *
  * Leitura sem teto FORA da lista derruba a CI. A lista só encolhe: se uma
  * leitura da lista foi trocada, a régua pede para baixar o número (ou apagar a
@@ -74,7 +80,7 @@ const TETOS = new Set(["range", "limit", "single", "maybeSingle"]);
 /** Quem recebe a consulta SEM `range` e pagina ela mesmo. */
 const PAGINADORES = new Set(["buscaEmLotesSemTeto"]);
 
-type Classe = "teto natural" | "a trocar" | "resolvido";
+type Classe = "teto natural" | "resolvido";
 
 interface Conhecida {
   arquivo: string;
@@ -90,25 +96,11 @@ const CRON = "app/api/v1/cron";
 /** As leituras sem teto de 27/11/2026. Só encolhe. */
 const CONHECIDAS: readonly Conhecida[] = [
   {
-    arquivo: "lib/followup/silence-sweep.ts",
-    tabela: "followup_flow_pointers",
-    quantas: 1,
-    classe: "a trocar",
-    motivo: "Os fluxos ativos de TODAS as empresas; cresce com empresas × fluxos.",
-  },
-  {
     arquivo: `${CRON}/agenda-expira-pendentes/route.ts`,
     tabela: "organizations",
     quantas: 1,
     classe: "teto natural",
     motivo: "Uma linha por empresa das pendências lidas com `.limit(LIMITE_DA_VARREDURA)` (500).",
-  },
-  {
-    arquivo: `${CRON}/agenda-microsoft-sync/route.ts`,
-    tabela: "mia_agenda_microsoft_conexoes",
-    quantas: 1,
-    classe: "a trocar",
-    motivo: "As conexões do Outlook saudáveis da instalação inteira; cresce com usuários.",
   },
   {
     arquivo: `${CRON}/contact-avatars/route.ts`,
@@ -133,34 +125,11 @@ const CONHECIDAS: readonly Conhecida[] = [
       "Lote de 100 contatos: um aviso por contato, regra e ano, e os da janela recente da mesma regra.",
   },
   {
-    arquivo: `${CRON}/contact-proposals-watcher/route.ts`,
-    tabela: "contact_field_proposals",
-    quantas: 1,
-    classe: "a trocar",
-    motivo:
-      "Monta a lista de empresas a partir das propostas vencidas da instalação inteira: a mesma " +
-      "forma da lista do observador de risco (MIA-320).",
-  },
-  {
-    arquivo: `${CRON}/contact-proposals-watcher/route.ts`,
-    tabela: "lead_field_proposals",
-    quantas: 1,
-    classe: "a trocar",
-    motivo: "Idem, com as propostas de campo do card.",
-  },
-  {
     arquivo: `${CRON}/followup-sem-agente/route.ts`,
     tabela: "followup_flow_versions",
     quantas: 1,
     classe: "teto natural",
     motivo: "Uma linha por id, e os ids vêm de leitura com `.limit(LIMITE_DA_VARREDURA)` (500).",
-  },
-  {
-    arquivo: `${CRON}/kb-conversations-batch/route.ts`,
-    tabela: "ai_agents",
-    quantas: 1,
-    classe: "a trocar",
-    motivo: "Os agentes ativos da instalação inteira.",
   },
   {
     arquivo: `${CRON}/lead-date-field-due/route.ts`,
@@ -182,13 +151,6 @@ const CONHECIDAS: readonly Conhecida[] = [
     quantas: 1,
     classe: "teto natural",
     motivo: "Uma linha por id, e os ids vêm de leitura com `.limit(SCAN_LIMIT)` (500).",
-  },
-  {
-    arquivo: `${CRON}/recurring-entries/route.ts`,
-    tabela: "recurring_entries",
-    quantas: 1,
-    classe: "a trocar",
-    motivo: "Os lançamentos recorrentes ativos da instalação inteira.",
   },
   {
     arquivo: `${CRON}/relatorio-operacao-diario/route.ts`,
@@ -482,7 +444,7 @@ describe("worker e cron não leem sem teto (MIA-340)", () => {
     const chaves = CONHECIDAS.map((c) => chave(c.arquivo, c.tabela));
     expect(new Set(chaves).size).toBe(chaves.length);
     for (const c of CONHECIDAS) {
-      expect(["teto natural", "a trocar", "resolvido"]).toContain(c.classe);
+      expect(["teto natural", "resolvido"]).toContain(c.classe);
       expect(c.motivo.length, chave(c.arquivo, c.tabela)).toBeGreaterThan(20);
       expect(c.quantas).toBeGreaterThan(0);
     }

@@ -10,7 +10,8 @@
  *   · aplica de verdade os filtros (`eq`, `neq`, `is`, `not … is null`,
  *     `not … is true/false`, `not … in (…)`, `in`,
  *     `overlaps`, `or` com `eq`/`like`/`not.is.null`, `gte`, `gt`, `lt`, `lte`), a ordem e o
- *     `range`, inclusive pelo caminho do jsonb (`payload->>rule_id`);
+ *     `range`, inclusive pelo caminho do jsonb (`payload->>rule_id`) e pelo
+ *     campo do recurso embutido (`organizations.status`);
  *   · devolve o `count` exato só quando o `select` o pede, e `null` senão; com
  *     `head: true` devolve só a contagem, sem linha;
  *   · sem `order`, devolve na ordem de inserção (o que o Postgres costuma fazer
@@ -129,6 +130,16 @@ function comparavel(v: unknown): number | string {
  * `undefined` e nunca casava: a trava do `event_log` pareceria vazia.
  */
 function valorDe(linha: Linha, coluna: string): unknown {
+  // FORK MIA (MIA-383): o filtro pelo recurso EMBUTIDO (`organizations.status`,
+  // com `organizations:organization_id!inner(status)` no `select`) lê o campo
+  // do objeto embutido na linha, como o PostgREST. A linha de teste traz o
+  // embutido pronto (`organizations: { status: "active" }`).
+  if (!coluna.includes("->") && coluna.includes(".")) {
+    const [recurso, campo] = coluna.split(".", 2) as [string, string];
+    const embutido = linha[recurso];
+    if (embutido === null || typeof embutido !== "object" || Array.isArray(embutido)) return undefined;
+    return (embutido as Linha)[campo];
+  }
   if (!coluna.includes("->")) return linha[coluna];
   const comoTexto = coluna.includes("->>");
   const partes = coluna.split(/->>?/);
