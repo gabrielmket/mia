@@ -63,6 +63,7 @@ function bancoCom(conexoes: Conexao[]) {
     from: (tabela: string) => {
       let patch: Record<string, unknown> | null = null;
       let idDaConexao: string | null = null;
+      let de = 0;
       const executar = () => {
         if (tabela === "mia_agenda_microsoft_conexoes") {
           if (patch) {
@@ -70,7 +71,9 @@ function bancoCom(conexoes: Conexao[]) {
             if (alvo) Object.assign(alvo, patch);
             return { data: null, error: null };
           }
-          return { data: conexoes.map((c) => ({ ...c })), error: null };
+          // FORK MIA (MIA-383): a lista vem página a página; a página depois da
+          // última linha vem vazia, que é o que prova o fim.
+          return { data: conexoes.slice(de).map((c) => ({ ...c })), error: null };
         }
         if (tabela === "mia_agenda_microsoft_calendarios") {
           if (patch) return { data: null, error: null };
@@ -88,6 +91,7 @@ function bancoCom(conexoes: Conexao[]) {
           return q;
         },
         order: () => q,
+        range: (inicio: number) => ((de = inicio), q),
         lte: () => ((pedeVencidas = true), q),
         update: (p: Record<string, unknown>) => ((patch = p), q),
         limit: async () => (pedeVencidas ? { data: [], error: null } : executar()),
