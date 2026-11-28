@@ -690,6 +690,12 @@ const PAGINA_DE_INSCRICOES = 1000;
  * disso, a leitura falha FECHADA (ver abaixo).
  */
 const PAGINAS_DAS_INSCRICOES_ENCERRADAS = 20;
+/**
+ * FORK MIA (MIA-383) — quantas páginas de 1000 os fluxos ativos da instalação
+ * INTEIRA podem ocupar. Em 28/11/2026 eram dezenas; 20 mil (empresas × fluxos)
+ * é folga larga. Passou disso, a varredura falha FECHADA (ver abaixo).
+ */
+const PAGINAS_DOS_FLUXOS_ATIVOS = 20;
 
 /** Production adapter: `SilenceSweepDb` sobre o client service-role real. */
 export function createSupabaseSilenceSweepDb(admin: SupabaseClient): SilenceSweepDb {
@@ -774,22 +780,38 @@ export function createSupabaseSilenceSweepDb(admin: SupabaseClient): SilenceSwee
       gatilhoPorVersao = new Map();
     },
     async loadActiveSilencePointers() {
-      const { data, error } = await admin
-        .from("followup_flow_pointers")
-        .select("id, organization_id, active_version_id, trigger_config, surface, handoff_policy")
-        .eq("status", "active")
-        .not("active_version_id", "is", null);
-      if (error) throw new Error(error.message);
-
-      const pointers: SilencePointer[] = [];
-      for (const row of (data ?? []) as Array<{
+      // FORK MIA (MIA-383) — os fluxos ativos INTEIROS, página a página, na
+      // ordem de `id`. Antes era uma leitura só, sem `range`: o PostgREST corta
+      // em 1000 linhas sem avisar, e o fluxo de silêncio que caísse depois da
+      // linha 1000 nunca era varrido (nenhum contato inscrito, sem erro). Erro ou
+      // leitura cortada lança: a varredura inteira falha nesta passada, em vez de
+      // varrer só os primeiros fluxos como se fossem todos.
+      const lido = await lerTodasAsPaginas<{
         id: string;
         organization_id: string;
         active_version_id: string | null;
         trigger_config: unknown;
         surface?: string | null;
         handoff_policy?: string | null;
-      }>) {
+      }>(
+        (de, ate, pedirContagem) =>
+          admin
+            .from("followup_flow_pointers")
+            .select(
+              "id, organization_id, active_version_id, trigger_config, surface, handoff_policy",
+              pedirContagem ? { count: "exact" } : undefined,
+            )
+            .eq("status", "active")
+            .not("active_version_id", "is", null)
+            .order("id", { ascending: true })
+            .range(de, ate),
+        { paginasMaximas: PAGINAS_DOS_FLUXOS_ATIVOS },
+      );
+      if (lido.erro) throw new Error(lido.erro);
+      if (lido.truncado) throw new Error(`fluxos ativos passam de ${lido.linhas.length}, leitura cortada`);
+
+      const pointers: SilencePointer[] = [];
+      for (const row of lido.linhas) {
         // Roteiro de atendimento (0394) é do turno, nunca do relógio: o banco
         // já o prende em gatilho manual, e este corte é a segunda porta.
         if (!row.active_version_id || row.surface === "atendimento") continue;
