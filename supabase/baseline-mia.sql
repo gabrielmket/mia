@@ -1985,7 +1985,7 @@ grant select, insert, update on table public.schema_baseline to service_role;
 -- é aquele que vale no dia a dia — este aqui serve ao banco que aplica as
 -- migrations uma a uma.
 insert into public.schema_baseline (id, migration_mais_nova, aplicado_em)
-values (1, '20261127180000_9175_custo_de_ia_a_sessao_nao_le', now())
+values (1, '20261128120000_9177_indices_do_piso_ocioso', now())
 on conflict (id) do update
   set migration_mais_nova = excluded.migration_mais_nova,
       aplicado_em = now();
@@ -24488,6 +24488,33 @@ revoke execute on function public.fn_mia_colunas_de_ia_fechadas() from public, a
 select public.fn_mia_colunas_de_ia_fechadas();
 
 notify pgrst, 'reload schema';
+
+
+-- ─── 9177 · os índices do piso ocioso ───
+--
+-- FORK MIA (MIA-378). Espelho EXATO da migration 9177 (supabase/migrations-mia/), onde
+-- está o porquê inteiro (a linha `-- manifest:`). Dois índices parciais NOSSOS em tabelas
+-- do upstream; nos bancos que já os têm, o `if not exists` não faz nada.
+--
+-- 9177 · os índices do piso ocioso
+--
+-- Nome NOSSO (`idx_mia_*`): estender, nunca redefinir (docs/FORK-MIA.md, regra 3).
+-- Os índices do upstream nas duas tabelas ficam como estão.
+
+-- ── 1. as inscrições de follow-up vencidas, com o `dormente` ────────────────
+-- O predicado é o do portão (`followup`) e o da lista de empresas do claim
+-- (`fn_claim_due_followup_enrollments`): `status in (...) and next_eval_at <= now()`.
+create index if not exists idx_mia_followup_enrollments_vencidas
+  on public.followup_enrollments (next_eval_at)
+  where status in ('active', 'waiting_reply', 'dormente');
+
+-- ── 2. as entradas aceitas que ainda não terminaram ─────────────────────────
+-- O predicado é o do portão (`webhook_replay`) e o das duas leituras do
+-- `webhook-replay`: `status = 'received' and valid_signature and provider in (...)`,
+-- ordenadas por `received_at`.
+create index if not exists idx_mia_webhook_events_log_aceitas
+  on public.webhook_events_log (provider, received_at)
+  where status = 'received' and valid_signature;
 
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----

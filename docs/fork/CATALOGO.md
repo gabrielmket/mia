@@ -115,12 +115,22 @@ Exceção à ordem: o trecho entre `-- >>> ANTES DO BASELINE DO UPSTREAM` e `-- 
 do `bootstrap.sh` e pelo `scripts/ensaio-de-banco.sh`; se ele some ou perde a chamada, nada dá erro e a
 `organization_modules` do upstream (9416) cai na nossa.
 
+**Índice nosso em tabela do upstream** (`idx_mia_*`) serve a uma consulta dele e só vale enquanto o
+predicado dela casa com o do índice. A 9177 (MIA-378) pôs dois sob o portão do piso ocioso
+(`lib/cron/piso-ocioso.ts`), que roda uma vez por minuto em toda instalação: `idx_mia_followup_enrollments_vencidas`
+(as inscrições vivas, com o `dormente` que a 0308 do upstream quis pôr no índice dele e não conseguiu, porque
+repetiu o nome com `if not exists`) e `idx_mia_webhook_events_log_aceitas` (as entradas aceitas que não
+terminaram, também lidas pelo `webhook-replay`). Na fusão: se o upstream mudar o `where` do `followup` ou do
+`webhook_replay` no portão, o invariante abaixo fica vermelho e o índice tem de acompanhar; se ele mesmo criar
+um índice que cubra o `dormente`, o nosso vira duplicado e pode sair (com o ok do Gabriel, regra 2).
+
 ```bash
 git diff --stat upstream/main vB -- supabase/baseline.sql supabase/migrations   # vazio se vB é o upstream puro
 ls supabase/migrations supabase/migrations-mia | grep -E "_9[0-9]{3}_" | sort | uniq -d   # número repetido
 node scripts/redefinicoes-do-upstream.mjs supabase/baseline.sql supabase/baseline-mia.sql
 npx vitest run tests/unit/schema-mia-estende-nunca-redefine.test.ts tests/unit/carimbo-do-schema.test.ts   tests/unit/mcp-de-implantacao-espelhos.test.ts   # o último guarda as funções do upstream que copiamos (9022, 9045)
 npx vitest run tests/unit/schema-mia-antes-do-upstream.test.ts   # o trecho da 9163 existe e roda antes do baseline.sql
+pnpm test:db tests/invariants/piso-ocioso-usa-os-indices.test.ts   # o portão do piso ocioso usa os índices da 9177
 ```
 
 ### R4. LGPD: anonimização e exportação cobrem as tabelas nossas
