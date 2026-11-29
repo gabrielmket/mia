@@ -121,6 +121,17 @@ const servidorMcpDoAgente = z
       .max(720)
       .optional()
       .describe("Quantas horas o acesso do contato dura depois de a conversa ser encerrada (0, o padrão: revoga no encerramento)."),
+    // Upstream 1.127 (#5126): o prazo do link de autorização, por servidor.
+    prazo_do_link_minutos: z
+      .number()
+      .int()
+      .min(10)
+      .max(1440)
+      .optional()
+      .describe(
+        'Só com "oauth_por_contato": por quantos minutos o link de autorização que a IA manda ao contato pode ser ABERTO (10 a 1440, 24 horas). Sem isto, fica o gravado; sem nada gravado, 10. ' +
+          "Continua de uso único: o prazo só dá tempo para o contato abrir.",
+      ),
     ativo: z.boolean().optional().describe("false guarda o cadastro sem usar o servidor. Padrão: true."),
     ferramentas: z
       .array(ferramentaRemota)

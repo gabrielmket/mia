@@ -16,6 +16,7 @@ import { lerTextoDoAvisoForaDoHorario } from "@/lib/agent-engine/agent/aviso-for
 import { horarioGravadoDe, temHorarioDaIaDeclarado } from "@/lib/agent-engine/agent/horario-da-ia";
 import { janelaDeRespostaDe, retratoDoHorarioDaIa } from "@/lib/implantacao/horario-da-ia";
 import { LEAD_STAGES } from "@/lib/agent-engine/agent/lead-state";
+import { lerDegrausSemLink } from "@/lib/agenda/lembretes";
 import { CATEGORIAS_DE_TIPO, LOCAIS_DE_TIPO } from "@/lib/agenda/tipos-de-agendamento";
 import { DIRECOES_DO_SILENCIO } from "@/lib/automation/gatilhos-de-tempo";
 import { escolherVersoesDaTela } from "@/lib/ai/agents/versoes-da-tela";
@@ -922,6 +923,9 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
             exige_confirmacao: t.requires_confirmation === true,
             lembrete_ligado: t.reminder_enabled === true,
             lembrete_minutos_antes: t.reminder_minutes_before ?? null,
+            lembrete_extras_minutos: Array.isArray(t.reminder_extra_offsets_minutes) ? t.reminder_extra_offsets_minutes : [],
+            // Upstream 1.127 (#5154, 9479): os degraus que saem sem o link da reunião. [] = todos levam.
+            lembrete_sem_link_minutos: lerDegrausSemLink(t.reminder_sem_link_offsets_minutes).sort((a, b) => b - a),
             // .81: o número que manda o lembrete (upstream v1.83). null = automático.
             canal_do_lembrete_id: (t.reminder_channel_session_id as string | null | undefined) ?? null,
             // Upstream 1.100 (9092): o modelo aprovado fora da janela de 24 h. null = nenhum.
