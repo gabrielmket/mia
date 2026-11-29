@@ -383,7 +383,7 @@ da Graph apontam), rotinas `agenda-outlook-mia-*`, tela `/admin/microsoft-365`.
 
 **Desde a v1.129 o upstream tem a agenda do Outlook DELE** (#1754, 9511, só a ocupação), em
 `lib/agenda/microsoft/`, `app/api/v1/agenda/microsoft/{connect,callback,calendarios,desconectar}`, cron
-`agenda-microsoft-sync` e `/admin/microsoft`. As duas convivem (seção 9 do documento): a dele só
+`agenda-microsoft-sync` e `/admin/microsoft`. As duas convivem (seção 10 do documento): a dele só
 aparece com o app dela cadastrado na instalação, e não publica nada.
 
 **Pontos de encaixe no upstream** (a lista fechada está na seção 3.4 do documento):
@@ -415,7 +415,7 @@ apagar o cadastro. **Migrations** 9125 (cartão das mensalidades), 9126 (funil e
 pagamento). **Mora em** `lib/area-de-cobranca/`, `components/area-de-cobranca/`,
 `lib/pagamento-inicial/situacao-na-lista.ts` e `cadastro-sem-pagamento.ts`.
 
-**Pontos de encaixe.** `app/app/settings/billing/page.tsx` (a área, só do administrador),
+**Pontos de encaixe** (seção 7). `app/app/settings/billing/page.tsx` (a área, só do administrador),
 `app/admin/(protected)/empresas-do-cadastro/page.tsx` (funil, coluna e botão),
 `components/pagamento-inicial/CamposFiscais.tsx` (prop `documentoTravado`),
 `lib/mcp-plataforma/ferramentas/plataforma.ts` (`cobrancas` no `plataforma_ver_cliente`),
@@ -485,7 +485,9 @@ caminhos: número oficial, número por QR (as Campanhas dele) e e-mail. Os motor
 **O que faz.** O cartão fechado do funil responde "quanto vale, vai fechar, o que fazer, com quem
 está a bola"; o cartão aberto é uma gaveta larga; a ficha do contato mostra as fichas conectadas.
 **Migrations** 9012 (sinais do cartão), 9013 (papel do contato na empresa), 0264. **Mora em**
-`lib/cartoes/`, `components/cartoes/`.
+`lib/cartoes/`, `components/cartoes/`. As pessoas do negócio (o `envolvido` do fork, com a lista fechada de
+papéis, e o `related` do upstream, v1.88, com papel livre) ficam as duas, sem converter dado (decisão da
+.87, Gabriel, 24/10/2026), e uma leitura une as duas: `lib/leads/pessoas-do-negocio.ts` (seção 2.1 do documento).
 
 **Pontos de encaixe.** `components/kanban/KanbanCard.tsx`, `KanbanBoard.tsx`, `FilterBar.tsx`,
 `ConversaSlot.tsx`; `app/app/pipelines/[id]/_client.tsx`; `app/app/contacts/[id]/_client.tsx` (a
@@ -561,6 +563,12 @@ a volta dos leads de formulário e o diagnóstico "Testar conexão" são nossos;
 upstream desde a .72 (0524). **Migrations** 9003, 9010, 9017, 9019 (obsoleta, mantém objetos). **Mora em**
 `lib/conversoes-meta/`, `lib/implantacao/conversoes.ts`, `lib/mcp-plataforma/ferramentas/conversoes.ts`,
 `components/cartoes/aberto/ConversoesDaOrigem.tsx`.
+
+**As conversões do site** (MIA-169: o cadastro e a assinatura da MIA viram evento de SITE na Meta e importação de
+clique no Google, pelo motor do upstream e com regras nossas por etapa) moram em `lib/conversoes/site.ts`,
+`lib/conversoes/etapa-site.handler.ts`, `lib/plataformas-de-anuncio/meta/evento-do-site.ts` e
+`lib/implantacao/conversoes-do-site.ts`, com o schema na 9170 (`mia_regras_de_conversao_do_site`); a lista fechada
+dos pontos de ligação no código do upstream está na seção "Conversões do site" do documento.
 
 **Pontos de encaixe.** `lib/conversoes/gravar-regras-meta.ts` (o miolo tirado da gravação da tela, par
 de `gravar-regras-google.ts`), `lib/event-log/register-handlers.ts` (o consumidor dos formulários),
@@ -668,7 +676,7 @@ cliente deixou pendente em vez de calar; e a pausa por outra conversa do mesmo c
 `lib/escalacao/mensagem-pendente.ts`, `lib/escalacao/pausa-por-outra-conversa.ts`,
 `components/inbox/FaixaDaPausaPorOutraConversa.tsx`, `app/api/v1/cron/ia-pendente/`.
 
-**Pontos de encaixe** (todos `FORK MIA (.107)`): `lib/escalacao/retomada.ts` (a opção `responderPendente`),
+**Pontos de encaixe** (seção 5; todos `FORK MIA (.107)`): `lib/escalacao/retomada.ts` (a opção `responderPendente`),
 `app/api/v1/conversations/[id]/release/route.ts`, `app/api/v1/conversations/[id]/close/route.ts`
 (`responderPendente: false`), `lib/escalacao/handoff-tecnico.ts` (`responderPendente: false`),
 `lib/agent-engine/agent/inbound-turn.ts` (`registrarPausaPorOutraConversa`),
@@ -699,9 +707,11 @@ desligado. Desde a MIA-168, todo cadastro do `/signup` vira lead no funil "MIA -
 (seção 12 do documento). Desde a MIA-250 D, o plano diz quantos agentes de IA a empresa cria (seção 2.4;
 inerte até um plano ter teto). **Migrations** 9070 (o plano libera módulo), 9071 (origem), 9072 (crédito por Pix), 9110, 0245,
 9169 (o cadastro no CRM da Time), 9174 (o teto de agentes de IA, `trg_mia_trava_agentes_do_plano`).
-**Mora em** `lib/planos-mia/`, `components/planos-mia/`, `lib/carteira/compra-pelo-asaas.ts`, `app/precos/`.
+**Mora em** `lib/planos-mia/`, `components/planos-mia/`, `lib/carteira/compra-pelo-asaas.ts`, `app/precos/`. O lead
+do cadastro (MIA-168) mora em `lib/planos-mia/lead-do-cadastro*.ts` e `lib/planos-mia/origem-do-cadastro.ts`, com o
+núcleo comum com o raio-X em `lib/time/captacao-na-time.ts`.
 
-**Pontos de encaixe** (seção 11): `lib/modulos/liberacao.ts` (`moduloLiberado`, `modulosDaOrganizacao`
+**Pontos de encaixe** (seção 11; os espelhos das rotas do card Cobrança, seção 6): `lib/modulos/liberacao.ts` (`moduloLiberado`, `modulosDaOrganizacao`
 somam o plano), `lib/cobranca/sincronizar.ts` (`aplicarRegua`) e `lib/cobranca/troca.ts`,
 `lib/cobranca/sinal.handler.ts`, `lib/cobranca/rodada.ts`, `lib/cobranca/emails.ts`,
 `app/api/v1/cron/cobranca/route.ts` (a rodada da jornada depois da do upstream),
@@ -894,9 +904,10 @@ reescrever o teste, o ajuste some.
 ### 20. O produto ou serviço no negócio · [`produto-no-negocio.md`](produto-no-negocio.md)
 **O que faz.** O negócio diz o que foi vendido: itens do catálogo com preço congelado e valor que soma, a
 janela "Marcar como ganho" no botão e no arrasto, a palavra e as duas opções por funil, dois quadros no
-relatório de vendas, comanda do ganho por item. Com as vendas registradas do upstream (v1.124), o negócio com item continua com o valor dos itens. **Migrations** 9160, 9161, 9167. **Mora em**
+relatório de vendas, comanda do ganho por item. Com as vendas registradas do upstream (v1.124), o negócio com item continua com o valor dos itens. **Migrations** 9160, 9161 (as duas primeiras da faixa 9160-9169), 9167. **Mora em**
 `lib/produto-no-negocio/`, `components/produto-no-negocio/`, `hooks/produto-no-negocio/`,
-`app/api/v1/leads/[id]/itens/`, `app/api/v1/pipelines/[id]/produto-no-negocio/`.
+`app/api/v1/leads/[id]/itens/`, `app/api/v1/pipelines/[id]/produto-no-negocio/`,
+`lib/mcp-plataforma/ferramentas/produto-no-negocio.ts`.
 
 **Pontos de encaixe** (seção 10, `FORK MIA (.109)`): `components/kanban/LeadFieldsForm.tsx`,
 `NewLeadDialog.tsx`, `KanbanCard.tsx`, `KanbanCardActions.tsx` ("Marcar como ganho" abre a janela),
@@ -918,13 +929,23 @@ e depois venda, venda e depois item, item de proposta, último item sai, a cura 
 4. MCP (lê só): `plataforma_ver_funis`; a escrita é `plataforma_configurar_produto_no_negocio`.
 
 **Riscos.** `KanbanBoard.tsx` e `LeadFieldsForm.tsx` são arquivos muito disputados com o upstream. A coluna
-de recorrência (`crm_leads.recurring_months`) é dos dois lados (ver FORK-MIA, "Funcionalidade duplicada").
+de recorrência (`crm_leads.recurring_months`) é dos dois lados desde a .100: as metas do fork (0243) gravavam
+nela os "meses de contrato", com a mensalidade em `value_cents`; a v1.99 (#3602, migration 9028 do upstream) usa a
+MESMA coluna como duração, ao lado de `recurring_value_cents` e `recurring_period`, com o CHECK
+`crm_leads_recorrencia_coerente` (duração só com mensalidade). Na fusão: o formulário do negócio tem UM campo para a
+coluna (o "Duração (meses)" do upstream, junto do "Valor recorrente (mensal)"); "Tipo de receita" e "Originado por
+(SDR)" do fork ficam; a gravação passa pelo trio coerente do upstream; e as metas e o relatório de vendas leem as
+duas formas (`lib/crm/metas/partes-da-venda.ts`). O CHECK do fork (`crm_leads_recurring_months_check`, até 120
+meses) continua e é mais estreito que o do upstream (até 600). Negócio antigo com duração e sem mensalidade faz o
+CHECK novo do upstream falhar na implantação (o bootstrap conta o erro e o app sobe). O que segue em aberto está
+em [`../FORK-MIA.md`](../FORK-MIA.md), "O que ainda não está resolvido".
 
 ### 21. O raio-X do atendimento · [`raio-x-do-atendimento.md`](raio-x-do-atendimento.md)
 **O que faz.** Ferramenta da Time: lê, só para leitura, as conversas do WhatsApp comercial de uma empresa
 (por link, termo e código de 8 letras), transcreve áudios e gera o relatório do atendimento (velocidade,
 quem ficou sem resposta, origem, nota, recomendações). Há o raio-X do cliente ativo (.102) e o grátis por
-cadastro (.107). **Migrations** 9150, 9151, 9152 (e 9031). **Mora em** `lib/raio-x/`, `lib/channels/raio-x/`,
+cadastro (.107). **Migrations** 9150, 9151, 9152 (e 9031); a faixa 9150-9159 ficou para ele (a 9140-9149 segue reservada e
+vazia) e, na .108, a 9153 e a 9154 foram para a trava de robô, por escolha do dono. **Mora em** `lib/raio-x/`, `lib/channels/raio-x/`,
 `components/raio-x/`, `app/raio-x/`, `app/admin/(protected)/raio-x/`, `app/api/v1/admin/raio-x/`,
 `app/api/v1/publico/raio-x/`, `app/api/v1/cron/raio-x/`, `lib/mcp-plataforma/ferramentas/raio-x.ts`.
 
@@ -952,7 +973,7 @@ respostas da IA por conversa em 60 minutos, e o ritmo de máquina (sinal D, MIA-
 (`deteccao.ts`, `config.ts`, `aplicar.ts`, `no-turno.ts`, `registros.ts`, `etiqueta.ts`, `textos.ts`),
 `lib/mcp-plataforma/ferramentas/trava-de-robo.ts`.
 
-**Pontos de encaixe** (todos `FORK MIA (.108)`): `lib/agent-engine/agent/inbound-turn.ts` (o import e a
+**Pontos de encaixe** (seção 10; todos `FORK MIA (.108)`): `lib/agent-engine/agent/inbound-turn.ts` (o import e a
 chamada a `travaDeRoboNoTurno` no handler do `inbound_turn`), `lib/leads/nascimento-do-lead.ts` (o motivo
 `contato_robo`, a coluna `force_human` e a recusa), `lib/audit/actions.ts` (`ai.trava_de_robo_*`),
 `lib/mcp-plataforma/ferramentas.ts` e `operacoes.ts`, `lib/assistente/leituras/por-que-a-ia-nao-respondeu.ts`.
@@ -992,7 +1013,7 @@ número de verdade tem roteiro (seção 8 do documento). **Migrations** 9162, 91
 `components/connections/coexistencia/`, `components/admin/coexistencia/` (na tela pelo layout do fork
 `app/admin/(protected)/meta/layout.tsx`), `lib/mcp-plataforma/ferramentas/coexistencia.ts`.
 
-**Pontos de encaixe** (todos `FORK MIA`): `app/api/v1/webhooks/meta/[token]/route.ts` (a chamada a
+**Pontos de encaixe** (seções 2, 5.1 e 6.4; todos `FORK MIA`): `app/api/v1/webhooks/meta/[token]/route.ts` (a chamada a
 `receberHistoricoDaMeta` logo depois de nascer `desfechos`, e `ingerirContatoDoAppContando` no lugar de
 `ingestMetaAppContactSync`; S4: `receberSaidaEVolta` logo depois, e o ramo `message_edit` com `aplicarEdicaoDaMeta`),
 `lib/channels/meta/webhook.ts` (S4: o tipo `MessageEditEvent`; no campo `messages`, o `edit`/`revoke` desviado antes do
@@ -1350,7 +1371,7 @@ script (seção 3 do documento).
 | 5 | Cartões e fichas | `cartoes-e-fichas.md` | 9012, 9013 (0264) | `cartao-fechado-mia.test.tsx`, `pessoas-do-negocio-dos-dois-modelos.test.ts` |
 | 6 | Cliente modelo (demonstração) | `cliente-modelo.md` | 9010, 9016, 9020, 9021, 9043 | `cliente-modelo-trava.test.ts`, `send-email-na-demonstracao.test.ts` |
 | 7 | Contatos em massa | `contatos-em-massa.md` | nenhuma | `disparo-conferencia-do-filtro.test.ts` |
-| 8 | Conversões da Meta | `conversoes-da-meta.md` | 9017, 9019 (9003, 9010) | `conversoes-da-meta-consumidor.test.ts`, `conversoes-da-meta-por-etapa.test.ts` |
+| 8 | Conversões da Meta | `conversoes-da-meta.md` | 9017, 9019, 9170 (9003, 9010) | `conversoes-da-meta-consumidor.test.ts`, `conversoes-da-meta-por-etapa.test.ts` |
 | 9 | Cupons e parceiros | `cupons-e-parceiros.md` | 9122, 9130, 9131, 9132 | `cupons-desconto-no-asaas.test.ts`, `parceiros-comissao-e-repasse.test.ts` |
 | 10 | E-mail marketing | `email-marketing.md` | 9060-9065, 9110 | `email-marketing-regras.test.ts`, `tests/invariants/email-marketing.test.ts` |
 | 11 | Empresa única | `empresa-unica.md` | 9032, 9033, 9034 | `empresa-unica.test.ts`, `papel-do-contato-na-empresa.test.ts` |
