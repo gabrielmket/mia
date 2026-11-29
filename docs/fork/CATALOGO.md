@@ -415,6 +415,30 @@ não `lib/campanhas` inteira, e aprendeu a função de corpo em bloco que devolv
 (`const base = () => { let q = …; return q; }` com `base().limit(…)`). Nenhuma regra de
 elegibilidade ou consentimento mudou. Teste: `tests/unit/publicos-de-campanha-leem-tudo.test.ts`.
 
+O resto do e-mail marketing (MIA-416, 29/11/2026). A lista de supressão (`lerSupressoesDeEmail`,
+`lib/email-marketing/banco.ts`) já paginava por keyset em `id`, mas a guarda de 500 páginas acabava
+calada, e quem ficava depois dela (descadastro, bounce, reclamação) voltava a receber. Agora a guarda
+que acaba sem a página vazia LANÇA, como o erro numa página já lançava. Fica em keyset, e não em
+`lerTodasAsPaginas`, porque a lista pode ter centenas de milhares de linhas e o `offset` do `range`
+relê tudo o que veio antes a cada página. O motor (`motor.ts`) passou a ler a supressão ANTES de
+reservar o lote (`fn_mia_email_reivindicar`): lida depois, uma leitura que lança deixava o lote em
+"enviando", e envio preso vira falha (`soltarPresos`); agora nada é reservado e a campanha espera a
+rodada seguinte. Nos resultados (`resultados.ts`): os cliques de cada link pediam `.limit(50_000)` e
+recebiam 1000; o cobrado paginava sem `order` e engolia o erro da página; "quem clicou" pedia
+`.limit(5000)` e recebia 1000, e os cliques de um lote de 150 pessoas passavam de 1000 linhas (quem
+clicou por último saía sem link); "negócio para quem clicou" lia os negócios abertos de 150 contatos,
+vários por contato, e quem ficava depois do corte ganhava negócio em dobro. Agora os cliques por link,
+o cobrado e quem clicou leem por `lerTodasAsPaginas` (ordem `id`; quem clicou até o `limite`, que é o
+teto de propósito), e os cliques e os negócios abertos por lote leem por `buscaEmLotesSemTeto`.
+Cortada ou com erro, LANÇA. A cerca passou a olhar `lib/email-marketing/` inteira
+(`PASTAS_NO_ESCOPO`), e as leituras de teto natural entraram em `CONHECIDAS` com o motivo: os
+remetentes, os textos de consentimento, os segmentos e os modelos de UMA empresa (cadastrados à mão,
+um por nome, versão ou chave); os links de UMA campanha (um por botão, no máximo 40 blocos); os
+cliques de UM destinatário (a regra do robô do primeiro minuto); e as empresas e os contatos por lote
+de 150 ids, uma linha por id. Nenhuma regra de envio, elegibilidade ou cobrança mudou, e a regra do
+recorte de negócio acima de 20 mil linhas que sai `truncado` (MIA-394) ficou como estava. Teste:
+`tests/unit/email-marketing-le-tudo.test.ts`.
+
 **O que a cerca não vê.** `rpc(...)`, o `workers/` da raiz, se o teto que existe é o certo (um
 `.limit(5000)` passa e devolve 1000) e se a ordem da paginação é estável. Esses ficam com a revisão.
 
