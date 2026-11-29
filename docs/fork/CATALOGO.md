@@ -439,8 +439,24 @@ de 150 ids, uma linha por id. Nenhuma regra de envio, elegibilidade ou cobrança
 recorte de negócio acima de 20 mil linhas que sai `truncado` (MIA-394) ficou como estava. Teste:
 `tests/unit/email-marketing-le-tudo.test.ts`.
 
-**O que a cerca não vê.** `rpc(...)`, o `workers/` da raiz, se o teto que existe é o certo (um
-`.limit(5000)` passa e devolve 1000) e se a ordem da paginação é estável. Esses ficam com a revisão.
+A função do banco (MIA-422, 29/11/2026). O `max_rows` corta também a `rpc` que devolve conjunto
+(`returns setof` ou `returns table`). A cerca passou a olhar toda chamada `.rpc(...)` no mesmo escopo:
+ou ela está paginada na cadeia, ou está em `RPC_CONHECIDAS`, por arquivo e função, com a classe:
+`escalar` (devolve um valor só, inclusive um `jsonb` agregado, que o PostgREST não corta), `uma linha`
+(conjunto com uma linha por construção) ou `teto natural` (conjunto com teto abaixo de 1000 dentro da
+função). A cerca confere a classe na definição vigente da função (`supabase/baseline-mia.sql` por
+cima de `supabase/baseline.sql`): `escalar` não pode ser conjunto, e nas outras duas o trecho que
+garante o teto (`prova`) tem de estar no corpo. Se uma fusão trocar a função por outra sem o teto, a
+CI cai. Quando o nome vem numa variável, a cerca lê as funções possíveis no tipo do parâmetro
+(`nome: "fn_a" | "fn_b"`, as podas do `data-retention`). Eram 24 chamadas, 4 nossas: o motor do
+e-mail reserva o lote por `fn_mia_email_reivindicar`, que corta em 500 (`teto natural`), e cobra por
+`fn_mia_email_cobrar` (`escalar`); a supressão devolve o endereço por `fn_mia_email_voltar_a_receber`
+(`escalar`); o relatório da plataforma lê `fn_mia_estado_do_backup` (`uma linha`). Nenhuma devolvia
+conjunto que cresce, e nenhum código mudou. As 20 do upstream entraram com a classe; nenhuma é defeito.
+
+**O que a cerca não vê.** O `workers/` da raiz, a `rpc` chamada fora de `objeto.rpc(...)`, se o teto
+que existe é o certo (um `.limit(5000)` passa e devolve 1000) e se a ordem da paginação é estável.
+Esses ficam com a revisão.
 
 ```bash
 npx vitest run tests/unit/leitura-sem-teto-em-worker-e-cron.test.ts lib/leitura/todas-as-paginas.test.ts \

@@ -69,8 +69,7 @@ import { arquivosDeCodigo, caminhoRelativo } from "./helpers/varrer-codigo";
  *
  * ## O que esta régua NÃO vê (declarado)
  *
- *   · `rpc(...)`: a função do banco pode devolver lista grande, e o teto de
- *     1000 vale para ela também. Fica para a régua seguinte;
+ *   · `rpc(...)`: tem régua própria, no fim deste arquivo (MIA-422);
  *   · o `workers/` da raiz (agente, voz, sentimento): fora do escopo da
  *     MIA-340, que é `lib/` de worker e sweep e as rotas de cron;
  *   · o resto de `lib/agenda` e de `lib/channels` (MIA-385 e MIA-389): quase tudo é de
@@ -762,5 +761,478 @@ describe("worker e cron não leem sem teto (MIA-340)", () => {
       expect(c.motivo.length, chave(c.arquivo, c.tabela)).toBeGreaterThan(20);
       expect(c.quantas).toBeGreaterThan(0);
     }
+  });
+});
+
+/**
+ * FORK MIA (MIA-422) — A FUNÇÃO DO BANCO (`rpc`) TAMBÉM TEM TETO.
+ *
+ * ## O defeito
+ *
+ * O `max_rows` do PostgREST vale para a função que devolve conjunto
+ * (`returns setof …` ou `returns table (…)`) do mesmo jeito que vale para o
+ * `.from(...).select(...)`: passou de 1000 linhas, corta calado. A função que
+ * devolve UM valor (inteiro, texto, `uuid`, `void` ou um `jsonb`, mesmo que o
+ * `jsonb` seja uma lista agregada) volta inteira, porque é uma linha só.
+ *
+ * ## A régua
+ *
+ * No mesmo escopo da régua de cima, toda chamada `.rpc(...)` está paginada
+ * (`.range()`, `.limit()`, `.single()`, `.maybeSingle()` na cadeia ou no nome
+ * que a guarda, ou entregue a um paginador) ou está em `RPC_CONHECIDAS`, por
+ * arquivo e função, com quantas são e a classe:
+ *
+ *   · `escalar`: a função devolve UM valor. A régua confere na definição
+ *     vigente (`supabase/baseline-mia.sql`, depois `supabase/baseline.sql`) que
+ *     ela não é `setof` nem `table`;
+ *   · `uma linha`: a função devolve conjunto, mas uma linha por construção (a
+ *     conversa atribuída por id, o estado do último backup);
+ *   · `teto natural`: a função devolve conjunto com teto ABAIXO de 1000 dentro
+ *     dela, e o motivo diz qual é.
+ *
+ * Nas duas últimas, `prova` é o trecho da função que garante o teto (o
+ * `limit`, o `returning … into`). A régua confere que a definição vigente é
+ * conjunto e que o trecho está lá: se uma fusão do upstream trocar a função por
+ * outra sem o teto, a CI cai aqui, e não na empresa que cresceu.
+ *
+ * Quando o nome da função vem numa variável (`db.rpc(nome, …)`), a régua lê as
+ * funções possíveis no tipo do parâmetro (`nome: "fn_a" | "fn_b"`) e confere
+ * cada uma. Sem tipo literal, fica só o motivo.
+ *
+ * Função de conjunto que cresce com a empresa não entra como `teto natural`:
+ * lê paginada, com ordem estável numa chave única, e falha fechado quando vem
+ * cortada, como nas partes 8 a 10 (`lerTodasAsPaginas`). Função do upstream
+ * com defeito de verdade não vira código nosso: vira uma linha para a lista de
+ * contribuições do Vigia (MIA-2).
+ *
+ * Em 29/11/2026 eram 24 chamadas: 4 no código nosso (o motor e a supressão do
+ * e-mail marketing, o estado do backup no relatório da plataforma) e 20 no
+ * código do upstream. Nenhuma devolvia conjunto que cresce sem teto.
+ *
+ * ## O que esta régua NÃO vê (declarado)
+ *
+ *   · `rpc` chamada fora de `objeto.rpc(...)` (desestruturada, por `call`);
+ *   · a função que o banco chama por dentro: a régua olha a que o código chama;
+ *   · o `jsonb` agregado grande: o PostgREST não corta, mas a memória do worker
+ *     sente. Isso é matéria de revisão.
+ */
+
+type ClasseDaRpc = "escalar" | "uma linha" | "teto natural";
+
+interface RpcConhecida {
+  arquivo: string;
+  /** O nome da função, ou o texto do argumento quando ele não é literal (`nome`). */
+  funcao: string;
+  quantas: number;
+  classe: ClasseDaRpc;
+  motivo: string;
+  /** `uma linha` e `teto natural`: o trecho da função que garante o teto. */
+  prova?: string;
+}
+
+/** As chamadas `rpc` de 29/11/2026. Só encolhe. */
+const RPC_CONHECIDAS: readonly RpcConhecida[] = [
+  {
+    arquivo: `${CRON}/agenda-reminder/route.ts`,
+    funcao: "fn_resolver_avisos_de_lembrete_expirados",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Devolve quantos avisos resolveu (`returns integer`).",
+  },
+  {
+    arquivo: `${CRON}/case-stale-watcher/route.ts`,
+    funcao: "fn_casos_parados_para_lembrar",
+    quantas: 1,
+    classe: "teto natural",
+    motivo:
+      "Até `p_limite` casos vencidos: o cron pede `LIMITE_DA_VARREDURA` (200) e a função corta em 1000 no máximo, dentro do `max_rows`.",
+    prova: "limit greatest(1, least(coalesce(p_limite, 200), 1000))",
+  },
+  {
+    arquivo: `${CRON}/channel-pause-scheduler/route.ts`,
+    funcao: "fn_definir_pausa_de_canal",
+    quantas: 2,
+    classe: "escalar",
+    motivo: "Liga e desliga a pausa de UM número e devolve quantos mudaram (`returns integer`).",
+  },
+  {
+    arquivo: `${CRON}/contact-birthdays/route.ts`,
+    funcao: "emit_event",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Grava UM evento e devolve o id dele (`returns uuid`).",
+  },
+  {
+    arquivo: `${CRON}/data-retention/route.ts`,
+    funcao: "nome",
+    quantas: 2,
+    classe: "escalar",
+    motivo:
+      "As podas de `PodaDb.rpc` (`fn_podar_fila_de_jobs`, `fn_expurgar_*`): cada lote de `p_limite` devolve quantas linhas apagou (`returns int`), e o adaptador só aceita número.",
+  },
+  {
+    arquivo: `${CRON}/data-retention/route.ts`,
+    funcao: "fn_enfileirar_midia_vencida",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Devolve o resumo da tanda enfileirada num `jsonb` só.",
+  },
+  {
+    arquivo: `${CRON}/data-retention/route.ts`,
+    funcao: "fn_mcp_oauth_podar",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Devolve quantas linhas de OAuth apagou (`returns integer`).",
+  },
+  {
+    arquivo: `${CRON}/followup-flow-worker/route.ts`,
+    funcao: "fn_appointment_confirmation_sweep",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Devolve quantas confirmações de agendamento enfileirou (`returns int`).",
+  },
+  {
+    arquivo: `${CRON}/lead-date-field-due/route.ts`,
+    funcao: "emit_event",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Grava UM evento e devolve o id dele (`returns uuid`).",
+  },
+  {
+    arquivo: `${CRON}/lead-time-triggers/route.ts`,
+    funcao: "emit_event",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Grava UM evento e devolve o id dele (`returns uuid`).",
+  },
+  {
+    arquivo: `${CRON}/media-retention/route.ts`,
+    funcao: "fn_enfileirar_midia_vencida",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Devolve o resumo da tanda de `TANDA` (500) arquivos num `jsonb` só.",
+  },
+  {
+    arquivo: `${CRON}/report-da-plataforma/route.ts`,
+    funcao: "fn_mia_estado_do_backup",
+    quantas: 1,
+    classe: "uma linha",
+    motivo:
+      "O estado do ÚLTIMO backup completo: uma linha por caminho (ok, sem cópia, sem tabela, sem permissão), e a cópia vem com `limit 1`.",
+    prova: "order by b.terminado_em desc limit 1",
+  },
+  {
+    arquivo: `${CRON}/rodizio-devolucao/route.ts`,
+    funcao: "fn_conversation_assign",
+    quantas: 1,
+    classe: "uma linha",
+    motivo: "Atribui UMA conversa (`p_conversation_id`) e devolve a linha dela, ou nenhuma quando o dono mudou.",
+    prova: "where id = p_conversation_id returning * into v_conv",
+  },
+  {
+    arquivo: `${CRON}/rodizio-devolucao/route.ts`,
+    funcao: "fn_request_channel_routing",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Pede o rodízio de UMA conversa e não devolve nada (`returns void`).",
+  },
+  {
+    arquivo: "lib/cadencias/worker.ts",
+    funcao: "fn_cadencia_reservar_destinatario",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Reserva UM destinatário e devolve a reserva num `jsonb` só.",
+  },
+  {
+    arquivo: "lib/cadencias/worker.ts",
+    funcao: "fn_cadencia_criar_tarefa",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Cria UMA tarefa e devolve o resultado num `jsonb` só.",
+  },
+  {
+    arquivo: "lib/cadencias/worker.ts",
+    funcao: "fn_cadencias_reivindicar",
+    quantas: 1,
+    classe: "escalar",
+    motivo:
+      "Devolve o lote reivindicado num `jsonb` só (`jsonb_agg`), que o `max_rows` não corta; o lote é de 50 inscrições (`limit 50`).",
+  },
+  {
+    arquivo: "lib/email-marketing/motor.ts",
+    funcao: "fn_mia_email_reivindicar",
+    quantas: 1,
+    classe: "teto natural",
+    motivo:
+      "Até `p_limite` destinatários pendentes de UMA campanha, e a função corta em 500 (`least(p_limite, 500)`), abaixo do `max_rows`.",
+    prova: "limit least(p_limite, 500)",
+  },
+  {
+    arquivo: "lib/email-marketing/motor.ts",
+    funcao: "fn_mia_email_cobrar",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Cobra os lotes fechados de UMA campanha e devolve o total cobrado (`returns bigint`).",
+  },
+  {
+    arquivo: "lib/email-marketing/supressao.ts",
+    funcao: "fn_mia_email_voltar_a_receber",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Tira UM endereço da supressão e devolve quantas linhas saíram (`returns integer`).",
+  },
+  {
+    arquivo: "lib/routing/worker.ts",
+    funcao: "fn_channel_routing_claim",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Atribui UMA conversa pelo rodízio e devolve o desfecho (`returns text`).",
+  },
+  {
+    arquivo: "lib/routing/worker.ts",
+    funcao: "fn_routing_unassigned_notice",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Avisa da conversa sem dono e não devolve nada (`returns void`).",
+  },
+];
+
+interface RpcSemTeto {
+  arquivo: string;
+  linha: number;
+  funcao: string;
+  /** As funções que a chamada pode alcançar: o literal, ou o tipo do parâmetro. */
+  possiveis: string[];
+}
+
+/** Tira `as`, `!`, `satisfies` e parênteses do argumento (`"emit_event" as never`). */
+function semTipo(expr: ts.Expression): ts.Expression {
+  let atual = expr;
+  while (
+    ts.isAsExpression(atual) ||
+    ts.isParenthesizedExpression(atual) ||
+    ts.isNonNullExpression(atual) ||
+    ts.isSatisfiesExpression(atual)
+  ) {
+    atual = atual.expression;
+  }
+  return atual;
+}
+
+/** `nome: "fn_a" | "fn_b"` no parâmetro da função que contém a chamada. */
+function funcoesDoParametro(arg: ts.Identifier): string[] {
+  for (let no: ts.Node = arg; !ts.isSourceFile(no); no = no.parent) {
+    if (!ts.isFunctionLike(no)) continue;
+    const parametro = no.parameters.find((p) => ts.isIdentifier(p.name) && p.name.text === arg.text);
+    if (parametro === undefined) continue;
+    const tipo = parametro.type;
+    if (tipo === undefined) return [];
+    const membros = ts.isUnionTypeNode(tipo) ? tipo.types : [tipo];
+    const nomes = membros.flatMap((m) =>
+      ts.isLiteralTypeNode(m) && ts.isStringLiteral(m.literal) ? [m.literal.text] : [],
+    );
+    return nomes.length === membros.length ? nomes : [];
+  }
+  return [];
+}
+
+/** As chamadas `.rpc(...)` sem teto de um texto de código. */
+function rpcsSemTeto(texto: string, arquivo: string): RpcSemTeto[] {
+  const fonte = ts.createSourceFile(arquivo, texto, ts.ScriptTarget.Latest, true);
+  const achadas: RpcSemTeto[] = [];
+  const visitar = (no: ts.Node): void => {
+    if (
+      ts.isCallExpression(no) &&
+      ts.isPropertyAccessExpression(no.expression) &&
+      no.expression.name.text === "rpc" &&
+      no.arguments.length > 0
+    ) {
+      const { metodos, topo } = subirCadeia(no);
+      const nome = nomeQueGuarda(topo);
+      const temTeto =
+        metodos.some((m) => TETOS.has(m.nome)) ||
+        entregueAoPaginador(topo) ||
+        (nome !== null && tetoPeloNome(topo, nome)) ||
+        (nome !== null && tetoPelaFuncao(topo, nome));
+      if (!temTeto) {
+        const arg = semTipo(no.arguments[0]);
+        const literal = ts.isStringLiteralLike(arg);
+        achadas.push({
+          arquivo,
+          linha: fonte.getLineAndCharacterOfPosition(no.getStart(fonte)).line + 1,
+          funcao: literal ? arg.text : arg.getText(fonte),
+          possiveis: literal ? [arg.text] : ts.isIdentifier(arg) ? funcoesDoParametro(arg) : [],
+        });
+      }
+    }
+    ts.forEachChild(no, visitar);
+  };
+  visitar(fonte);
+  return achadas;
+}
+
+/** A definição vigente de uma função no schema: a nossa por cima da do upstream. */
+const SCHEMAS = ["supabase/baseline-mia.sql", "supabase/baseline.sql"].map((p) => readFileSync(p, "utf8"));
+
+interface Definicao {
+  conjunto: boolean;
+  /** O corpo, com os espaços juntados num só. */
+  corpo: string;
+}
+
+const soUmEspaco = (s: string) => s.replace(/\s+/g, " ").trim();
+
+function definicaoVigente(funcao: string, schemas: readonly string[] = SCHEMAS): Definicao | null {
+  const cabeca = new RegExp(`create\\s+or\\s+replace\\s+function\\s+"?public"?\\."?${funcao}"?\\s*\\(`, "gi");
+  for (const texto of schemas) {
+    const inicios = [...texto.matchAll(cabeca)].map((m) => m.index);
+    const inicio = inicios.at(-1);
+    if (inicio === undefined) continue;
+    const resto = texto.slice(inicio);
+    const retorno = /\)\s*returns\s+(setof\b|table\b)?/i.exec(resto);
+    if (retorno === null) return null;
+    const depois = resto.slice(retorno.index);
+    const abre = /\bas\s+(\$[A-Za-z_]*\$)/i.exec(depois);
+    if (abre === null) return null;
+    const corpoComeca = abre.index + abre[0].length;
+    const corpoAcaba = depois.indexOf(abre[1], corpoComeca);
+    return {
+      conjunto: retorno[1] !== undefined,
+      corpo: soUmEspaco(depois.slice(corpoComeca, corpoAcaba < 0 ? undefined : corpoAcaba)),
+    };
+  }
+  return null;
+}
+
+const RPCS = ARQUIVOS.flatMap(({ abs, relativo }) => rpcsSemTeto(readFileSync(abs, "utf8"), relativo));
+
+const chaveDaRpc = (arquivo: string, funcao: string) => `${arquivo} :: ${funcao}`;
+
+describe("a função do banco (rpc) em worker e cron também tem teto (MIA-422)", () => {
+  it("controle positivo: acha as rpc do upstream e as nossas, e lê o schema", () => {
+    const vistas = new Set(RPCS.map((r) => chaveDaRpc(r.arquivo, r.funcao)));
+    expect(vistas).toContain(chaveDaRpc("lib/email-marketing/motor.ts", "fn_mia_email_reivindicar"));
+    expect(vistas).toContain(chaveDaRpc("lib/email-marketing/supressao.ts", "fn_mia_email_voltar_a_receber"));
+    expect(vistas).toContain(chaveDaRpc(`${CRON}/report-da-plataforma/route.ts`, "fn_mia_estado_do_backup"));
+    expect(vistas).toContain(chaveDaRpc("lib/routing/worker.ts", "fn_channel_routing_claim"));
+    // O `"emit_event" as never` é lido pelo literal, não pelo texto do `as`.
+    expect(vistas).toContain(chaveDaRpc(`${CRON}/contact-birthdays/route.ts`, "emit_event"));
+    // O `nome` da poda é lido pelo tipo do parâmetro.
+    const poda = RPCS.find((r) => r.arquivo === `${CRON}/data-retention/route.ts` && r.funcao === "nome" && r.possiveis.length > 0);
+    expect(poda?.possiveis).toContain("fn_podar_fila_de_jobs");
+    expect(RPCS.length).toBeGreaterThan(15);
+    // O schema foi lido: uma escalar, uma de conjunto, uma nossa.
+    expect(definicaoVigente("emit_event")?.conjunto).toBe(false);
+    expect(definicaoVigente("fn_conversation_assign")?.conjunto).toBe(true);
+    expect(definicaoVigente("fn_mia_email_reivindicar")?.conjunto).toBe(true);
+  });
+
+  it("a régua, em código de mentira", () => {
+    const achar = (codigo: string) => rpcsSemTeto(codigo, "x.ts").map((r) => r.funcao);
+
+    // Sem teto: acusa, e lê o nome por baixo do `as`.
+    expect(achar(`async function f(db) { await db.rpc("fn_a", { p: 1 }); }`)).toEqual(["fn_a"]);
+    expect(achar(`async function f(db) { await db.rpc("fn_a" as never, {} as never); }`)).toEqual(["fn_a"]);
+    expect(achar(`async function f(db) { await db.rpc("fn_a").order("id"); }`)).toEqual(["fn_a"]);
+    expect(achar(`async function f(db, nome) { await db.rpc(nome); }`)).toEqual(["nome"]);
+    expect(
+      rpcsSemTeto(`async function f(db, nome: "fn_a" | "fn_b") { await db.rpc(nome); }`, "x.ts").map((r) => r.possiveis),
+    ).toEqual([["fn_a", "fn_b"]]);
+    expect(rpcsSemTeto(`async function f(db, nome: string) { await db.rpc(nome); }`, "x.ts")[0]?.possiveis).toEqual([]);
+
+    // Paginada: passa.
+    expect(achar(`async function f(db) { await db.rpc("fn_a").order("id").range(0, 999); }`)).toEqual([]);
+    expect(achar(`async function f(db) { await db.rpc("fn_a").limit(10); }`)).toEqual([]);
+    expect(achar(`async function f(db) { await db.rpc("fn_a").maybeSingle(); }`)).toEqual([]);
+    expect(achar(`async function f(db) { let q = db.rpc("fn_a"); await q.range(0, 9); }`)).toEqual([]);
+    expect(
+      achar(`async function f(db) { await lerTodasAsPaginas((de, ate) => db.rpc("fn_a").order("id").range(de, ate), { paginasMaximas: 5 }); }`),
+    ).toEqual([]);
+
+    // Não é chamada: a assinatura e o método do adaptador.
+    expect(achar(`interface D { rpc(nome: string): Promise<number>; }`)).toEqual([]);
+    expect(achar(`const d = { async rpc(nome) { return 1; } };`)).toEqual([]);
+  });
+
+  it("a definição da função, em schema de mentira", () => {
+    const schema = [
+      `create or replace function public.fn_a(p int default 1) returns int language sql as $$ select 1 $$;`,
+      `create or replace function public.fn_b(p_now timestamptz default now()) returns setof public.t language sql as $f$ select * from t limit   500 $f$;`,
+      `CREATE OR REPLACE FUNCTION "public"."fn_c"("p" "uuid") RETURNS TABLE("x" int) LANGUAGE "sql" AS $$ select 1 $$;`,
+      // A última definição é a que vale.
+      `create or replace function public.fn_a(p int default 1) returns table (x int) language sql as $$ select 2 $$;`,
+    ].join("\n");
+    expect(definicaoVigente("fn_a", [schema])).toEqual({ conjunto: true, corpo: "select 2" });
+    expect(definicaoVigente("fn_b", [schema])).toEqual({ conjunto: true, corpo: "select * from t limit 500" });
+    expect(definicaoVigente("fn_c", [schema])?.conjunto).toBe(true);
+    expect(definicaoVigente("fn_d", [schema])).toBeNull();
+    // A nossa (primeiro schema) vence a do upstream.
+    const nossa = `create or replace function public.fn_c() returns int language sql as $$ select 3 $$;`;
+    expect(definicaoVigente("fn_c", [nossa, schema])?.conjunto).toBe(false);
+  });
+
+  it("nenhuma rpc sem teto fora da lista RPC_CONHECIDAS", () => {
+    const permitidas = new Map(RPC_CONHECIDAS.map((c) => [chaveDaRpc(c.arquivo, c.funcao), c.quantas]));
+    const porChave = new Map<string, RpcSemTeto[]>();
+    for (const r of RPCS) {
+      const k = chaveDaRpc(r.arquivo, r.funcao);
+      porChave.set(k, [...(porChave.get(k) ?? []), r]);
+    }
+    const novas = [...porChave].flatMap(([k, chamadas]) =>
+      chamadas.length > (permitidas.get(k) ?? 0) ? chamadas.map((r) => `${r.arquivo}:${r.linha} (${r.funcao})`) : [],
+    );
+    expect(
+      novas,
+      "Chamada `rpc(...)` sem `.range()`, `.limit()`, `.single()` ou `.maybeSingle()` num worker ou cron. " +
+        "O PostgREST corta em 1000 linhas a função que devolve conjunto. Se ela devolve UM valor, declare " +
+        "em RPC_CONHECIDAS como \"escalar\". Se devolve conjunto com teto por construção, declare como " +
+        "\"uma linha\" ou \"teto natural\", com o motivo e a `prova` (o trecho da função que garante o teto). " +
+        "Conjunto que cresce: pagine com ordem estável (`lerTodasAsPaginas`) e falhe fechado quando vier cortado.",
+    ).toEqual([]);
+  });
+
+  it("a lista só encolhe: chamada trocada baixa o número ou sai", () => {
+    const contagem = new Map<string, number>();
+    for (const r of RPCS) contagem.set(chaveDaRpc(r.arquivo, r.funcao), (contagem.get(chaveDaRpc(r.arquivo, r.funcao)) ?? 0) + 1);
+    const sobrando = RPC_CONHECIDAS.filter((c) => (contagem.get(chaveDaRpc(c.arquivo, c.funcao)) ?? 0) !== c.quantas).map(
+      (c) => `${chaveDaRpc(c.arquivo, c.funcao)}: a lista diz ${c.quantas}, o código tem ${contagem.get(chaveDaRpc(c.arquivo, c.funcao)) ?? 0}`,
+    );
+    expect(sobrando, "Ajuste `quantas` (ou apague a entrada) em RPC_CONHECIDAS.").toEqual([]);
+  });
+
+  it("toda entrada tem classe e motivo, não se repete, e a de conjunto traz a prova", () => {
+    const chaves = RPC_CONHECIDAS.map((c) => chaveDaRpc(c.arquivo, c.funcao));
+    expect(new Set(chaves).size).toBe(chaves.length);
+    for (const c of RPC_CONHECIDAS) {
+      const k = chaveDaRpc(c.arquivo, c.funcao);
+      expect(["escalar", "uma linha", "teto natural"], k).toContain(c.classe);
+      expect(c.motivo.length, k).toBeGreaterThan(20);
+      expect(c.quantas, k).toBeGreaterThan(0);
+      if (c.classe === "escalar") expect(c.prova, k).toBeUndefined();
+      else expect(c.prova?.length ?? 0, k).toBeGreaterThan(5);
+    }
+  });
+
+  it("a classe bate com a definição vigente da função no schema", () => {
+    const porChave = new Map(RPC_CONHECIDAS.map((c) => [chaveDaRpc(c.arquivo, c.funcao), c]));
+    const erradas: string[] = [];
+    for (const r of RPCS) {
+      const c = porChave.get(chaveDaRpc(r.arquivo, r.funcao));
+      if (c === undefined) continue; // a régua de cima já acusa
+      for (const funcao of r.possiveis) {
+        const def = definicaoVigente(funcao);
+        const onde = `${r.arquivo}:${r.linha} ${funcao}`;
+        if (def === null) {
+          erradas.push(`${onde}: a função não está em supabase/baseline-mia.sql nem em supabase/baseline.sql`);
+        } else if (c.classe === "escalar" && def.conjunto) {
+          erradas.push(`${onde}: está como "escalar", mas a função devolve conjunto (setof ou table)`);
+        } else if (c.classe !== "escalar" && !def.conjunto) {
+          erradas.push(`${onde}: está como "${c.classe}", mas a função devolve um valor só: é "escalar"`);
+        } else if (c.prova !== undefined && !def.corpo.includes(soUmEspaco(c.prova))) {
+          erradas.push(`${onde}: a prova do teto ("${c.prova}") não está mais na função`);
+        }
+      }
+    }
+    expect(erradas, "A função mudou no schema: reclassifique em RPC_CONHECIDAS ou pagine a chamada.").toEqual([]);
   });
 });
