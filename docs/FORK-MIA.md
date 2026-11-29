@@ -129,7 +129,12 @@ abertos:
 ## Como fazer uma sincronização
 
 ```bash
-# 1. Medir antes (o que o robô faz todo dia)
+# 1. Medir antes (o que o robô faz todo dia). Com node_modules, o relatório traz a
+#    seção "Assinaturas que mudaram": função ou tipo exportado do upstream que
+#    mudou de parâmetro, retorno ou campo na faixa, e o arquivo:linha nosso que o
+#    usa. É o erro que passa limpo no merge e só aparece no typecheck da CI.
+#    Ajuste quem usa antes do primeiro push. A mesma medição, por faixa:
+#    node scripts/assinaturas-do-upstream.mjs vA vB HEAD   (--json para a lista inteira)
 node scripts/sincronizar-upstream.mjs
 
 # 2. Fundir numa árvore separada — nunca direto na main que está em produção
@@ -231,6 +236,14 @@ npx vitest run
   `lib/mcp-plataforma/ferramentas/produto-no-negocio.ts`, com o schema na 9160 e na 9161, as duas
   primeiras da faixa 9160-9169; os pontos de ligação no código do upstream estão em
   [`docs/fork/produto-no-negocio.md`](fork/produto-no-negocio.md), seção 10.
+  A coexistência do WhatsApp (o mesmo número no app WhatsApp Business e na MIA: o histórico
+  de até 180 dias que a Meta manda entra como passado e não dispara nada, a conexão pela janela
+  da Meta com o pedido único da sincronização, a saída e a volta do número, a edição e o apagar
+  feitos no WhatsApp) mora em `lib/channels/meta/coexistencia/`,
+  `components/connections/coexistencia/`, `components/admin/coexistencia/` e
+  `lib/mcp-plataforma/ferramentas/coexistencia.ts`, com o schema na 9162 e na 9164; os pontos de
+  ligação no código do upstream estão em [`docs/fork/coexistencia.md`](fork/coexistencia.md),
+  seções 2, 5.1 e 6.4, e o roteiro do teste com um número de verdade, na seção 8.
   As conversões do site (MIA-169: o cadastro e a assinatura da MIA viram evento de SITE na
   Meta e importação de clique no Google, pelo motor do upstream e com regras nossas por etapa)
   moram em `lib/conversoes/site.ts`, `lib/conversoes/etapa-site.handler.ts`,

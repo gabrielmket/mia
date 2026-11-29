@@ -46,6 +46,7 @@ import { VERSION_COLUMNS, linhaDoRascunhoClonado, type LinhaDaVersao } from "./l
 import {
   iaPodeIrAoAr,
   MENSAGEM_IA_DA_PLATAFORMA,
+  FREIOS_DE_GASTO,
   semCamposDaIa,
   travarIaDaVersaoNova,
 } from "@/lib/ai/trava-da-ia";
@@ -64,6 +65,13 @@ export interface AtorDaEdicao {
    * empresa e nunca da plataforma): falha fechada, a resposta mais restritiva.
    */
   quemPede?: QuemPedeIa;
+  /**
+   * FORK MIA (MIA-358): por onde a edição veio, quando não é a tela nem o token
+   * da empresa. O MCP de plataforma age em nome de quem criou o token
+   * (`userId`, sem `apiTokenId`), e sem isto a reversão dele seria lida na
+   * trilha como um clique na tela. Vai para o `metadata` da auditoria.
+   */
+  via?: "mcp_plataforma";
 }
 
 /**
@@ -222,8 +230,10 @@ export async function salvarRascunhoDaVersao(
         trigger_config: v.trigger_config ?? undefined,
         channel_session_id: v.channel_session_id,
         max_steps: v.max_steps,
-        token_budget: v.token_budget,
-        cost_budget_cents: v.cost_budget_cents,
+        // FORK MIA (MIA-262): os freios de gasto que saíram da trava (para quem
+        // não escolhe a IA, os da versão de referência; sem ela, o default).
+        token_budget: ia.token_budget,
+        cost_budget_cents: ia.cost_budget_cents,
         history_message_window: v.history_message_window,
         history_token_window: v.history_token_window,
         handoff_keywords: v.handoff_keywords,
@@ -439,6 +449,11 @@ export async function reverterParaVersao(
         agent_id: agentId,
         version_number: numero,
         ...linhaDoRascunhoClonado(src),
+        // FORK MIA (MIA-262): para quem não escolhe a IA, os freios de gasto são
+        // os da versão de referência (a trava os pôs no corpo), não os da antiga.
+        ...Object.fromEntries(
+          FREIOS_DE_GASTO.filter((c) => c in ia).map((c) => [c, (ia as unknown as Record<string, unknown>)[c]]),
+        ),
         // FORK MIA: a IA que saiu da trava, não a da versão de origem.
         provider: ia.provider,
         model: ia.model,
@@ -492,6 +507,7 @@ export async function reverterParaVersao(
       new_version_id: criadaId,
       new_version_number: criadaNumero,
       previous_version_id: r.previous_version_id,
+      ...(ator.via ? { via: ator.via } : {}),
     },
   });
 

@@ -20,10 +20,31 @@ import type { NextRequest } from "next/server";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { autorizaCron } from "@/lib/auth/cron-auth";
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * FORK MIA (MIA-383) — quantas páginas de 1000 os moldes ativos da instalação
+ * inteira podem ocupar. 50 mil é folga larga. Passou disso, a rodada falha
+ * FECHADA (500, nenhum lançamento gerado).
+ */
+const PAGINAS_DOS_MOLDES = 50;
+
+interface Molde {
+  id: string;
+  organization_id: string;
+  account_id: string;
+  account_plan_id: string | null;
+  direction: "in" | "out";
+  amount_cents: number;
+  currency: string;
+  name: string;
+  day_of_month: number;
+  ends_on: string | null;
+}
 
 /**
  * A data da competência deste mês para um molde.
@@ -65,24 +86,41 @@ async function handle(req: NextRequest): Promise<Response> {
   const ano = agora.getUTCFullYear();
   const mes = agora.getUTCMonth() + 1;
 
-  const { data: moldes, error } = await admin
-    .from("recurring_entries")
-    .select(
-      "id, organization_id, account_id, account_plan_id, direction, amount_cents, currency, name, day_of_month, ends_on",
-    )
-    .eq("is_active", true);
+  // FORK MIA (MIA-383) — os moldes ativos INTEIROS, página a página, na ordem
+  // de `id`. Antes era uma leitura só, sem `range`: o PostgREST corta em 1000
+  // linhas sem avisar, e o molde depois da linha 1000 nunca gerava a conta do
+  // mês. Erro ou leitura cortada: 500 antes de qualquer lançamento, em vez de
+  // gerar os primeiros moldes como se fossem todos.
+  const lidos = await lerTodasAsPaginas<Molde>(
+    (de, ate, pedirContagem) =>
+      admin
+        .from("recurring_entries")
+        .select(
+          "id, organization_id, account_id, account_plan_id, direction, amount_cents, currency, name, day_of_month, ends_on",
+          pedirContagem ? { count: "exact" } : undefined,
+        )
+        .eq("is_active", true)
+        .order("id", { ascending: true })
+        .range(de, ate),
+    { paginasMaximas: PAGINAS_DOS_MOLDES },
+  );
 
-  if (error) {
-    logger.error("[recurring-entries] consulta falhou", { error: error.message, requestId });
+  if (lidos.erro) {
+    logger.error("[recurring-entries] consulta falhou", { error: lidos.erro, requestId });
     return fail("internal_error", "Falha ao buscar recorrências.", 500, { requestId });
   }
+  if (lidos.truncado) {
+    logger.error("[recurring-entries] leitura dos moldes cortada", { lidos: lidos.linhas.length, requestId });
+    return fail("internal_error", "Falha ao buscar recorrências.", 500, { requestId });
+  }
+  const moldes = lidos.linhas;
 
   let gerados = 0;
   let jaExistiam = 0;
   let falharam = 0;
 
-  for (const molde of moldes ?? []) {
-    const competencia = competenciaDoMes(ano, mes, molde.day_of_month as number);
+  for (const molde of moldes) {
+    const competencia = competenciaDoMes(ano, mes, molde.day_of_month);
 
     // Só gera quando a data já chegou. Sem isto, no dia 1 nasceriam as doze
     // contas do mês inteiro e a tela de pendências viraria uma lista de coisas
@@ -90,7 +128,7 @@ async function handle(req: NextRequest): Promise<Response> {
     if (competencia > agora.toISOString().slice(0, 10)) continue;
     // O contrato acabou (`ends_on`, gravado pelo ganho do negócio a partir de
     // `recurring_months`): a competência depois do último mês não nasce.
-    if (!dentroDoPrazo(competencia, molde.ends_on as string | null)) continue;
+    if (!dentroDoPrazo(competencia, molde.ends_on)) continue;
 
     const { error: erroInsert } = await admin.from("financial_entries").insert({
       organization_id: molde.organization_id,
@@ -138,7 +176,7 @@ async function handle(req: NextRequest): Promise<Response> {
   }
 
   return ok(
-    { moldes: (moldes ?? []).length, gerados, ja_existiam: jaExistiam, falharam },
+    { moldes: moldes.length, gerados, ja_existiam: jaExistiam, falharam },
     { requestId },
   );
 }

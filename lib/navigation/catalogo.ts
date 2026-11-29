@@ -765,6 +765,8 @@ export const NAV_CATALOG = [
     // `navegacao.spec.ts`, que existe justamente porque agrupar o menu o faz
     // crescer. Configurar provedor é tarefa de poucas vezes; o caminho é o hub
     // "Ver tudo em IA", igual a Credenciais, Conhecimento, Memória e Skills.
+    // FORK MIA (MIA-262): escolher a IA é da plataforma, como Credenciais e Uso.
+    somentePlataforma: true,
   },
   {
     href: "/app/ai/knowledge/sources",
@@ -1370,6 +1372,23 @@ export const NAV_CATALOG = [
     group: "organizacao",
     section: "Sua empresa",
     minRole: "manager",
+  },
+  {
+    // #5128 — quais TIPOS de link a ficha e o funil mostram. O catálogo vivia
+    // fixo no código (`lib/leads/links-de-contato.ts`) e toda operação carregava
+    // campo que não usa: clínica não preenche TikTok, escritório não preenche
+    // Google Meu Negócio. Desmarcar não apaga valor nenhum — o ajuste é de TELA.
+    //
+    // `admin` e não `manager`: a escolha vale para a empresa inteira e esconde
+    // campo de todo mundo, o mesmo alcance da chave que a tela vizinha
+    // (`settings/catalogo`) grava. A rota de escrita cobra o mesmo papel.
+    href: "/app/settings/links-de-contato",
+    label: "Tipos de link do contato",
+    description: "Quais tipos de link a ficha do contato e o funil mostram.",
+    icon: "LinkIcon",
+    group: "organizacao",
+    section: "Sua empresa",
+    minRole: "admin",
   },
   {
     // A área única dos recursos opcionais (pedido do mantenedor, doc 73/80):

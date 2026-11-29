@@ -592,7 +592,28 @@ const OPERACAO_DO_FORK: Manual[] = [
     ],
     observacao:
       "A Meta manda os contatos e até 180 dias de conversa uma vez só, e só até 24 horas depois da conexão: se falhar, a MIA não pede de novo sozinha, e para tentar outra vez o número precisa ser desconectado no app e conectado de novo. O que chega entra como histórico: a IA não responde a conversa velha. Se o número já estava conectado por QR, esse canal é arquivado. Abra o app no celular pelo menos a cada 14 dias, ou a Meta tira o número da API.",
-    vejaTambem: ["templates-da-meta"],
+    vejaTambem: ["templates-da-meta", "coexistencia-fora-do-ar"],
+  },
+  // FORK MIA · coexistência, o dia a dia (S4 e S5, docs/fork/coexistencia.md, seção 6).
+  {
+    id: "coexistencia-fora-do-ar",
+    titulo: "Número do app WhatsApp Business fora do ar, a volta, e o que foi editado ou apagado no app (coexistência)",
+    palavras: [
+      "coexistencia", "app whatsapp business", "fora do ar", "saiu da api", "numero do app saiu",
+      "numero saiu do ar", "voltou", "de volta", "conectar de novo", "motivo informado pela meta",
+      "editei no app", "apaguei no app", "mensagem editada", "mensagem apagada", "editada", "apagada",
+    ],
+    href: "/app/connections",
+    papelMinimo: "admin",
+    passos: [
+      "Abra Conexões, aba API Oficial (Meta). Quando a Meta tira o número da API, o cartão do número diz O número saiu da API desde, com o Motivo informado pela Meta, e a Central de avisos ganha um aviso de número fora do ar.",
+      "Enquanto o número está fora do ar, nada sai pela MIA por ele: IA, equipe, disparos e lembretes param. O app no celular continua funcionando.",
+      "Para voltar, abra o app WhatsApp Business no celular e clique em Conectar de novo no cartão do número: é a mesma janela da Meta da primeira conexão.",
+      "Quando o número volta, o cartão diz O número voltou em, e a Central ganha o aviso de que ele voltou. Contatos, conversas e cartões são os mesmos de antes: nada é duplicado.",
+    ],
+    observacao:
+      "O que o cliente ou o dono editam ou apagam no WhatsApp também muda na MIA: a mensagem editada ganha o texto novo, e a apagada continua na conversa com a marca de apagada (a que o cliente apagou fica sem o texto). A mensagem de antes da conexão não muda, porque a MIA não tem a original. A volta não pede os contatos e o histórico de novo: a Meta só manda isso uma vez por conexão. Os motivos mais comuns de sair do ar são o celular ficar uns 14 dias sem abrir o app ou o dono desconectar o número no app.",
+    vejaTambem: ["coexistencia-pelo-app", "numero-desconectado", "central-de-avisos"],
   },
   {
     id: "backup",
@@ -1217,6 +1238,26 @@ const TELAS_DO_UPSTREAM: Manual[] = [
     observacao:
       "A tela só aparece quando o módulo de Serviços está ligado para a empresa; na MIA, quem liga é a Time Company. Enquanto não houver serviço cadastrado, o agente não tem preço, prazo nem sinal para responder.",
   },
+  {
+    // Fusão v1.125 (#5128): a tela nova do upstream, escrita lendo
+    // `app/app/settings/links-de-contato/`.
+    id: "tipos-de-link-do-contato",
+    titulo: "Tipos de link do contato: escolher quais links a ficha e o funil mostram",
+    palavras: [
+      "tipos de link", "links do contato", "instagram", "site", "google meu negocio", "linkedin", "tiktok",
+      "youtube", "facebook", "link na bio", "esconder campo", "campo que nao uso",
+    ],
+    href: "/app/settings/links-de-contato",
+    telas: ["/app/contacts", "/app/kanban"],
+    papelMinimo: "admin",
+    passos: [
+      "Abra Configurações e, em Sua empresa, Tipos de link do contato.",
+      "Em Quais tipos a ficha mostra, marque os tipos que a empresa usa (Instagram, Link na bio, Site, Google Meu Negócio, Facebook, LinkedIn, TikTok, YouTube e Outro) e desmarque os outros. Pelo menos um fica marcado.",
+      "Clique em Salvar tipos. A ficha do contato e o card do funil passam a mostrar só os tipos marcados, para a empresa inteira.",
+    ],
+    observacao:
+      "Desmarcar um tipo não apaga o que já foi preenchido nele: o valor fica guardado e volta a aparecer quando o tipo é marcado de novo. Só o administrador da empresa muda esta escolha.",
+  },
 ];
 
 /**
@@ -1337,14 +1378,18 @@ const PASSO_A_PASSO_DO_UPSTREAM: Manual[] = [
     id: "provedores-jev",
     titulo: "Provedores e o Jev (decisões rápidas)",
     palavras: ["provedores", "jev", "decisoes rapidas", "so observa", "decide", "deixar o jev decidir", "transcricao", "mapas"],
-    href: "/app/ai/providers",
-    papelMinimo: "admin",
+    // FORK MIA (MIA-262): Provedores de IA é da plataforma (a tela dá 403 à
+    // empresa). O manual explica o Jev e diz a quem pedir; o resultado do
+    // roteamento a empresa continua vendo em Execuções › Roteamento.
+    href: "/app/ai/runs",
+    telas: ["/app/ai/providers"],
+    papelMinimo: "viewer",
     passos: [
-      "Abra Provedores (no hub Ver tudo no agente) e vá ao cartão do Jev.",
-      "Em cada tarefa, Só observa quer dizer que a IA de sempre decide e o Jev só é comparado com ela. Use Deixar o Jev decidir para valer a escolha dele, ou Voltar a só observar.",
-      "Use Pausar esta tarefa ou Religar quando precisar.",
+      "O Jev é uma segunda inteligência que decide as partes rápidas do atendimento, como para qual agente vai a conversa. Na MIA, quem liga, desliga e escolhe se ele só observa ou decide é a Time Company.",
+      "Só observa quer dizer que a IA de sempre decide e o Jev só é comparado com ela. Decidindo, vale a escolha do Jev, e a IA de sempre cobre quando ele não responde.",
+      "Para ver as decisões do roteamento e revisar as que erraram, abra Execuções e a aba Roteamento.",
     ],
-    observacao: "Só o administrador muda o Jev. Na MIA, a chave do Jev e o modelo padrão são da Time Company: se a tela pedir chave, fale com ela.",
+    observacao: "Para ligar o Jev, deixar ele decidir ou pausar uma tarefa, fale com a Time Company. A tela Provedores de IA é da plataforma.",
   },
   {
     id: "execucoes",
@@ -1591,6 +1636,73 @@ const PASSO_A_PASSO_DO_UPSTREAM: Manual[] = [
   },
 ];
 
+/**
+ * FORK MIA (.118, MIA-252) — AS PERGUNTAS QUE NÃO TÊM TELA PRÓPRIA.
+ *
+ * Saíram do diagnóstico do assistente (MIA-239): "o sistema tem MCP?", "onde
+ * vejo os leads que chegaram?" e "quanto cada vendedor vendeu?" caíam em "não
+ * sei", porque a resposta está espalhada em mais de uma tela (ou é o próprio
+ * assistente). Cada manual diz onde fica e leva à tela que resolve. Ficam no
+ * fim: no empate com o manual de uma tela, vale o da tela.
+ */
+const SEM_TELA_PROPRIA: Manual[] = [
+  {
+    id: "mcp-e-ia-de-fora",
+    titulo: "O sistema tem MCP? Usar o Claude, o ChatGPT ou outra IA com a MIA",
+    palavras: [
+      "mcp", "tem mcp", "o que e mcp", "usar o claude", "usar o chatgpt", "claude", "chatgpt", "gpt",
+      "ia de fora", "integrar ia", "conectar ia", "inteligencia artificial de fora",
+    ],
+    href: "/app/settings/api-tokens",
+    papelMinimo: "admin",
+    passos: [
+      "Sim, nos dois sentidos.",
+      "MCP da MIA: o Claude, o ChatGPT ou outra IA de fora lê e mexe no seu CRM. Em Configurações › API Tokens, o administrador usa Criar token, marca Agentes de IA podem LER o CRM (MCP) e põe o endereço {endereco_do_sistema}/api/mcp no conector MCP da ferramenta.",
+      "Servidor MCP externo: o contrário, a IA da MIA consulta um sistema da sua empresa durante o atendimento. Quem cadastra é o dono da instalação (na MIA, a Time Company), a pedido da empresa.",
+    ],
+    observacao: "O token enxerga só esta empresa e age com o papel marcado nele. Para cortar o acesso, use Revogar em API Tokens.",
+    vejaTambem: ["roteiro-ligar-claude", "servidor-mcp-externo"],
+  },
+  {
+    id: "leads-que-chegaram",
+    titulo: "Ver os leads que chegaram e quantos foram",
+    palavras: [
+      "leads que chegaram", "leads novos", "novos leads", "leads que entraram", "lead novo", "quantos leads",
+      "chegou lead", "entrada de leads", "leads do dia", "leads da semana",
+    ],
+    href: "/app/kanban",
+    telas: ["/app/inbox"],
+    papelMinimo: "agent",
+    passos: [
+      "Para saber quantos foram, pergunte aqui mesmo: por exemplo, quantos leads chegaram hoje, ou na semana passada e de onde vieram.",
+      "Para ver os negócios, abra Funis e clique no funil: o lead que acabou de chegar entra, em geral, na primeira etapa. Use o filtro Canal de origem para ver de onde veio.",
+      "No Inbox, a aba Fila mostra as conversas novas que ainda esperam alguém assumir.",
+      "Para contar na tela, monte em Relatórios um relatório com a fonte Contatos (cada contato conta pelo dia em que entrou), Quantidade de contatos e Agrupar por Origem, e escolha o Período.",
+    ],
+    observacao: "Cada pessoa vê os leads que já vê no funil. Os leads dos formulários da Meta só chegam ao funil depois de ligados em Configurações › Meta Ads.",
+    vejaTambem: ["abrir-funil", "inbox", "relatorios"],
+  },
+  {
+    id: "vendas-por-vendedor",
+    titulo: "Ver quanto cada vendedor vendeu (vendas por pessoa)",
+    palavras: [
+      "quanto cada vendedor vendeu", "cada vendedor", "por vendedor", "vendas por vendedor", "ranking",
+      "ranking de vendas", "quem vendeu mais", "vendas da equipe", "vendas por responsavel", "vendas por pessoa",
+    ],
+    href: "/app/relatorios",
+    telas: ["/app/vendas"],
+    papelMinimo: "manager",
+    passos: [
+      "Pergunte aqui mesmo: por exemplo, quanto cada um da equipe vendeu este mês. O assistente traz os ganhos por pessoa, em quantidade e valor, e compara com o período anterior se você pedir.",
+      "Para ter na tela: abra Relatórios (no hub Ver tudo no Insights), use Novo relatório e escolha a fonte Negócios.",
+      "Em O que medir, escolha Soma do valor (ou Quantidade de negócios) e, em Agrupar por, Responsável.",
+      "Em Filtros, deixe a Situação nos ganhos e escolha o Período (por exemplo, Este mês). Em Visualização, escolha Barras ou Tabela e clique em Salvar.",
+    ],
+    observacao: "Os números de cada pessoa são do gestor e do administrador; quem atende vê os próprios (pergunte: como está minha performance no mês?). O painel de Vendas mostra o total do período, sem separar por pessoa.",
+    vejaTambem: ["relatorios", "painel-de-vendas"],
+  },
+];
+
 /** Os manuais das telas, na ordem em que a busca os desempata. */
 export const MANUAIS_DAS_TELAS: readonly Manual[] = [
   ...MCP,
@@ -1598,4 +1710,5 @@ export const MANUAIS_DAS_TELAS: readonly Manual[] = [
   ...OPERACAO_DO_FORK,
   ...TELAS_DO_UPSTREAM,
   ...PASSO_A_PASSO_DO_UPSTREAM,
+  ...SEM_TELA_PROPRIA,
 ];

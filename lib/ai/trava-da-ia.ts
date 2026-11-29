@@ -31,8 +31,9 @@
  * (migration 9002). Aqui é o lado do servidor, que grava com `service_role` e
  * por isso não passa pelos gatilhos de lá.
  *
- * Quem é da plataforma (`podeConfigurarChaveDeIa`: admin de plataforma fora de
- * sessão de suporte) passa por tudo sem mudança — é ele quem escolhe.
+ * Quem é da plataforma (`escolheIa`: admin de plataforma fora de sessão de
+ * suporte, ou dentro dela com edição, MIA-218) passa por tudo sem mudança — é
+ * ele quem escolhe.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -42,6 +43,14 @@ import type { AuthUser } from "@/lib/auth/types";
 
 /** As quatro colunas de `ai_agent_versions` que são o cérebro do agente. */
 export const CAMPOS_DA_IA = ["provider", "model", "credential_id", "operator_model"] as const;
+
+/**
+ * FORK MIA (MIA-262): os FREIOS DE GASTO da versão — o volume de texto e o custo
+ * máximo por atendimento — são teto de gasto, e gasto é da plataforma. Seguem
+ * a mesma trava dos quatro campos: no rascunho existente saem do patch; na
+ * versão nova vêm da versão de referência (sem ela, o default da coluna).
+ */
+export const FREIOS_DE_GASTO = ["token_budget", "cost_budget_cents"] as const;
 
 export interface IaDaVersao {
   provider: string;
@@ -56,9 +65,46 @@ type QuemPede = Pick<AuthUser, "is_platform_admin" | "platform_admin_scope" | "s
 export const MENSAGEM_IA_DA_PLATAFORMA =
   "A inteligência dos agentes desta conta é configurada pela nossa equipe. Fale com o suporte para trocar.";
 
-/** Quem escolhe a IA: só a plataforma. */
+/**
+ * Quem escolhe a IA: só a plataforma. Fora de suporte, o admin de plataforma
+ * (`podeConfigurarChaveDeIa`); dentro de uma empresa, o mesmo admin em modo
+ * suporte com edição (`plataformaEditaEmSuporte`, MIA-218).
+ */
 export function escolheIa(user: QuemPede): boolean {
-  return podeConfigurarChaveDeIa(user);
+  return podeConfigurarChaveDeIa(user) || plataformaEditaEmSuporte(user);
+}
+
+/**
+ * A PLATAFORMA DENTRO DA EMPRESA, COM EDIÇÃO (MIA-218).
+ *
+ * Até a .116 `escolheIa` deixava de fora toda sessão de suporte, e isso trancava
+ * a única porta para trocar a IA de uma empresa: o admin de plataforma não é
+ * membro dela e só chega à tela Provedores de IA entrando em modo suporte. Em
+ * 24/11 ele abriu a tela com "Edição permitida", escolheu o modelo, e o "Salvar
+ * padrão" não apareceu (o PATCH respondia 403 `ia_da_plataforma`).
+ *
+ * Passa só quem é, ao mesmo tempo:
+ *   - admin de plataforma com `scope === "full"` (o `support_readonly` só lê);
+ *   - numa sessão de suporte ATIVA, em modo `full` ("Edição permitida");
+ *   - aberta pela plataforma, e não por uma agência (`agency_id` vazio).
+ *
+ * A empresa é a da sessão: em suporte, a organização ativa é sempre a do
+ * acompanhamento (`orgAtivaSemPortao`, `lib/auth/server.ts`). A abertura da
+ * sessão já exigiu MFA estrita (`/api/v1/admin/tenants/[id]/impersonate`).
+ *
+ * A chave e o custo continuam em `podeConfigurarChaveDeIa`, que segue sem
+ * suporte: acompanhar não é ver a NOSSA chave nem o nosso custo.
+ */
+export function plataformaEditaEmSuporte(user: QuemPede): boolean {
+  const s = user.support;
+  return (
+    user.is_platform_admin === true &&
+    user.platform_admin_scope === "full" &&
+    !!s &&
+    s.status === "active" &&
+    s.access_mode === "full" &&
+    !s.agency_id
+  );
 }
 
 function iaDaLinha(linha: Record<string, unknown> | null | undefined): IaDaVersao | null {
@@ -167,7 +213,43 @@ export async function travarIaDaVersaoNova<T extends object>(
         "A inteligência dos agentes desta conta é configurada pela nossa equipe e ainda não está pronta. Fale com o suporte.",
     };
   }
-  return { ok: true, corpo: { ...corpo, ...ia } };
+  // FORK MIA (MIA-262): os freios de gasto vêm da referência, não do corpo.
+  const freios = await freiosDaReferencia(admin, args.orgId, args.agenteDeReferencia);
+  const semFreios = { ...corpo } as Record<string, unknown>;
+  for (const campo of FREIOS_DE_GASTO) delete semFreios[campo];
+  return { ok: true, corpo: { ...(semFreios as T), ...freios, ...ia } };
+}
+
+/**
+ * Os freios de gasto da versão que vale do agente (no ar; sem ela, a mais
+ * nova). Vazio quando não há agente de referência ou versão: aí vale o default
+ * da coluna.
+ */
+async function freiosDaReferencia(
+  admin: SupabaseClient,
+  orgId: string,
+  agentId: string | null,
+): Promise<Record<string, unknown>> {
+  if (!agentId) return {};
+  const { data: agente } = await admin
+    .from("ai_agents")
+    .select("published_version_id")
+    .eq("id", agentId)
+    .eq("organization_id", orgId)
+    .maybeSingle();
+  const noAr = (agente as { published_version_id?: string | null } | null)?.published_version_id;
+  const base = admin
+    .from("ai_agent_versions")
+    .select("token_budget, cost_budget_cents")
+    .eq("organization_id", orgId);
+  const { data } = noAr
+    ? await base.eq("id", noAr).maybeSingle()
+    : await base.eq("agent_id", agentId).order("version_number", { ascending: false }).limit(1).maybeSingle();
+  if (!data) return {};
+  const linha = data as Record<string, unknown>;
+  const freios: Record<string, unknown> = {};
+  for (const campo of FREIOS_DE_GASTO) if (campo in linha) freios[campo] = linha[campo];
+  return freios;
 }
 
 /**
@@ -208,11 +290,11 @@ export function configDoRoteador(
   return limpo;
 }
 
-/** Versão EXISTENTE: some com os quatro campos do patch de quem não escolhe IA. */
+/** Versão EXISTENTE: some com os quatro campos (e os freios de gasto, MIA-262) do patch de quem não escolhe IA. */
 export function semCamposDaIa<T extends object>(user: QuemPede, patch: T): T {
   if (escolheIa(user)) return patch;
   const limpo = { ...patch } as Record<string, unknown>;
-  for (const campo of CAMPOS_DA_IA) delete limpo[campo];
+  for (const campo of [...CAMPOS_DA_IA, ...FREIOS_DE_GASTO]) delete limpo[campo];
   return limpo as T;
 }
 
@@ -255,4 +337,17 @@ export async function iaPodeIrAoAr(
     par.modelId === alvo.model &&
     alvo.operator_model === null
   );
+}
+
+/**
+ * FORK MIA (MIA-262): a LISTA de agentes, para quem não escolhe a IA, vai sem
+ * o modelo do cadastro e sem o par provedor/modelo da versão publicada. O
+ * cartão do upstream esconde a linha quando os dois chegam vazios.
+ */
+export function agentesSemIa<T extends { model?: unknown; versao_publicada?: unknown }>(
+  user: QuemPede,
+  agentes: readonly T[],
+): T[] {
+  if (escolheIa(user)) return [...agentes];
+  return agentes.map((a) => ({ ...a, model: null, versao_publicada: null }));
 }

@@ -22,6 +22,8 @@ import type { ProvedorDeCobranca } from "@/lib/cobranca/vocabulario";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { logger } from "@/lib/logger";
 
+import { excedenteDeAgentesNoPlano } from "./limite-de-agentes";
+import { autoriaDoToken } from "./rastro";
 import { seguirOPlano } from "./seguir-o-plano";
 
 const DIA_MS = 86_400_000;
@@ -53,14 +55,14 @@ function auditar(
   void audit({
     action,
     actorUserId: ator.userId,
-    actorApiTokenId: ator.tokenId,
+    // MIA-256: o token é de PLATAFORMA; `actor_api_token_id` é do de cliente (FK) e derrubava a linha.
     actingAsPlatformAdmin: true,
     bypassedRls: true,
     organizationId: orgId,
     resourceType: "cobranca_assinatura",
     resourceId: orgId,
     requestId: ator.requestId,
-    metadata: { ...metadata, via: "mcp_de_plataforma" },
+    metadata: { ...metadata, ...autoriaDoToken(ator.tokenId), via: "mcp_de_plataforma" },
   });
 }
 
@@ -108,7 +110,8 @@ export async function atribuirOuTrocarPlano(
     // ensina antes (o gatilho de assentos recusaria o próximo convite de qualquer jeito).
     const uso = await lerUsoDaOrganizacao(admin, orgId);
     if (uso) {
-      const excedente = excedenteDoPlano(uso, plano);
+      // MIA-250 D: os agentes de IA entram na mesma lista (o teto é do plano, 9174).
+      const excedente = { ...excedenteDoPlano(uso, plano), ...(await excedenteDeAgentesNoPlano(admin, orgId, plano.id)) };
       if (Object.keys(excedente).length > 0) {
         return recusa("uso_acima_do_plano", "O uso atual não cabe no plano escolhido.", {
           o_que_tirar: excedente,
@@ -223,7 +226,7 @@ export async function tornarIsenta(
       let vivas: number;
       try {
         vivas = (
-          await adaptador(linha.provedor).lerSituacao({ clienteRef: linha.provedor_cliente_id })
+          await adaptador(linha.provedor).lerSituacao({ clienteRef: linha.provedor_cliente_id, organizacao: orgId })
         ).assinaturasVivas;
       } catch (e) {
         logger.warn("cobranca.isencao_sem_leitura", {

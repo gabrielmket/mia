@@ -6,7 +6,7 @@
  * dublê que devolve linha fixa por formato de `select` não consegue medir isso.
  *
  * Cobre o subconjunto do supabase-js que as rotas de agente usam: `select` com
- * `eq`/`is`/`in`/`not`/`filter("isdistinct")`/`order`/`limit`, `insert`, `update`, `upsert`, `delete`,
+ * `eq`/`is`/`in`/`like`/`not`/`filter("isdistinct")`/`order`/`limit`, `insert`, `update`, `upsert`, `delete`,
  * `single`/`maybeSingle` e a lista aguardada direto. Cada escrita fica
  * registrada em `escritas`, na ordem.
  *
@@ -149,6 +149,15 @@ export function bancoEmMemoria(
       neq: (c: string, v: unknown) => (filtros.push((l) => l[c] !== v), q),
       is: (c: string, v: unknown) => (filtros.push((l) => (l[c] ?? null) === v), q),
       in: (c: string, vs: unknown[]) => (filtros.push((l) => vs.includes(l[c])), q),
+      // `like(c, "prefixo%")`: `%` é qualquer sequência e `_` um caractere, como no Postgres
+      // (FORK MIA, MIA-48: as marcas do aviso da queda são lidas pelo prefixo).
+      like: (c: string, padrao: string) => {
+        const re = new RegExp(
+          `^${padrao.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".")}$`,
+          "s",
+        );
+        return (filtros.push((l) => typeof l[c] === "string" && re.test(l[c] as string)), q);
+      },
       not: (c: string, _op: string, v: unknown) => (filtros.push((l) => (l[c] ?? null) !== v), q),
       // `filter(c, "isdistinct", v)`: a guarda LGPD do worker de mídia (o corpo
       // redigido); nulo é distinto de qualquer valor. Outro operador lança, para
@@ -175,7 +184,7 @@ export function bancoEmMemoria(
         q
       ),
       // `or("a.is.null,a.lt.\"x\"")`: as duas formas que o passo do pagamento usa (FORK MIA, .98),
-      // e `a.eq.x`.
+      // `a.eq.x` e `a.lte.x`.
       or: (expr: string) => (
         filtros.push((l) =>
           expr.split(",").some((parte) => {
@@ -185,7 +194,10 @@ export function bancoEmMemoria(
             const igual = /^(\w+)\.eq\.(.+)$/.exec(parte);
             if (igual) return String(l[igual[1] as string] ?? "") === igual[2];
             const menor = /^(\w+)\.lt\."?([^"]+)"?$/.exec(parte);
-            return menor ? (l[menor[1] as string] as string) < (menor[2] as string) : false;
+            if (menor) return (l[menor[1] as string] as string) < (menor[2] as string);
+            // `a.lte.x`: a guarda de ordem da saída e da volta da coexistência (S4).
+            const ateIgual = /^(\w+)\.lte\."?([^"]+)"?$/.exec(parte);
+            return ateIgual ? (l[ateIgual[1] as string] as string) <= (ateIgual[2] as string) : false;
           }),
         ),
         q

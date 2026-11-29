@@ -1985,7 +1985,7 @@ grant select, insert, update on table public.schema_baseline to service_role;
 -- é aquele que vale no dia a dia — este aqui serve ao banco que aplica as
 -- migrations uma a uma.
 insert into public.schema_baseline (id, migration_mais_nova, aplicado_em)
-values (1, '20261124200000_9171_ritmo_de_maquina_na_trava_de_robo', now())
+values (1, '20261128120000_9177_indices_do_piso_ocioso', now())
 on conflict (id) do update
   set migration_mais_nova = excluded.migration_mais_nova,
       aplicado_em = now();
@@ -23680,6 +23680,841 @@ comment on column public.mia_trava_de_robo_config.ritmo_variacao_segundos is
   'MIA (9171): a maior latencia menos a menor, nos giros do ritmo, fica ate aqui. Gente varia mais que isto.';
 
 notify pgrst, 'reload schema';
+
+
+-- ─── 9172 · a IA de toda empresa segue a da plataforma ───
+--
+-- FORK MIA (MIA-217). Espelho EXATO da migration 9172 (supabase/migrations-mia/), onde
+-- está o porquê inteiro (a linha `-- manifest:`). Idempotente, como todo o
+-- apêndice: o conserto roda uma vez só (enquanto o default da coluna é `false`).
+-- Vai antes da varredura anon, que fecha o arquivo.
+--
+-- 9172 · a IA de toda empresa segue a da plataforma
+--
+-- Nomes NOSSOS (`fn_mia_*`, `trg_ia_*`, `trg_mia_*`): estender, nunca redefinir
+-- (docs/FORK-MIA.md, regra 3). Idempotente: `if not exists`, `create or replace`
+-- só em função nossa, gatilhos recriados, e o conserto roda uma vez só.
+
+-- ── 1. a coluna ─────────────────────────────────────────────────────────────
+-- Nasce `false` para quem já existe: o conserto (4) decide quem passa a seguir,
+-- e só depois (5) o default vira `true` para quem nascer daqui em diante.
+alter table public.organizations
+  add column if not exists ia_segue_a_plataforma boolean not null default false;
+
+comment on column public.organizations.ia_segue_a_plataforma is
+  'MIA (9172): true = o padrao de IA desta empresa (settings.llm.provider/default_model) e o de platform_ia, mantido pelos gatilhos trg_ia_segue_a_plataforma e trg_mia_platform_ia_propaga; false = escolha propria (o PATCH de /api/v1/ai/providers grava false). Default true para quem nasce depois da 9172; com molde de IA (9096) a empresa nova nasce false. Coluna e nao chave de settings porque o PATCH do upstream reescreve settings.llm inteiro. So o servidor muda.';
+
+-- ── 2. o par dentro de settings ─────────────────────────────────────────────
+-- A única forma de pôr um par em `settings.llm`: troca provedor e modelo juntos,
+-- preserva o resto de `settings` e de `llm`, e tira `enabled_models` quando a
+-- lista não tem o modelo novo (`run-model-call.ts` recusaria o próprio padrão).
+create or replace function public.fn_mia_llm_com_o_par(p_settings jsonb, p_provider text, p_model text)
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select jsonb_set(
+    coalesce(p_settings, '{}'::jsonb),
+    '{llm}',
+    (case when jsonb_typeof(p_settings -> 'llm') = 'object' then p_settings -> 'llm' else '{}'::jsonb end
+       - case
+           when jsonb_typeof(p_settings -> 'llm' -> 'enabled_models') = 'array'
+            and jsonb_array_length(p_settings -> 'llm' -> 'enabled_models') > 0
+            and not ((p_settings -> 'llm' -> 'enabled_models') ? p_model)
+           then 'enabled_models'
+           else ''
+         end)
+      || jsonb_build_object('provider', p_provider, 'default_model', p_model),
+    true);
+$$;
+
+comment on function public.fn_mia_llm_com_o_par(jsonb, text, text) is
+  'MIA (9172): settings com o par (provider, default_model) em settings.llm, o resto preservado; enabled_models sem o modelo novo sai (vazio = todos).';
+
+revoke execute on function public.fn_mia_llm_com_o_par(jsonb, text, text) from public, anon, authenticated;
+
+-- ── 3a. quem segue fica no par da plataforma ────────────────────────────────
+create or replace function public.fn_mia_ia_segue_a_plataforma()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_provider text;
+  v_model    text;
+begin
+  -- A sessão de cliente não decide se a empresa segue a plataforma. E não é
+  -- corrigida aqui: o `trg_mia_trava_ia_organizacao` (9002) recusa a troca do
+  -- par, e corrigir antes dele esconderia a recusa.
+  if tg_op = 'UPDATE' and public.fn_mia_escrita_de_cliente(new.id) then
+    if new.ia_segue_a_plataforma is distinct from old.ia_segue_a_plataforma then
+      raise exception 'ia_da_plataforma: quem decide se a empresa segue a IA da plataforma é a plataforma'
+        using errcode = '42501';
+    end if;
+    return new;
+  end if;
+
+  if not new.ia_segue_a_plataforma then
+    return new;
+  end if;
+
+  -- Empresa nova com molde de IA (9096): vence o molde, que o upstream copia
+  -- logo depois (`fn_seed_org_llm_defaults`). A escolha é de quem montou o molde.
+  if tg_op = 'INSERT' and public.fn_llm_do_molde_de_ia() is not null then
+    new.ia_segue_a_plataforma := false;
+    return new;
+  end if;
+
+  select p.provider, p.model_id into v_provider, v_model
+    from public.platform_ia p
+   where p.id = 1;
+  -- Ninguém escolheu na plataforma (CI, instalação nova): nada muda, e o seed
+  -- do upstream segue como antes. A empresa continua seguindo, e recebe o par
+  -- quando a plataforma escolher.
+  if v_provider is null or v_model is null then
+    return new;
+  end if;
+
+  if (new.settings -> 'llm' ->> 'provider') is distinct from v_provider
+     or (new.settings -> 'llm' ->> 'default_model') is distinct from v_model then
+    new.settings := public.fn_mia_llm_com_o_par(new.settings, v_provider, v_model);
+  end if;
+  return new;
+end;
+$$;
+
+comment on function public.fn_mia_ia_segue_a_plataforma() is
+  'MIA (9172): gatilho BEFORE de organizations. Quem segue a plataforma (ia_segue_a_plataforma) fica com o par de platform_ia em settings.llm, por qualquer caminho de escrita; empresa nova com molde de IA nasce false; sessao de cliente nao troca a coluna (42501).';
+
+revoke execute on function public.fn_mia_ia_segue_a_plataforma() from public, anon, authenticated;
+
+-- `trg_ia_…` vem antes de `trg_mia_…`, `trg_organizacao_…` e `trg_seed_…` na
+-- ordem alfabética dos BEFORE de `organizations`: o seed do upstream já recebe
+-- o `default_model` preenchido e não faz nada.
+drop trigger if exists trg_ia_segue_a_plataforma on public.organizations;
+create trigger trg_ia_segue_a_plataforma
+  before insert or update of settings, ia_segue_a_plataforma on public.organizations
+  for each row execute function public.fn_mia_ia_segue_a_plataforma();
+
+-- ── 3b. trocar na plataforma troca em todas que seguem ──────────────────────
+create or replace function public.fn_mia_platform_ia_propaga()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  -- Par vazio ("automático") não apaga o par de ninguém: as empresas ficam no
+  -- último que a plataforma escolheu. A rota recusa esvaziar com quem segue.
+  if new.provider is null or new.model_id is null then
+    return null;
+  end if;
+
+  with alvo as (
+    select o.id,
+           o.settings -> 'llm' ->> 'provider'      as provider_antes,
+           o.settings -> 'llm' ->> 'default_model' as modelo_antes
+      from public.organizations o
+     where o.ia_segue_a_plataforma
+       and ((o.settings -> 'llm' ->> 'provider') is distinct from new.provider
+            or (o.settings -> 'llm' ->> 'default_model') is distinct from new.model_id)
+  ),
+  mudou as (
+    update public.organizations o
+       set settings = public.fn_mia_llm_com_o_par(o.settings, new.provider, new.model_id)
+      from alvo
+     where o.id = alvo.id
+    returning o.id, alvo.provider_antes, alvo.modelo_antes,
+              o.settings -> 'llm' ->> 'provider' as provider_depois,
+              o.settings -> 'llm' ->> 'default_model' as modelo_depois
+  )
+  insert into public.api_audit_log
+    (organization_id, action, resource_type, resource_id, bypassed_rls, metadata)
+  select m.id, 'ai.padrao_seguiu_a_plataforma', 'organization', m.id, true,
+         jsonb_build_object(
+           'antes', jsonb_build_object('provider', m.provider_antes, 'default_model', m.modelo_antes),
+           'depois', jsonb_build_object('provider', m.provider_depois, 'default_model', m.modelo_depois),
+           'por', new.updated_by)
+    from mudou m;
+  return null;
+end;
+$$;
+
+comment on function public.fn_mia_platform_ia_propaga() is
+  'MIA (9172): gatilho AFTER de platform_ia. Troca o par de toda empresa com ia_segue_a_plataforma e audita ai.padrao_seguiu_a_plataforma por empresa alterada. Par vazio nao muda ninguem.';
+
+revoke execute on function public.fn_mia_platform_ia_propaga() from public, anon, authenticated;
+
+drop trigger if exists trg_mia_platform_ia_propaga on public.platform_ia;
+create trigger trg_mia_platform_ia_propaga
+  after insert or update of provider, model_id on public.platform_ia
+  for each row execute function public.fn_mia_platform_ia_propaga();
+
+-- ── 4. o conserto das empresas que já existem ───────────────────────────────
+-- A condição é por DADO, nunca por id ou nome de empresa:
+--   A · o padrão semeado da Anthropic e nenhuma credencial Anthropic ATIVA
+--       (validada ou não: quem tentou cadastrar chave própria escolheu);
+--   B · já no par da plataforma e nenhuma credencial ativa daquele provedor;
+--   C · nenhum provedor em `settings.llm` (ninguém escolheu nada).
+-- Quem escolheu outro par fica. O gatilho 3a troca o par na mesma instrução, e
+-- cada empresa alterada ganha uma linha de auditoria com o antes e o depois.
+-- Rodar de novo não muda nada nem audita (`not ia_segue_a_plataforma`).
+create or replace function public.fn_mia_ia_segue_a_plataforma_conserto()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_provider text;
+  v_model    text;
+  v_n        integer;
+begin
+  select p.provider, p.model_id into v_provider, v_model
+    from public.platform_ia p
+   where p.id = 1;
+
+  with candidatas as (
+    select o.id,
+           o.settings -> 'llm' ->> 'provider'      as provider_antes,
+           o.settings -> 'llm' ->> 'default_model' as modelo_antes,
+           case
+             when coalesce(btrim(o.settings -> 'llm' ->> 'provider'), '') = '' then 'C'
+             when o.settings -> 'llm' ->> 'provider' = 'anthropic'
+              and o.settings -> 'llm' ->> 'default_model' in (
+                    'claude-sonnet-5', 'anthropic/claude-sonnet-5', 'claude-sonnet-4-6',
+                    coalesce((select m.model_id from public.ai_models m
+                               where m.provider = 'anthropic' and m.is_default_for_provider
+                                 and m.deprecated_at is null limit 1), 'claude-sonnet-5'))
+              and not exists (select 1 from public.ai_provider_credentials c
+                               where c.organization_id = o.id
+                                 and c.provider = 'anthropic'
+                                 and c.is_active)
+               then 'A'
+             when v_provider is not null
+              and o.settings -> 'llm' ->> 'provider' = v_provider
+              and o.settings -> 'llm' ->> 'default_model' = v_model
+              and not exists (select 1 from public.ai_provider_credentials c
+                               where c.organization_id = o.id
+                                 and c.provider = v_provider
+                                 and c.is_active)
+               then 'B'
+           end as condicao
+      from public.organizations o
+     where not o.ia_segue_a_plataforma
+  ),
+  mudou as (
+    update public.organizations o
+       set ia_segue_a_plataforma = true
+      from candidatas c
+     where o.id = c.id
+       and c.condicao is not null
+    returning o.id, c.condicao, c.provider_antes, c.modelo_antes,
+              o.settings -> 'llm' ->> 'provider' as provider_depois,
+              o.settings -> 'llm' ->> 'default_model' as modelo_depois
+  ),
+  auditadas as (
+    insert into public.api_audit_log
+      (organization_id, action, resource_type, resource_id, bypassed_rls, metadata)
+    select m.id, 'ai.padrao_passou_a_seguir_a_plataforma', 'organization', m.id, true,
+           jsonb_build_object(
+             'antes', jsonb_build_object('provider', m.provider_antes, 'default_model', m.modelo_antes),
+             'depois', jsonb_build_object('provider', m.provider_depois, 'default_model', m.modelo_depois),
+             'migration', '9172',
+             'condicao', m.condicao)
+      from mudou m
+    returning 1
+  )
+  select count(*) into v_n from auditadas;
+  return v_n;
+end;
+$$;
+
+comment on function public.fn_mia_ia_segue_a_plataforma_conserto() is
+  'MIA (9172): passa a seguir a plataforma quem esta no padrao semeado da Anthropic sem credencial Anthropic ativa (A), quem ja esta no par da plataforma sem credencial ativa daquele provedor (B) e quem nao tem provedor (C); audita ai.padrao_passou_a_seguir_a_plataforma por empresa. Devolve quantas mudaram. Idempotente. Chamada uma vez pela 9172.';
+
+revoke execute on function public.fn_mia_ia_segue_a_plataforma_conserto() from public, anon, authenticated;
+
+-- Uma vez só: enquanto o default da coluna ainda é `false` (o passo 5 não
+-- rodou). O baseline roda a cada implantação, e uma segunda passada puxaria de
+-- volta quem virou escolha própria depois.
+do $$
+begin
+  if (select c.column_default
+        from information_schema.columns c
+       where c.table_schema = 'public'
+         and c.table_name = 'organizations'
+         and c.column_name = 'ia_segue_a_plataforma') is distinct from 'true' then
+    perform public.fn_mia_ia_segue_a_plataforma_conserto();
+  end if;
+end $$;
+
+-- ── 5. quem nasce daqui em diante segue ─────────────────────────────────────
+-- Depois do conserto, nunca antes: senão as empresas com escolha própria
+-- também passariam a seguir.
+alter table public.organizations
+  alter column ia_segue_a_plataforma set default true;
+
+notify pgrst, 'reload schema';
+
+
+-- ─── 9173 · o custo de IA só o servidor grava ───
+--
+-- FORK MIA (MIA-251 D). Espelho EXATO da migration 9173 (supabase/migrations-mia/), onde
+-- está o porquê inteiro (a linha `-- manifest:`). Roda a cada implantação, de propósito:
+-- o `GRANT ALL` do corpo do baseline do upstream reabre a escrita da sessão em
+-- `llm_calls` e `ai_agent_runs` a cada passada, e este bloco fecha de novo.
+-- Vai antes da varredura anon, que fecha o arquivo.
+--
+-- 9173 · o custo de IA só o servidor grava
+--
+-- Nome NOSSO (`fn_mia_*`): estender, nunca redefinir (docs/FORK-MIA.md, regra 3).
+-- Nada do upstream é redefinido: só `revoke` e `grant` nas tabelas dele, uma
+-- política restritiva de nome nosso e a chamada da função de travas dele.
+-- Idempotente: rodar de novo não muda nada.
+
+create or replace function public.fn_mia_colunas_de_ia_fechadas()
+returns integer
+language plpgsql
+set search_path = ''
+as $$
+declare
+  r record;
+  v_abertas integer;
+begin
+  -- ── passo 1 · a escrita ───────────────────────────────────────────────────
+  -- Revogar o privilégio da TABELA leva junto o da coluna do mesmo concedente
+  -- (por isso o `grant update (tool_calls)` vem depois, e é refeito a cada vez).
+  if to_regclass('public.llm_calls') is not null then
+    revoke insert, update, delete, truncate, references, trigger
+      on table public.llm_calls from anon, authenticated;
+  end if;
+  if to_regclass('public.ai_agent_runs') is not null then
+    revoke insert, update, delete, truncate, references, trigger
+      on table public.ai_agent_runs from anon, authenticated;
+  end if;
+
+  -- O `revoke` só tira o que quem roda concedeu (o superusuário, como dono).
+  -- Concessão feita por outro papel sobrevive: tira em nome dele. Sem poder
+  -- virar aquele papel, avisa e segue; a contagem do fim mostra o que sobrou.
+  for r in
+    select c.relname as tabela, null::text as coluna, g.rolname as concedente,
+           e.rolname as papel, x.privilege_type as privilegio
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      cross join lateral aclexplode(c.relacl) x
+      join pg_roles e on e.oid = x.grantee
+      join pg_roles g on g.oid = x.grantor
+     where n.nspname = 'public'
+       and c.relname in ('llm_calls', 'ai_agent_runs')
+       and e.rolname in ('anon', 'authenticated')
+       and x.privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
+    union all
+    select c.relname, a.attname::text, g.rolname, e.rolname, x.privilege_type
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+      cross join lateral aclexplode(a.attacl) x
+      join pg_roles e on e.oid = x.grantee
+      join pg_roles g on g.oid = x.grantor
+     where n.nspname = 'public'
+       and c.relname in ('llm_calls', 'ai_agent_runs')
+       and e.rolname in ('anon', 'authenticated')
+       and x.privilege_type in ('INSERT', 'UPDATE', 'REFERENCES')
+  loop
+    begin
+      execute format('set local role %I', r.concedente);
+      if r.coluna is null then
+        execute format('revoke %s on table public.%I from %I', r.privilegio, r.tabela, r.papel);
+      else
+        execute format('revoke %s (%I) on table public.%I from %I', r.privilegio, r.coluna, r.tabela, r.papel);
+      end if;
+      reset role;
+    exception when others then
+      raise warning 'MIA (9173): não consegui tirar % de % em %.% (concedido por %): %',
+        r.privilegio, r.papel, r.tabela, coalesce(r.coluna, '*'), r.concedente, sqlerrm;
+    end;
+  end loop;
+
+  -- A anonimização LGPD redige `tool_calls` com a sessão do usuário que pediu
+  -- (`app/api/v1/lgpd/anonymize/route.ts` → `lib/lgpd/cascata.ts`). É a única
+  -- escrita da sessão nas duas tabelas, e só nessa coluna.
+  if to_regclass('public.ai_agent_runs') is not null then
+    grant update (tool_calls) on table public.ai_agent_runs to authenticated;
+
+    -- O suporte em modo somente leitura segue travado nessa escrita que sobrou.
+    -- As `support_write_*` do upstream só ficam em tabela que `authenticated`
+    -- grava INTEIRA (`fn_aplicar_travas_de_suporte`, 0274): sem o update da
+    -- tabela, ela as tira daqui. Esta trava é NOSSA, de nome próprio, e a função
+    -- dele não a toca.
+    if to_regprocedure('public.fn_support_write_allowed(uuid)') is not null then
+      drop policy if exists mia_suporte_somente_leitura_tool_calls on public.ai_agent_runs;
+      create policy mia_suporte_somente_leitura_tool_calls on public.ai_agent_runs
+        as restrictive for update to authenticated
+        using (public.fn_support_write_allowed(organization_id))
+        with check (public.fn_support_write_allowed(organization_id));
+    end if;
+  end if;
+
+  -- As travas do suporte convergem aqui, e não na próxima chamada da função do
+  -- upstream (toda provisionadora de módulo a chama): sem isto, provisionar um
+  -- módulo tiraria as `support_write_*` de `ai_agent_runs` e mudaria o núcleo.
+  if to_regprocedure('public.fn_aplicar_travas_de_suporte()') is not null then
+    perform public.fn_aplicar_travas_de_suporte();
+  end if;
+
+  -- ── passo 2 · a leitura das colunas (MIA-251, depois da MIA-262) ──────────
+  -- Entra aqui: `revoke select` da tabela e `grant select (colunas)` calculado
+  -- por `information_schema.columns` menos custo, tokens, provedor e modelo.
+
+  -- O que sobrou de escrita para a sessão, fora o `update (tool_calls)`.
+  select count(*) into v_abertas
+    from (
+      select 1
+        from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        cross join lateral aclexplode(c.relacl) x
+        join pg_roles e on e.oid = x.grantee
+       where n.nspname = 'public'
+         and c.relname in ('llm_calls', 'ai_agent_runs')
+         and e.rolname in ('anon', 'authenticated')
+         and x.privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
+      union all
+      select 1
+        from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+        cross join lateral aclexplode(a.attacl) x
+        join pg_roles e on e.oid = x.grantee
+       where n.nspname = 'public'
+         and c.relname in ('llm_calls', 'ai_agent_runs')
+         and e.rolname in ('anon', 'authenticated')
+         and x.privilege_type in ('INSERT', 'UPDATE', 'REFERENCES')
+         and not (c.relname = 'ai_agent_runs' and a.attname = 'tool_calls'
+                  and e.rolname = 'authenticated' and x.privilege_type = 'UPDATE')
+    ) sobrou;
+
+  if v_abertas > 0 then
+    raise warning 'MIA (9173): % concessão(ões) de escrita da sessão em llm_calls/ai_agent_runs continuam abertas', v_abertas;
+  end if;
+  return v_abertas;
+end;
+$$;
+
+comment on function public.fn_mia_colunas_de_ia_fechadas() is
+  'MIA (9173): tira de anon e authenticated a escrita em llm_calls e ai_agent_runs (insert, update, delete, truncate, references, trigger, inclusive de outro concedente) e devolve a authenticated so update (tool_calls) em ai_agent_runs, para a anonimizacao LGPD, com a restritiva nossa mia_suporte_somente_leitura_tool_calls no lugar das support_write_* do upstream (e chama fn_aplicar_travas_de_suporte para o catalogo convergir). A leitura das colunas de custo entra aqui depois (passo 2 da MIA-251). Chamada pela 9173 e no fim do baseline-mia.sql, antes da varredura anon. Devolve quantas concessoes de escrita sobraram (0 = fechado). Idempotente.';
+
+revoke execute on function public.fn_mia_colunas_de_ia_fechadas() from public, anon, authenticated;
+
+select public.fn_mia_colunas_de_ia_fechadas();
+
+notify pgrst, 'reload schema';
+
+
+-- ─── 9174 · o plano diz quantos agentes de IA a empresa cria ───
+--
+-- FORK MIA (MIA-250 D). Espelho EXATO da migration 9174 (supabase/migrations-mia/), onde
+-- está o porquê inteiro (a linha `-- manifest:`). Idempotente, como todo o apêndice.
+-- Vai antes da varredura anon, que fecha o arquivo.
+--
+-- 9174 · o plano diz quantos agentes de IA a empresa cria
+--
+-- Só objetos NOSSOS (docs/FORK-MIA.md, regra 3). Idempotente: `add column if
+-- not exists`, a constraint dentro de um `do` que confere antes, `create or
+-- replace` só em função nossa e `drop trigger if exists`.
+
+-- ── 1. a coluna ao lado dos módulos e dos preços ────────────────────────────
+alter table public.mia_plano_modulos
+  add column if not exists max_agentes integer;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+     where conname = 'mia_plano_modulos_max_agentes'
+       and conrelid = 'public.mia_plano_modulos'::regclass
+  ) then
+    alter table public.mia_plano_modulos
+      add constraint mia_plano_modulos_max_agentes
+      check (max_agentes is null or max_agentes between 1 and 1000);
+  end if;
+end $$;
+
+comment on column public.mia_plano_modulos.max_agentes is
+  'MIA (9174): quantos agentes de IA nao arquivados a empresa do plano pode ter (qualquer tipo e estado). Nulo = sem limite. Pode mudar em plano assinado: vale na hora, so para criar (trg_mia_trava_agentes_do_plano). Quem ja passa do teto fica com os agentes; so nao cria, nao duplica e nao desarquiva.';
+
+-- ── 2. o teto da empresa ────────────────────────────────────────────────────
+-- A mesma régua de `fn_limite_do_plano` (0583): a chave da cobrança, a
+-- assinatura (sem linha = isenta) e o `plano_id` (o agendado só vale quando vira
+-- o atual). Plano sem linha nossa = sem teto.
+create or replace function public.fn_mia_limite_de_agentes(p_org uuid)
+returns integer
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_limite integer;
+begin
+  if not public.fn_cobranca_ligada() then
+    return null;
+  end if;
+  select m.max_agentes into v_limite
+    from public.cobranca_assinaturas a
+    join public.mia_plano_modulos m on m.plano_id = a.plano_id
+   where a.organization_id = p_org;
+  return v_limite;
+end;
+$$;
+
+revoke execute on function public.fn_mia_limite_de_agentes(uuid) from public, anon, authenticated;
+grant execute on function public.fn_mia_limite_de_agentes(uuid) to service_role;
+
+comment on function public.fn_mia_limite_de_agentes(uuid) is
+  'MIA (9174): o teto de agentes de IA da empresa. Nulo = sem limite: cobranca desligada, empresa sem assinatura (isenta), plano sem linha em mia_plano_modulos ou sem max_agentes. Vale o plano_id, nunca o agendado. So o servidor chama.';
+
+-- ── 3. a trava ──────────────────────────────────────────────────────────────
+-- No molde de `fn_trava_canais_do_plano` (0583). A guarda de transição NÃO é
+-- intercambiável com o `a.id <> new.id` da contagem: numa empresa que já está
+-- ACIMA do teto (plano reduzido, cobrança ligada sobre empresas existentes), os
+-- OUTROS agentes já somam o teto, e só a guarda impede que renomear ou editar um
+-- agente vire PT402. O `a.id <> new.id` serve a quem entra de verdade
+-- (desarquivar, trocar de empresa): não conta o próprio.
+create or replace function public.fn_mia_trava_agentes_do_plano()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_limite integer;
+  v_em_uso integer;
+begin
+  if new.archived_at is not null then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' then
+    if old.archived_at is null
+       and new.organization_id is not distinct from old.organization_id then
+      return new;
+    end if;
+  end if;
+
+  v_limite := public.fn_mia_limite_de_agentes(new.organization_id);
+  if v_limite is null then
+    return new;
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(new.organization_id::text, 2283));
+
+  select count(*) into v_em_uso
+    from public.ai_agents a
+   where a.organization_id = new.organization_id
+     and a.archived_at is null
+     and a.id <> new.id;
+
+  if v_em_uso >= v_limite then
+    raise exception 'limite_do_plano:agentes:%', v_limite
+      using errcode = 'PT402',
+            detail = jsonb_build_object('recurso', 'agentes', 'limite', v_limite, 'em_uso', v_em_uso)::text;
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function public.fn_mia_trava_agentes_do_plano() from public, anon, authenticated;
+
+comment on function public.fn_mia_trava_agentes_do_plano() is
+  'MIA (9174): recusa (PT402, limite_do_plano:agentes:<teto>) o agente que nasce, desarquiva ou muda de empresa quando a empresa ja tem o teto do plano em agentes nao arquivados. Editar agente que ja estava fora do arquivo nunca conta.';
+
+drop trigger if exists trg_mia_trava_agentes_do_plano on public.ai_agents;
+create trigger trg_mia_trava_agentes_do_plano
+  before insert or update of archived_at, organization_id
+  on public.ai_agents
+  for each row execute function public.fn_mia_trava_agentes_do_plano();
+
+comment on table public.mia_plano_modulos is
+  'MIA (9070, 9110, 9174): o que cada plano de cobranca_planos liga alem dos limites do upstream: os modulos vendaveis, o preco por mensagem do Broadcast, o preco por e-mail de marketing, o teto de agentes de IA e o texto do cartao da pagina de precos. Tabela AO LADO: cobranca_planos e do upstream e nao muda. So o servidor le e escreve.';
+
+notify pgrst, 'reload schema';
+
+
+-- ─── 9175 · a sessão não lê custo, tokens, provedor nem modelo de IA ───
+--
+-- FORK MIA (MIA-251 G). Espelho EXATO da migration 9175 (supabase/migrations-mia/), onde
+-- está o porquê inteiro (a linha `-- manifest:`). Refaz `fn_mia_colunas_de_ia_fechadas()`
+-- (9173) com o passo 2, a leitura por coluna. Roda a cada implantação, de propósito: o
+-- `GRANT ALL` do corpo do baseline do upstream reabre a tabela inteira a cada passada,
+-- este bloco fecha de novo, e coluna nova do upstream ganha SELECT aqui (só as fechadas
+-- ficam de fora). Vai depois do bloco da 9173 e antes da varredura anon, que fecha o arquivo.
+--
+-- 9175 · a sessão não lê custo, tokens, provedor nem modelo de IA
+--
+-- Nome NOSSO (`fn_mia_*`): estender, nunca redefinir (docs/FORK-MIA.md, regra 3).
+-- A função é nossa (9173) e é refeita aqui com o passo 2. Nada do upstream é
+-- redefinido: só `revoke` e `grant` nas tabelas dele, a política restritiva de
+-- nome nosso da 9173 e a chamada da função de travas dele.
+-- Idempotente: rodar de novo não muda nada.
+
+create or replace function public.fn_mia_colunas_de_ia_fechadas()
+returns integer
+language plpgsql
+set search_path = ''
+as $$
+declare
+  r record;
+  v_abertas integer;
+  v_tabela text;
+  v_colunas text;
+  -- A mesma regra de `lib/ai/colunas-de-ia-fechadas.ts`: estas pelo nome, e
+  -- toda coluna com `tokens` no nome (a cerca confere que as duas batem).
+  v_fechadas constant text[] := array['cost_cents', 'provider', 'model', 'entrada_do_primeiro_passo'];
+  v_leitura constant text[] := array['llm_calls', 'agent_turn_traces', 'ai_agent_runs'];
+begin
+  -- ── passo 1 · a escrita (9173) ────────────────────────────────────────────
+  -- Revogar o privilégio da TABELA leva junto o da coluna do mesmo concedente
+  -- (por isso o `grant update (tool_calls)` vem depois, e é refeito a cada vez).
+  if to_regclass('public.llm_calls') is not null then
+    revoke insert, update, delete, truncate, references, trigger
+      on table public.llm_calls from anon, authenticated;
+  end if;
+  if to_regclass('public.ai_agent_runs') is not null then
+    revoke insert, update, delete, truncate, references, trigger
+      on table public.ai_agent_runs from anon, authenticated;
+  end if;
+
+  -- O `revoke` só tira o que quem roda concedeu (o superusuário, como dono).
+  -- Concessão feita por outro papel sobrevive: tira em nome dele. Sem poder
+  -- virar aquele papel, avisa e segue; a contagem do fim mostra o que sobrou.
+  for r in
+    select c.relname as tabela, null::text as coluna, g.rolname as concedente,
+           e.rolname as papel, x.privilege_type as privilegio
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      cross join lateral aclexplode(c.relacl) x
+      join pg_roles e on e.oid = x.grantee
+      join pg_roles g on g.oid = x.grantor
+     where n.nspname = 'public'
+       and c.relname in ('llm_calls', 'ai_agent_runs')
+       and e.rolname in ('anon', 'authenticated')
+       and x.privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
+    union all
+    select c.relname, a.attname::text, g.rolname, e.rolname, x.privilege_type
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+      cross join lateral aclexplode(a.attacl) x
+      join pg_roles e on e.oid = x.grantee
+      join pg_roles g on g.oid = x.grantor
+     where n.nspname = 'public'
+       and c.relname in ('llm_calls', 'ai_agent_runs')
+       and e.rolname in ('anon', 'authenticated')
+       and x.privilege_type in ('INSERT', 'UPDATE', 'REFERENCES')
+  loop
+    begin
+      execute format('set local role %I', r.concedente);
+      if r.coluna is null then
+        execute format('revoke %s on table public.%I from %I', r.privilegio, r.tabela, r.papel);
+      else
+        execute format('revoke %s (%I) on table public.%I from %I', r.privilegio, r.coluna, r.tabela, r.papel);
+      end if;
+      reset role;
+    exception when others then
+      raise warning 'MIA (9173): não consegui tirar % de % em %.% (concedido por %): %',
+        r.privilegio, r.papel, r.tabela, coalesce(r.coluna, '*'), r.concedente, sqlerrm;
+    end;
+  end loop;
+
+  -- A anonimização LGPD redige `tool_calls` com a sessão do usuário que pediu
+  -- (`app/api/v1/lgpd/anonymize/route.ts` → `lib/lgpd/cascata.ts`). É a única
+  -- escrita da sessão nas duas tabelas, e só nessa coluna.
+  if to_regclass('public.ai_agent_runs') is not null then
+    grant update (tool_calls) on table public.ai_agent_runs to authenticated;
+
+    -- O suporte em modo somente leitura segue travado nessa escrita que sobrou.
+    -- As `support_write_*` do upstream só ficam em tabela que `authenticated`
+    -- grava INTEIRA (`fn_aplicar_travas_de_suporte`, 0274): sem o update da
+    -- tabela, ela as tira daqui. Esta trava é NOSSA, de nome próprio, e a função
+    -- dele não a toca.
+    if to_regprocedure('public.fn_support_write_allowed(uuid)') is not null then
+      drop policy if exists mia_suporte_somente_leitura_tool_calls on public.ai_agent_runs;
+      create policy mia_suporte_somente_leitura_tool_calls on public.ai_agent_runs
+        as restrictive for update to authenticated
+        using (public.fn_support_write_allowed(organization_id))
+        with check (public.fn_support_write_allowed(organization_id));
+    end if;
+  end if;
+
+  -- As travas do suporte convergem aqui, e não na próxima chamada da função do
+  -- upstream (toda provisionadora de módulo a chama): sem isto, provisionar um
+  -- módulo tiraria as `support_write_*` de `ai_agent_runs` e mudaria o núcleo.
+  if to_regprocedure('public.fn_aplicar_travas_de_suporte()') is not null then
+    perform public.fn_aplicar_travas_de_suporte();
+  end if;
+
+  -- ── passo 2 · a leitura das colunas (9175, MIA-251 G) ─────────────────────
+  -- Revogar o SELECT da TABELA leva junto o SELECT de coluna do mesmo concedente:
+  -- a lista de colunas é refeita do zero a cada vez, e coluna nova do upstream
+  -- entra nela na implantação seguinte.
+  foreach v_tabela in array v_leitura loop
+    if to_regclass('public.' || v_tabela) is not null then
+      execute format('revoke select on table public.%I from anon, authenticated', v_tabela);
+    end if;
+  end loop;
+
+  -- SELECT de outro concedente: na tabela inteira, de coluna fechada, e qualquer
+  -- um de `anon` (que não lê nada destas tabelas).
+  for r in
+    select c.relname as tabela, null::text as coluna, g.rolname as concedente, e.rolname as papel
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      cross join lateral aclexplode(c.relacl) x
+      join pg_roles e on e.oid = x.grantee
+      join pg_roles g on g.oid = x.grantor
+     where n.nspname = 'public'
+       and c.relname = any(v_leitura)
+       and e.rolname in ('anon', 'authenticated')
+       and x.privilege_type = 'SELECT'
+    union all
+    select c.relname, a.attname::text, g.rolname, e.rolname
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+      cross join lateral aclexplode(a.attacl) x
+      join pg_roles e on e.oid = x.grantee
+      join pg_roles g on g.oid = x.grantor
+     where n.nspname = 'public'
+       and c.relname = any(v_leitura)
+       and e.rolname in ('anon', 'authenticated')
+       and x.privilege_type = 'SELECT'
+       and (e.rolname = 'anon' or a.attname::text = any(v_fechadas) or strpos(a.attname::text, 'tokens') > 0)
+  loop
+    begin
+      execute format('set local role %I', r.concedente);
+      if r.coluna is null then
+        execute format('revoke select on table public.%I from %I', r.tabela, r.papel);
+      else
+        execute format('revoke select (%I) on table public.%I from %I', r.coluna, r.tabela, r.papel);
+      end if;
+      reset role;
+    exception when others then
+      raise warning 'MIA (9175): não consegui tirar SELECT de % em %.% (concedido por %): %',
+        r.papel, r.tabela, coalesce(r.coluna, '*'), r.concedente, sqlerrm;
+    end;
+  end loop;
+
+  -- A sessão lê o resto: status, erro, tempo, ids, ferramentas. A chave
+  -- primária fica aberta, e é ela que o Realtime exige para entregar a linha.
+  foreach v_tabela in array v_leitura loop
+    if to_regclass('public.' || v_tabela) is null then
+      continue;
+    end if;
+    select string_agg(quote_ident(col.column_name::text), ', ' order by col.ordinal_position)
+      into v_colunas
+      from information_schema.columns col
+     where col.table_schema = 'public'
+       and col.table_name = v_tabela
+       and not (col.column_name::text = any(v_fechadas) or strpos(col.column_name::text, 'tokens') > 0);
+    if v_colunas is not null then
+      execute format('grant select (%s) on table public.%I to authenticated', v_colunas, v_tabela);
+    end if;
+  end loop;
+
+  -- O que sobrou: escrita da sessão fora o `update (tool_calls)`, e leitura da
+  -- tabela inteira, de coluna fechada ou de `anon`.
+  select count(*) into v_abertas
+    from (
+      select 1
+        from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        cross join lateral aclexplode(c.relacl) x
+        join pg_roles e on e.oid = x.grantee
+       where n.nspname = 'public'
+         and c.relname in ('llm_calls', 'ai_agent_runs')
+         and e.rolname in ('anon', 'authenticated')
+         and x.privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
+      union all
+      select 1
+        from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+        cross join lateral aclexplode(a.attacl) x
+        join pg_roles e on e.oid = x.grantee
+       where n.nspname = 'public'
+         and c.relname in ('llm_calls', 'ai_agent_runs')
+         and e.rolname in ('anon', 'authenticated')
+         and x.privilege_type in ('INSERT', 'UPDATE', 'REFERENCES')
+         and not (c.relname = 'ai_agent_runs' and a.attname = 'tool_calls'
+                  and e.rolname = 'authenticated' and x.privilege_type = 'UPDATE')
+      union all
+      select 1
+        from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        cross join lateral aclexplode(c.relacl) x
+        join pg_roles e on e.oid = x.grantee
+       where n.nspname = 'public'
+         and c.relname = any(v_leitura)
+         and e.rolname in ('anon', 'authenticated')
+         and x.privilege_type = 'SELECT'
+      union all
+      select 1
+        from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+        cross join lateral aclexplode(a.attacl) x
+        join pg_roles e on e.oid = x.grantee
+       where n.nspname = 'public'
+         and c.relname = any(v_leitura)
+         and e.rolname in ('anon', 'authenticated')
+         and x.privilege_type = 'SELECT'
+         and (e.rolname = 'anon' or a.attname::text = any(v_fechadas) or strpos(a.attname::text, 'tokens') > 0)
+    ) sobrou;
+
+  if v_abertas > 0 then
+    raise warning 'MIA (9175): % concessão(ões) da sessão em llm_calls/agent_turn_traces/ai_agent_runs continuam abertas (escrita, ou leitura de custo, tokens, provedor ou modelo)', v_abertas;
+  end if;
+  return v_abertas;
+end;
+$$;
+
+comment on function public.fn_mia_colunas_de_ia_fechadas() is
+  'MIA (9173, 9175): (1) tira de anon e authenticated a escrita em llm_calls e ai_agent_runs (insert, update, delete, truncate, references, trigger, inclusive de outro concedente) e devolve a authenticated so update (tool_calls) em ai_agent_runs, para a anonimizacao LGPD, com a restritiva nossa mia_suporte_somente_leitura_tool_calls no lugar das support_write_* do upstream (e chama fn_aplicar_travas_de_suporte para o catalogo convergir); (2) em llm_calls, agent_turn_traces e ai_agent_runs tira o SELECT da tabela e concede a authenticated o SELECT coluna por coluna, menos cost_cents, provider, model, entrada_do_primeiro_passo e toda coluna com tokens no nome (a regra de lib/ai/colunas-de-ia-fechadas.ts), calculado por information_schema.columns a cada chamada. Chamada pela 9173, pela 9175 e no fim do baseline-mia.sql, antes da varredura anon. Devolve quantas concessoes de escrita ou de leitura fechada sobraram (0 = fechado). Idempotente.';
+
+revoke execute on function public.fn_mia_colunas_de_ia_fechadas() from public, anon, authenticated;
+
+select public.fn_mia_colunas_de_ia_fechadas();
+
+notify pgrst, 'reload schema';
+
+
+-- ─── 9177 · os índices do piso ocioso ───
+--
+-- FORK MIA (MIA-378). Espelho EXATO da migration 9177 (supabase/migrations-mia/), onde
+-- está o porquê inteiro (a linha `-- manifest:`). Dois índices parciais NOSSOS em tabelas
+-- do upstream; nos bancos que já os têm, o `if not exists` não faz nada.
+--
+-- 9177 · os índices do piso ocioso
+--
+-- Nome NOSSO (`idx_mia_*`): estender, nunca redefinir (docs/FORK-MIA.md, regra 3).
+-- Os índices do upstream nas duas tabelas ficam como estão.
+
+-- ── 1. as inscrições de follow-up vencidas, com o `dormente` ────────────────
+-- O predicado é o do portão (`followup`) e o da lista de empresas do claim
+-- (`fn_claim_due_followup_enrollments`): `status in (...) and next_eval_at <= now()`.
+create index if not exists idx_mia_followup_enrollments_vencidas
+  on public.followup_enrollments (next_eval_at)
+  where status in ('active', 'waiting_reply', 'dormente');
+
+-- ── 2. as entradas aceitas que ainda não terminaram ─────────────────────────
+-- O predicado é o do portão (`webhook_replay`) e o das duas leituras do
+-- `webhook-replay`: `status = 'received' and valid_signature and provider in (...)`,
+-- ordenadas por `received_at`.
+create index if not exists idx_mia_webhook_events_log_aceitas
+  on public.webhook_events_log (provider, received_at)
+  where status = 'received' and valid_signature;
 
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
