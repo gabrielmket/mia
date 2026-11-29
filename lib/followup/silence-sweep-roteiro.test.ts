@@ -23,10 +23,14 @@ describe("loadActiveSilencePointers", () => {
       { id: "p-followup", organization_id: "o", active_version_id: "v1", trigger_config: SILENCIO, surface: "followup" },
       { id: "p-roteiro", organization_id: "o", active_version_id: "v2", trigger_config: SILENCIO, surface: "atendimento" },
     ];
+    // FORK MIA (MIA-383): a lista de fluxos ativos vem página a página
+    // (`order` + `range`); a segunda página vem vazia, e é ela que prova o fim.
     const cadeia = {
       select: () => cadeia,
       eq: () => cadeia,
-      not: async () => ({ data: linhas, error: null }),
+      not: () => cadeia,
+      order: () => cadeia,
+      range: async (de: number) => ({ data: linhas.slice(de), error: null }),
     };
     const admin = { from: () => cadeia } as unknown as SupabaseClient;
     const pointers = await createSupabaseSilenceSweepDb(admin).loadActiveSilencePointers();

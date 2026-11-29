@@ -27,10 +27,17 @@ vi.mock("@/lib/supabase/admin", () => ({
     from: () => ({
       select: () => {
         // Cadeia de `eq` (is_active + organizations.status) que resolve na lista do teste.
+        // FORK MIA (MIA-383): a lista vem página a página (`order` + `range`),
+        // e a página depois da última linha vem vazia, que é o que prova o fim.
+        let de = 0;
         const c: Record<string, unknown> = {
           eq: () => c,
+          order: () => c,
+          range: (inicio: number) => ((de = inicio), c),
           then: (r: (v: unknown) => unknown) =>
-            Promise.resolve(mocks.erro ? { data: null, error: mocks.erro } : { data: mocks.agentes, error: null }).then(r),
+            Promise.resolve(
+              mocks.erro ? { data: null, error: mocks.erro } : { data: mocks.agentes.slice(de), error: null },
+            ).then(r),
         };
         return c;
       },

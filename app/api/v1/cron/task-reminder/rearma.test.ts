@@ -196,7 +196,7 @@ describe("#3639 — a trava é gravada e lida no item da Central, com prazo e do
 
   it("a leitura traz o prazo e o responsável — sem eles a ocasião não existe", () => {
     const consulta = fonte.slice(fonte.indexOf('.from("agent_inbox_items")'));
-    expect(consulta.slice(0, 400)).toContain('.select("kind, ref_id, para_user_id, task_reminder_due_at")');
+    expect(consulta.slice(0, 400)).toContain('.select("kind, ref_id, para_user_id, task_reminder_due_at"');
   });
 
   it("a escrita grava o prazo que motivou o aviso", () => {
