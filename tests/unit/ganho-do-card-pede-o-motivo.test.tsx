@@ -16,6 +16,18 @@
  *   - o funil entra pelo cache do quadro (`["board", pipelineId]`), que é de
  *     onde o card lê `settings.won_reasons` e `settings.won_reason_required` —
  *     a mesma fonte do quadro de verdade, não uma prop inventada para o teste.
+ *
+ * FORK MIA (fusão v1.129, docs/fork/produto-no-negocio.md): no fork o item
+ * "Marcar como ganho" abre a `JanelaDoGanho` (.109), que já perguntava o motivo
+ * junto com os produtos do negócio. O `WinLeadDialog` dele seria uma segunda
+ * janela no mesmo clique, então as regras do #5181 e do #5340 foram para a
+ * `JanelaDoGanho`, e este teste mede ESSA janela, a que a pessoa usa: a lista do
+ * funil (num `select`, não em rádios), o obrigatório, o texto livre, a recusa
+ * `won_reason_invalid` dentro da janela e o corpo `{}` sem motivo. A árvore
+ * continua a de verdade (`KanbanCardActions` + `JanelaDoGanho` + `useWinLead`
+ * real); o `apiClient.get` passou a responder também o funil e os itens que a
+ * janela lê. Mudou de propósito um caso só, o "NADA MUDOU": no fork a janela
+ * sempre abre (ela confere os produtos), e o que segue igual é o corpo `{}`.
  */
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -55,6 +67,53 @@ import { KanbanCardActions } from "@/components/kanban/KanbanCardActions";
 const PIPELINE = "p-1";
 const LEAD = { id: "l-1", title: "Proposta da ACME", owner_user_id: null, owner_agent_id: null } as unknown as Lead;
 
+/** FORK MIA: o `settings` do funil que o servidor devolve AGORA (o #5340 troca no meio). */
+const servidor = vi.hoisted(() => ({ settings: {} as Record<string, unknown> }));
+
+const quadroCom = (settings: Record<string, unknown>) =>
+  ({
+    pipeline: { id: PIPELINE, settings },
+    stages: [],
+    leads: [LEAD],
+  }) as unknown as BoardData;
+
+/**
+ * FORK MIA: o que a `JanelaDoGanho` lê, além do quadro. O funil sai do mesmo
+ * `settings` (é o `funilDoProduto` da rota), e os itens do negócio vêm vazios
+ * com "pedir o produto" desligado: a janela deixa confirmar sem produto.
+ */
+function responderLeitura(caminho: string) {
+  if (caminho.endsWith("/board")) return { data: quadroCom(servidor.settings) };
+  if (caminho.endsWith("/produto-no-negocio")) {
+    const st = servidor.settings;
+    return {
+      data: {
+        pipeline_id: PIPELINE,
+        palavra: null,
+        pedir_no_ganho: false,
+        mostrar_valor_recorrente: false,
+        ganho: null,
+        motivos_de_ganho: Array.isArray(st.won_reasons) ? st.won_reasons : [],
+        motivo_de_ganho_obrigatorio: st.won_reason_required === true,
+      },
+    };
+  }
+  if (caminho.endsWith("/itens")) {
+    return {
+      data: {
+        lead_id: LEAD.id,
+        pipeline_id: PIPELINE,
+        updated_at: "2026-11-10T12:00:00.000Z",
+        moeda: "BRL",
+        itens: [],
+        valor: { modo: "soma", antigo: false, somaCents: null, valorCents: null },
+        funil: {},
+      },
+    };
+  }
+  return { data: [] };
+}
+
 /** O corpo de cada POST que saiu para `/win`, na ordem. */
 function ganhosEnviados(): Array<Record<string, unknown>> {
   return post.mock.calls
@@ -64,12 +123,8 @@ function ganhosEnviados(): Array<Record<string, unknown>> {
 
 function montar(settings: Record<string, unknown>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const quadro = {
-    pipeline: { id: PIPELINE, settings },
-    stages: [],
-    leads: [LEAD],
-  } as unknown as BoardData;
-  client.setQueryData(["board", PIPELINE], quadro);
+  servidor.settings = settings;
+  client.setQueryData(["board", PIPELINE], quadroCom(settings));
   return render(
     <QueryClientProvider client={client}>
       <KanbanCardActions lead={LEAD} pipelineId={PIPELINE} />
@@ -97,23 +152,32 @@ function QuadroQueRecarrega() {
 
 function montarQuadroQueRecarrega(settings: Record<string, unknown>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const quadro = (s: Record<string, unknown>) =>
-    ({
-      pipeline: { id: PIPELINE, settings: s },
-      stages: [],
-      leads: [LEAD],
-    }) as unknown as BoardData;
-  client.setQueryData(["board", PIPELINE], quadro(settings));
-  get.mockResolvedValue({ data: quadro(settings) });
+  servidor.settings = settings;
+  client.setQueryData(["board", PIPELINE], quadroCom(settings));
   render(
     <QueryClientProvider client={client}>
       <QuadroQueRecarrega />
     </QueryClientProvider>,
   );
-  /** A próxima leitura do quadro já traz a lista NOVA do funil. */
-  return (settingsNovos: Record<string, unknown>) =>
-    get.mockResolvedValue({ data: quadro(settingsNovos) });
+  /**
+   * A próxima leitura já traz a lista NOVA do funil. FORK MIA: vale para o
+   * quadro e para o funil que a `JanelaDoGanho` relê depois da recusa.
+   */
+  return (settingsNovos: Record<string, unknown>) => {
+    servidor.settings = settingsNovos;
+  };
 }
+
+/** FORK MIA: o campo do motivo da `JanelaDoGanho` (lista num `select`, ou texto livre). */
+const MOTIVO_OBRIGATORIO = "Motivo do ganho";
+const MOTIVO_OPCIONAL = "Motivo do ganho (opcional)";
+const janela = () => screen.queryByTestId("janela-do-ganho");
+const confirmar = () => screen.getByTestId("confirmar-ganho") as HTMLButtonElement;
+/** As opções da lista, sem o "Selecione…" vazio. */
+const opcoesDaLista = (campo: HTMLElement) =>
+  Array.from((campo as HTMLSelectElement).options)
+    .map((o) => o.value)
+    .filter(Boolean);
 
 /** Abre o menu do card e clica no item de ganho. */
 async function abrirOGanho(user: ReturnType<typeof userEvent.setup>) {
@@ -125,7 +189,7 @@ beforeEach(() => {
   post.mockReset();
   post.mockResolvedValue({ data: { ...LEAD, status: "won" } });
   get.mockReset();
-  get.mockResolvedValue({ data: [] });
+  get.mockImplementation(async (caminho: string) => responderLeitura(String(caminho)));
   toastDeErro.mockReset();
 });
 
@@ -137,20 +201,23 @@ describe("#5181 — o ganho pelo menu do card pergunta o motivo", () => {
     await abrirOGanho(user);
 
     // A caixa aparece, com a LISTA do funil — não um campo de texto livre.
-    expect(await screen.findByText("Escolha o motivo do ganho deste funil.")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Renovação" })).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Expansão de contrato" })).toBeTruthy();
+    const campo = await screen.findByLabelText(MOTIVO_OBRIGATORIO);
+    expect(campo.tagName).toBe("SELECT");
+    expect(opcoesDaLista(campo)).toEqual(["Renovação", "Expansão de contrato"]);
     // Nada foi enviado antes de a pessoa escolher: era exatamente o que a main
     // fazia errado (POST imediato, sem motivo).
     expect(ganhosEnviados()).toEqual([]);
+    // Obrigatório e nada escolhido: não confirma.
+    expect(confirmar().disabled).toBe(true);
 
-    await user.click(screen.getByRole("radio", { name: "Expansão de contrato" }));
-    await user.click(screen.getByRole("button", { name: "Confirmar ganho" }));
+    await user.selectOptions(campo, "Expansão de contrato");
+    await waitFor(() => expect(confirmar().disabled).toBe(false));
+    await user.click(confirmar());
 
     await waitFor(() => expect(ganhosEnviados()).toEqual([{ won_reason: "Expansão de contrato" }]));
     expect(post.mock.calls.at(-1)?.[0]).toBe(`/api/v1/leads/${LEAD.id}/win`);
     // A caixa fecha só depois de a rota responder.
-    await waitFor(() => expect(screen.queryByText("Escolha o motivo do ganho deste funil.")).toBeNull());
+    await waitFor(() => expect(janela()).toBeNull());
   });
 
   it("funil SEM lista, mas exigindo o motivo: texto livre, e o POST leva o texto digitado", async () => {
@@ -159,15 +226,17 @@ describe("#5181 — o ganho pelo menu do card pergunta o motivo", () => {
 
     await abrirOGanho(user);
 
-    const campo = await screen.findByRole("textbox", { name: "Motivo do ganho" });
+    const campo = await screen.findByRole("textbox", { name: MOTIVO_OBRIGATORIO });
     // Sem lista não há opção para oferecer: o comportamento do servidor é texto livre.
-    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("combobox", { name: MOTIVO_OBRIGATORIO })).toBeNull();
 
     // O botão não deixa fechar vazio quando o funil exige o motivo.
-    expect((screen.getByRole("button", { name: "Confirmar ganho" }) as HTMLButtonElement).disabled).toBe(true);
+    await waitFor(() => expect(screen.getByTestId("confirmar-ganho")).toBeTruthy());
+    expect(confirmar().disabled).toBe(true);
 
     await user.type(campo, "Cliente renovou no plano anual");
-    await user.click(screen.getByRole("button", { name: "Confirmar ganho" }));
+    await waitFor(() => expect(confirmar().disabled).toBe(false));
+    await user.click(confirmar());
 
     await waitFor(() =>
       expect(ganhosEnviados()).toEqual([{ won_reason: "Cliente renovou no plano anual" }]),
@@ -179,24 +248,32 @@ describe("#5181 — o ganho pelo menu do card pergunta o motivo", () => {
     montar({ won_reasons: ["Renovação"] });
 
     await abrirOGanho(user);
-    await screen.findByText("Escolha o motivo do ganho deste funil.");
+    const campo = await screen.findByLabelText(MOTIVO_OPCIONAL);
+    expect(opcoesDaLista(campo)).toEqual(["Renovação"]);
 
-    await user.click(screen.getByRole("button", { name: "Fechar sem motivo" }));
+    // FORK MIA: o "Fechar sem motivo" dele é o Confirmar sem escolher nada.
+    await waitFor(() => expect(confirmar().disabled).toBe(false));
+    await user.click(confirmar());
 
     // O caminho de antes: fecha sem motivo, e o corpo volta a ser o `{}` de sempre.
     await waitFor(() => expect(ganhosEnviados()).toEqual([{}]));
   });
 
-  it("NADA MUDOU: funil sem lista e sem obrigatoriedade fecha em um clique, sem caixa e sem won_reason", async () => {
+  it("NADA MUDOU no corpo: funil sem lista e sem obrigatoriedade fecha sem won_reason (FORK MIA: pela JanelaDoGanho, que sempre abre)", async () => {
     const user = userEvent.setup();
     montar({});
 
     await abrirOGanho(user);
 
-    // Nenhuma pergunta: era assim antes da #5181 e continua sendo.
+    // FORK MIA: a janela abre (ela confere os produtos do negócio, .109), mas o
+    // motivo é opcional, texto livre, e não segura o Confirmar.
+    const campo = await screen.findByRole("textbox", { name: MOTIVO_OPCIONAL });
+    expect((campo as HTMLInputElement).value).toBe("");
+    await waitFor(() => expect(confirmar().disabled).toBe(false));
+    await user.click(confirmar());
+
+    // O corpo é o de antes da #5181: `{}`, sem won_reason.
     await waitFor(() => expect(ganhosEnviados()).toEqual([{}]));
-    expect(screen.queryByText("Escolha o motivo do ganho deste funil.")).toBeNull();
-    expect(screen.queryByRole("textbox", { name: "Motivo do ganho" })).toBeNull();
   });
 
   it("a recusa won_reason_invalid do servidor aparece NA CAIXA, e não como toast genérico", async () => {
@@ -207,16 +284,18 @@ describe("#5181 — o ganho pelo menu do card pergunta o motivo", () => {
     );
 
     await abrirOGanho(user);
-    await screen.findByText("Escolha o motivo do ganho deste funil.");
-    await user.click(screen.getByRole("radio", { name: "Renovação" }));
-    await user.click(screen.getByRole("button", { name: "Confirmar ganho" }));
+    const campo = await screen.findByLabelText(MOTIVO_OBRIGATORIO);
+    await user.selectOptions(campo, "Renovação");
+    await waitFor(() => expect(confirmar().disabled).toBe(false));
+    await user.click(confirmar());
 
     const alerta = await screen.findByRole("alert");
     expect(alerta.textContent).toBe(
       "Este motivo de ganho não está na lista do funil. Escolha um dos motivos cadastrados.",
     );
     // A caixa NÃO some na recusa: é dentro dela que está a lista para reler.
-    expect(screen.getByText("Escolha o motivo do ganho deste funil.")).toBeTruthy();
+    expect(janela()).toBeTruthy();
+    expect(screen.getByLabelText(MOTIVO_OBRIGATORIO)).toBeTruthy();
     expect(toastDeErro).not.toHaveBeenCalled();
   });
 
@@ -231,29 +310,27 @@ describe("#5181 — o ganho pelo menu do card pergunta o motivo", () => {
     );
 
     await abrirOGanho(user);
-    await screen.findByText("Escolha o motivo do ganho deste funil.");
-    await user.click(screen.getByRole("radio", { name: "Expansão de contrato" }));
+    await user.selectOptions(await screen.findByLabelText(MOTIVO_OBRIGATORIO), "Expansão de contrato");
 
     // O funil é editado por fora ANTES do clique: é o que o servidor vai recusar
-    // e o que o quadro devolve no recarregamento disparado pela recusa.
+    // e o que o funil devolve na releitura disparada pela recusa.
     recarregar({ won_reasons: ["Outro"], won_reason_required: true });
-    await user.click(screen.getByRole("button", { name: "Confirmar ganho" }));
+    await waitFor(() => expect(confirmar().disabled).toBe(false));
+    await user.click(confirmar());
 
     await screen.findByRole("alert");
     // A lista que a caixa passa a mostrar é só a atual...
-    await waitFor(() => expect(screen.getByRole("radio", { name: "Outro" })).toBeTruthy());
-    expect(screen.queryByRole("radio", { name: "Expansão de contrato" })).toBeNull();
+    await waitFor(() => expect(opcoesDaLista(screen.getByLabelText(MOTIVO_OBRIGATORIO))).toEqual(["Outro"]));
     // ...e a escolha antiga NÃO continua marcada: nada selecionado.
-    expect((screen.getByRole("radio", { name: "Outro" }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText(MOTIVO_OBRIGATORIO) as HTMLSelectElement).value).toBe("");
     // O botão só volta com uma escolha da lista ATUAL — era aqui que a caixa
     // deixava reenviar o valor que o servidor acabou de recusar.
-    const confirmar = screen.getByRole("button", { name: "Confirmar ganho" }) as HTMLButtonElement;
-    expect(confirmar.disabled).toBe(true);
+    expect(confirmar().disabled).toBe(true);
 
     // E o caminho de volta continua inteiro: escolher da lista nova reabilita.
-    await user.click(screen.getByRole("radio", { name: "Outro" }));
-    await waitFor(() => expect((screen.getByRole("button", { name: "Confirmar ganho" }) as HTMLButtonElement).disabled).toBe(false));
-    await user.click(screen.getByRole("button", { name: "Confirmar ganho" }));
+    await user.selectOptions(screen.getByLabelText(MOTIVO_OBRIGATORIO), "Outro");
+    await waitFor(() => expect(confirmar().disabled).toBe(false));
+    await user.click(confirmar());
     await waitFor(() => expect(ganhosEnviados()).toEqual([{ won_reason: "Expansão de contrato" }, { won_reason: "Outro" }]));
   });
 });
