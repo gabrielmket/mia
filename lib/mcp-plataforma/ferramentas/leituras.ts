@@ -45,6 +45,9 @@ import { lerRegrasDosNumeros, retratoDaDistribuicao } from "@/lib/implantacao/di
 import { iaDecideLigadaNa } from "@/lib/implantacao/empresa";
 // FORK MIA (MIA-48): a chave do aviso da queda do número.
 import { avisoDaQuedaLigado } from "@/lib/avisos/chave-do-aviso-da-queda";
+import { membrosSemAvisoDeCaso, lerTetosDosNumeros, retratoDoMenuDeAtendimento, retratoDoTetoSoAbordagem } from "@/lib/implantacao/escolhas-so-leitura";
+import { lerRetomarAoDevolver } from "@/lib/escalacao/retomada-ao-devolver";
+import { bloqueioDeChamadasLigado } from "@/lib/organizacao/bloqueio-de-chamadas";
 import { lerFontes, retratoDaFonte } from "@/lib/implantacao/fonte-de-formulario";
 import { retratoDosPlanos } from "@/lib/implantacao/planos-de-tarefa";
 import { lerRegras } from "@/lib/implantacao/automacoes";
@@ -533,6 +536,7 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
       "Devolve a passagem por assunto jurídico de cada agente e, da EMPRESA, se o bloqueio de afirmação clínica está ligado (`seguranca_da_empresa`). " +
       "Devolve, da versão vigente de cada agente, a pausa entre respostas (`pausa_entre_respostas_segundos`), se ele vê as fotos do cliente (`ver_fotos_do_cliente`) e QUAIS skills usa (`skills`: null = todas); " +
       "e as skills da empresa com as ETIQUETAS pelas quais cada uma entra (`skills_da_empresa`). " +
+      "Devolve, da versão PUBLICADA de cada agente, se ele continua a conversa quando a equipe devolve ao automático (`continuar_quando_a_equipe_devolver`, upstream 1.125; nasce desligado). Só leitura: ligar muda o envio e espera decisão. " +
       "Devolve ainda os ROTEADORES de intenção: o número, se está ligado, o agente reserva e cada intenção com o agente e o funil de destino. " +
       "Devolve os SERVIDORES MCP DE CADA AGENTE (`servidores_mcp`): nome, host, autenticação, se está ativo, se a chave está configurada (com os 4 últimos caracteres) ou, no OAuth por contato, o client_id, se há segredo, se o registro foi automático e o endereço de retorno, e as ferramentas escolhidas na versão vigente. Chave e segredo nunca voltam. " +
       "QUANDO USAR: antes de plataforma_garantir_agente e de plataforma_garantir_roteador, e antes de publicar ou ligar. " +
@@ -607,6 +611,9 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
             base && typeof base.reply_min_interval_ms === "number" ? Math.round(base.reply_min_interval_ms / 1000) : null,
           ver_fotos_do_cliente: base ? base.image_vision_enabled !== false : null,
           skills: base ? ((base.skill_names as string[] | null | undefined) ?? null) : null,
+          // Upstream 1.125 (MIA-414): a IA fala na hora em que a equipe devolve ao automático.
+          // Da versão PUBLICADA, que é a que o worker lê. Só leitura.
+          continuar_quando_a_equipe_devolver: publicada ? lerRetomarAoDevolver(publicada.trigger_config) : false,
           followups_armados: (followup?.enabled ? (followup.flow_pointer_ids ?? []) : []).map(
             (id) => fluxos.find((f) => f.id === id)?.name ?? id,
           ),
@@ -647,6 +654,7 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
                   // O texto como o motor o lê (upstream 1.72, #1926): null = não avisa.
                   aviso_fora_do_horario: temHorarioDaIaDeclarado(base.trigger_config) ? null : lerTextoDoAvisoForaDoHorario(base.trigger_config),
                   janela_dos_followups: followup?.send_window ?? null,
+                  continuar_quando_a_equipe_devolver: lerRetomarAoDevolver(base.trigger_config),
                   max_passos: base.max_steps,
                   ia: "definida pela plataforma",
                 },
@@ -783,8 +791,8 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
     description:
       "O conteúdo do que já está configurado num cliente, por seção: `etiquetas` (o vocabulário com as cores), `memoria` (as regras da casa e as anotações), " +
       "`conhecimento` (os materiais e a situação da indexação), `followups` (os fluxos e se estão publicados), `automacoes` (as regras, com gatilho e ações), " +
-      "`agenda` (os tipos de agendamento, com os lugares e a capacidade de cada serviço, a lista de espera e a jornada de cada pessoa), `equipe` (membros com id, e-mail e a tela inicial de cada um, convites, os setores de atendimento com id e nome, e a tela inicial da empresa com as opções), `canais` (os números com id e situação), " +
-      "`atendimento` (a distribuição, o freio do passo \"a IA decide\", o aviso de transferência à equipe e a Operação do dia), `mensagens` (respostas prontas e modelos oficiais), " +
+      "`agenda` (os tipos de agendamento, com os lugares e a capacidade de cada serviço, a lista de espera e a jornada de cada pessoa), `equipe` (membros com id, e-mail e a tela inicial de cada um, convites, os setores de atendimento com id e nome, a tela inicial da empresa com as opções e quem marcou \"Não enviar aviso de caso\" em `sem_aviso_de_caso`, só leitura), `canais` (os números com id e situação, e o \"Teto do dia só na abordagem\" com o teto do follow-up em `teto_so_abordagem`, só leitura), " +
+      "`atendimento` (a distribuição, o freio do passo \"a IA decide\", o aviso de transferência à equipe, a Operação do dia e, só para ler, o \"Bloquear chamadas recebidas\" e se o menu de atendimento sem IA está ligado; essas quatro escolhas do upstream 1.122 a 1.125 nascem desligadas e mudam o que o cliente final recebe, então gravar espera decisão), `mensagens` (respostas prontas e modelos oficiais), " +
       "`modelos_aprovados` (os modelos APROVADOS da Meta de cada número, com idioma, categoria e variáveis, se servem ao lembrete da agenda e ao aviso à equipe, e o modelo escolhido no aviso à equipe), " +
       "`planos_de_tarefa` (as sequências de tarefa com os passos), `fontes_de_formulario` (destino, perguntas, endereço de captação e a autorização de IA, sem o segredo) " +
       "e `banco_externo` (as conexões, só com o nome e a coluna do cliente; nunca endereço, usuário ou senha). " +
@@ -952,8 +960,9 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
       if (pedidas.has("equipe")) {
         // Upstream 1.118 (#4864): a tela inicial da empresa e a de cada pessoa.
         const telas = await lerTelasIniciais(c.admin, c.orgId);
+        const membrosDaEquipe = await lerMembros(c.admin, c.orgId);
         r.equipe = {
-          membros: (await lerMembros(c.admin, c.orgId)).map((m) => ({
+          membros: membrosDaEquipe.map((m) => ({
             user_id: m.user_id,
             email: m.email,
             nome: m.nome,
@@ -970,12 +979,16 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
           convites: await lerConvites(c.admin, c.orgId),
           // Upstream 1.103 (#3881): os setores, com id e nome, para a ação `define_sector` das automações.
           setores: await lerSetores(c.admin, c.orgId),
+          // Upstream 1.123 (#4989, MIA-414): quem não recebe o aviso de caso. Só leitura.
+          sem_aviso_de_caso: membrosSemAvisoDeCaso(org.settings, membrosDaEquipe),
         };
       }
 
       if (pedidas.has("canais")) {
         const canais = await lerCanais(c.admin, c.orgId);
         const ajustes = await lerAjustesDosCanais(c.admin, c.orgId);
+        // Upstream 1.124 (9455, 9456, MIA-414): o teto só na abordagem e o do follow-up. Só leitura.
+        const tetos = await lerTetosDosNumeros(c.admin, c.orgId);
         const pausas = await lerPausasAgendadas(c.admin, c.orgId, canais);
         // .83 — as regras de atendimento por número (upstream 1.85, 0663).
         const regras = await lerRegrasDosNumeros(c.admin, c.orgId);
@@ -994,6 +1007,7 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
           pausado: (s.metadata as { disabled?: unknown } | null)?.disabled === true,
           // Os ajustes do upstream 1.74 a 1.80 (plataforma_configurar_canal).
           dias_da_prospeccao: diasDaProspeccaoDe(ajustes.get(s.id)),
+          teto_so_abordagem: retratoDoTetoSoAbordagem(tetos.get(s.id)),
           // .85 — as horas em que o número RESPONDE (a janela que o horário da IA pede).
           janela_de_resposta: janelaDeRespostaDe(ajustes.get(s.id), org.timezone),
           guardar_historico: conexaoGuardaHistorico(s.provider) ? lerGuardarHistorico(s.metadata) : null,
@@ -1057,6 +1071,10 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
           // Upstream 1.119: o aviso de transferência à equipe (com ou sem o primeiro nome do cliente) e a Operação do dia.
           aviso_de_transferencia: retratoDoAvisoDeTransferencia(org.settings),
           operacao_do_dia: retratoDaOperacaoDoDia(org.settings),
+          // Upstream 1.122 e 1.124 (MIA-414), só leitura: a ligação recusada na hora
+          // e o menu que responde a primeira mensagem no lugar da IA.
+          bloquear_chamadas_recebidas: bloqueioDeChamadasLigado(org.settings),
+          menu_de_atendimento: retratoDoMenuDeAtendimento(org.settings, await moduloLigado(c.admin, "menu_de_atendimento")),
         };
       }
 
