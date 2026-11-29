@@ -395,17 +395,29 @@ describe.skipIf(!temSh())("cerca: o leitor das regras do nível de cima nos dois
   });
 
   it("os restritivos de conversations e messages são `create` do nível de cima, na linha do `;` (a que o psql cita no erro)", () => {
+    // A linha do `;` sai do próprio baseline.sql, achada pelo nome da regra: toda fusão que
+    // mexe acima do trecho desloca os números, e a cerca não deve depender deles.
+    const baseline = readFileSync(join(RAIZ, "supabase", "baseline.sql"), "utf8").split("\n");
+    const linhaDoPontoEVirgula = (nome: string) => {
+      const criacao = baseline.findIndex((l) => l.trim() === `create policy ${nome}`);
+      expect(criacao, `create policy ${nome} no baseline.sql`).toBeGreaterThanOrEqual(0);
+      const fim = baseline.findIndex((l, i) => i >= criacao && l.trimEnd().endsWith(";"));
+      expect(fim, `o ; do create policy ${nome}`).toBeGreaterThanOrEqual(0);
+      return String(fim + 1);
+    };
     const creates = new Set(mencoes.filter((c) => c[0] === "2" && c[2] === "create").map((c) => `${c[1]}|${c[4]}|${c[5]}`));
-    for (const esperado of [
-      "61602|conversation_participant_read_is_not_control_update|public.conversations",
-      "61606|conversation_participant_read_is_not_control_delete|public.conversations",
-      "61626|message_participant_reply_is_not_history_update|public.messages",
-      "61632|message_participant_reply_is_not_history_delete|public.messages",
+    for (const [nome, tabela] of [
+      ["conversation_participant_read_is_not_control_update", "public.conversations"],
+      ["conversation_participant_read_is_not_control_delete", "public.conversations"],
+      ["message_participant_reply_is_not_history_update", "public.messages"],
+      ["message_participant_reply_is_not_history_delete", "public.messages"],
     ]) {
+      const esperado = `${linhaDoPontoEVirgula(nome)}|${nome}|${tabela}`;
       expect(creates.has(esperado), esperado).toBe(true);
     }
     // E leva o search_path que o baseline.sql fixa na :6291, para a recriação rodar no mesmo ambiente.
-    const restritiva = mencoes.find((c) => c[0] === "2" && c[1] === "61602");
+    const linhaDaRestritiva = linhaDoPontoEVirgula("conversation_participant_read_is_not_control_update");
+    const restritiva = mencoes.find((c) => c[0] === "2" && c[1] === linhaDaRestritiva);
     expect(restritiva?.[6]).toBe("select pg_catalog.set_config('search_path', 'public, extensions', false);");
   });
 
