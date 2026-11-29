@@ -65,6 +65,8 @@ vi.mock("@/lib/supabase/admin", () => ({
       const alvo: Record<string, unknown> = {
         maybeSingle: async () => ({ data: linha, error: null }),
         limit: async () => ({ data: linha, error: null }),
+        // FORK MIA (MIA-385): o espelho de `meta_templates` é lido página a página.
+        range: async () => ({ data: linha, error: null }),
         upsert: async () => ({ data: null, error: null }),
         update: async () => ({ data: null, error: null }),
       };

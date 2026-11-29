@@ -24,6 +24,8 @@ import { createHash } from "node:crypto";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
+
 /**
  * O hash do endereço. Normaliza antes: o que entra pela tela pode vir com
  * espaço, traço e parêntese, e `+55 (48) 99999-0000` tem de casar com
@@ -65,12 +67,22 @@ export async function hashesExcluidos(
   admin: SupabaseClient,
   organizationId: string,
 ): Promise<Set<string>> {
-  const { data, error } = await admin
-    .from("campaign_suppressions")
-    .select("recipient_address_hash")
-    .eq("organization_id", organizationId);
-  if (error) throw new Error(`exclusões: leitura — ${error.message}`);
-  return new Set(
-    (data ?? []).map((l) => (l as { recipient_address_hash: string }).recipient_address_hash),
+  // FORK MIA (MIA-394): lia sem `range`, e o PostgREST corta em 1000 linhas
+  // sem avisar. O número excluído depois da linha 1000 voltava a receber
+  // campanha. Lida até o fim, ordenada por `id`; cortada ou com erro, LANÇA, e
+  // a preparação não monta o público.
+  const lidas = await lerTodasAsPaginas<{ recipient_address_hash: string }>(
+    (de, ate, pedirContagem) =>
+      admin
+        .from("campaign_suppressions")
+        .select("recipient_address_hash", pedirContagem ? { count: "exact" } : undefined)
+        .eq("organization_id", organizationId)
+        .order("id", { ascending: true })
+        .range(de, ate),
+    // O ponto em que a leitura desiste (1 milhão de exclusões), não o tamanho esperado.
+    { paginasMaximas: 1_000 },
   );
+  if (lidas.erro) throw new Error(`exclusões: leitura — ${lidas.erro}`);
+  if (lidas.truncado) throw new Error("exclusões: leitura cortada");
+  return new Set(lidas.linhas.map((l) => l.recipient_address_hash));
 }
