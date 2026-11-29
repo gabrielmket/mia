@@ -29,6 +29,10 @@ import {
   interpretarRetencao,
 } from "@/lib/retencao/politica";
 import { createClient } from "@/lib/supabase/server";
+import { podeVerCusto, semIaDaPlataforma } from "@/lib/ai/custo-e-da-plataforma";
+// FORK MIA (MIA-251 G): a sessão não lê custo, tokens, provedor nem modelo (9175).
+import { colunasDaSessao } from "@/lib/ai/colunas-de-ia-fechadas";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { diaIso, janelaDaLeitura } from "@/lib/retencao/janela-do-traco";
 import {
   COLUNAS_DO_TRACO,
@@ -72,12 +76,13 @@ export async function GET(req: NextRequest): Promise<Response> {
     if (!authz.ok) return authz.response;
     const teto = await tetoDeEscritaDoToken(authz, "ai_turn_traces", requestId);
     if (teto) return teto;
-    return responder(req, requestId, authz.idioma ?? IDIOMA_PADRAO, authz.organizationId, async () => authz.supabase);
+    // FORK MIA (MIA-262): o token é da empresa, e nunca vê provedor, modelo, tokens nem custo.
+    return responder(req, requestId, authz.idioma ?? IDIOMA_PADRAO, authz.organizationId, async () => authz.supabase, false);
   }
 
   const authz = await requireRole("manager", { requestId, resource: "ai_turn_traces" });
   if (!authz.ok) return authz.response;
-  return responder(req, requestId, authz.user.idioma, authz.org.orgId, () => createClient());
+  return responder(req, requestId, authz.user.idioma, authz.org.orgId, () => createClient(), podeVerCusto(authz.user));
 }
 
 /**
@@ -91,6 +96,7 @@ async function responder(
   idioma: Idioma,
   organizationId: string,
   obterDb: () => Promise<SupabaseClient>,
+  veIaDaPlataforma: boolean, // FORK MIA (MIA-262)
 ): Promise<Response> {
   const t = (texto: string) => traduzir(texto, idioma);
 
@@ -136,10 +142,13 @@ async function responder(
   const falhaNaConsulta = () =>
     fail("query_failed", t("Erro interno. Tente de novo em instantes."), 500, { requestId });
   try {
-    const db = await obterDb();
+    // FORK MIA (MIA-251 G): desde a 9175 a sessão não lê provedor, modelo, tokens
+    // nem custo. Quem vê (a plataforma) lê pelo cliente admin, depois do portão e
+    // com o filtro da organização logo abaixo; os outros, pelo cliente do portão.
+    const db: SupabaseClient = veIaDaPlataforma ? createAdminClient() : await obterDb();
     let consulta = db
       .from("agent_turn_traces")
-      .select(COLUNAS_DO_TRACO)
+      .select(veIaDaPlataforma ? COLUNAS_DO_TRACO : colunasDaSessao(COLUNAS_DO_TRACO))
       // A organização vem da SESSÃO (o portão já a resolveu contra as memberships),
       // nunca de um filtro do pedido. A RLS da 0721 isola igual; isto é a segunda.
       .eq("organization_id", organizationId)
@@ -156,7 +165,8 @@ async function responder(
 
     const { data, error } = await consulta;
     if (error) return falhaNaConsulta();
-    const tracos = (data ?? []).map(reciboDoTraco);
+    // FORK MIA (MIA-262): provedor, modelo, tokens e custo são da plataforma.
+    const tracos = semIaDaPlataforma((data ?? []).map(reciboDoTraco), veIaDaPlataforma);
 
     // O contrário do silêncio: lista vazia sempre vem com o porquê. A tela (fatia
     // seguinte) escreve a frase; a rota não inventa prosa traduzível.

@@ -5,9 +5,13 @@ import { GET } from "@/app/api/v1/ai/turn-traces/route";
 import { COLUNAS_DO_TRACO } from "@/lib/agent-engine/agent/recibo-do-traco";
 import { requireRole } from "@/lib/auth/require-role";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+// FORK MIA (MIA-251 G): desde a 9175 a plataforma lê o traço pelo cliente admin;
+// o gerente, pela sessão. O mesmo banco falso responde pelos dois.
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/env", () => ({ env: { AI_TELEMETRY_RETENTION_DAYS: undefined } }));
 
 const ID = "b3201000-0000-4000-8000-000000000001";
@@ -21,11 +25,20 @@ function banco(data: unknown[], error: unknown = null) {
   return { from: () => query };
 }
 
+/** FORK MIA (MIA-251 G): o mesmo banco falso pela sessão e pelo cliente admin. */
+function usarBanco(cliente: unknown) {
+  vi.mocked(createClient).mockResolvedValue(cliente as never);
+  vi.mocked(createAdminClient).mockReturnValue(cliente as never);
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(requireRole).mockResolvedValue({
     ok: true,
-    user: { id: ID, idioma: "pt-BR" },
+    // FORK MIA (MIA-262): provedor, modelo, tokens e custo do recibo são da
+    // plataforma; a projeção é conferida pelo admin dela. O gerente da empresa
+    // está no último caso deste arquivo.
+    user: { id: ID, idioma: "pt-BR", is_platform_admin: true, support: null },
     org: { orgId: ID, role: "manager" },
   } as never);
 });
@@ -34,7 +47,7 @@ const pedir = () => GET(new NextRequest("http://localhost/api/v1/ai/turn-traces"
 
 describe("o leitor entrega recibos e não o texto livre guardado no legado", () => {
   it("projeta conteúdo técnico e remove PII, segredo e chaves JSON arbitrárias", async () => {
-    vi.mocked(createClient).mockResolvedValue(
+    usarBanco(
       banco([
         {
           id: ID,
@@ -109,7 +122,7 @@ describe("o leitor entrega recibos e não o texto livre guardado no legado", () 
   });
 
   it("um código livre não vira recibo só por caber em uma string", async () => {
-    vi.mocked(createClient).mockResolvedValue(
+    usarBanco(
       banco([
         {
           id: ID,
@@ -132,7 +145,7 @@ describe("o leitor entrega recibos e não o texto livre guardado no legado", () 
   });
 
   it("um erro de consulta retorna fail genérico sem ecoar valores de banco", async () => {
-    vi.mocked(createClient).mockResolvedValue(
+    usarBanco(
       banco([], { message: `${PESSOAL} ${SEGREDO}` }) as never,
     );
     const resposta = await pedir();
@@ -145,11 +158,43 @@ describe("o leitor entrega recibos e não o texto livre guardado no legado", () 
 
   it("uma exceção inesperada de consulta também respeita a resposta canônica", async () => {
     vi.mocked(createClient).mockRejectedValue(new Error(`${PESSOAL} ${SEGREDO}`));
+    vi.mocked(createAdminClient).mockImplementation(() => {
+      throw new Error(`${PESSOAL} ${SEGREDO}`);
+    });
     const resposta = await pedir();
     expect(resposta.status).toBe(500);
     const payload = await resposta.json();
     expect(payload).toMatchObject({ error: { code: "query_failed" } });
     expect(JSON.stringify(payload)).not.toContain(PESSOAL);
     expect(JSON.stringify(payload)).not.toContain(SEGREDO);
+  });
+});
+
+describe("FORK MIA (MIA-262): o gerente da empresa recebe o recibo sem a IA da plataforma", () => {
+  it("provedor, modelo, tokens e custo vêm nulos; o status e o erro ficam", async () => {
+    vi.mocked(requireRole).mockResolvedValue({
+      ok: true,
+      user: { id: ID, idioma: "pt-BR", is_platform_admin: false, support: null },
+      org: { orgId: ID, role: "manager" },
+    } as never);
+    usarBanco(
+      banco([
+        {
+          id: ID,
+          status: "failed",
+          error_code: "TypeError",
+          provider: "anthropic",
+          model: "claude-sonnet-4-6",
+          tokens_in: 10,
+          tokens_out: 5,
+          cost_cents: 3,
+          created_at: "2026-11-20T12:00:00.000Z",
+        },
+      ]) as never,
+    );
+    const payload = await (await pedir()).json();
+    const traco = payload.data.tracos[0];
+    expect(traco).toMatchObject({ id: ID, status: "failed", error_code: "TypeError" });
+    expect(traco).toMatchObject({ provider: null, model: null, tokens_in: null, tokens_out: null, cost_cents: null });
   });
 });

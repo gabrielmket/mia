@@ -78,6 +78,7 @@ import { buscarFeedDaUrl } from "@/lib/catalogo/feed-remoto";
 import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { recursoOcioso } from "@/lib/cron/piso-ocioso";
 import { moduloLigado } from "@/lib/instalacao/modulos";
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
 import { idsDeOrgsParadas } from "@/lib/organizacao/operante";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -89,6 +90,14 @@ const MAXIMO_DE_FONTES = 200;
 
 /** Na 3ª rodada seguida sem conseguir ler o feed (6 h), abre aviso na Central. */
 export const LIMITE_DE_FALHAS = 3;
+
+/**
+ * FORK MIA (MIA-376) — quantas páginas de 1000 o catálogo de UMA empresa pode
+ * ocupar. Em 28/11/2026 o maior catálogo da produção tinha 318 produtos: 20 mil
+ * é folga larga. Passou disso, a fonte falha FECHADA (nenhum produto criado,
+ * atualizado ou desativado) em vez de tratar os primeiros como todos.
+ */
+const PAGINAS_DO_CATALOGO = 20;
 
 
 /**
@@ -197,13 +206,31 @@ export async function sincronizarFontes(
       const leitura = lerFeed(remoto.texto, fonte.formato === "csv" ? "csv" : "json");
       if (!leitura.ok) throw new Error(leitura.motivo);
 
-      const { data: lidos, error: erroLeitura } = await admin
-        .from("catalog_products")
-        .select("id,id_externo,nome,descricao,preco_cents,fotos,quantidade,ativo")
-        .eq("organization_id", fonte.organization_id);
-      if (erroLeitura) throw new Error(erroLeitura.message);
+      // FORK MIA (MIA-376) — o catálogo da empresa INTEIRO, página a página, na
+      // ordem de `id`. Antes era uma leitura só, sem `range`: o PostgREST corta
+      // em 1000 linhas sem avisar, e o produto fora da página pareceria novo
+      // (gravado de novo, duplicado). Erro ou leitura cortada lança ANTES de
+      // planejar: nada é escrito no catálogo, e a fonte registra a falha como
+      // qualquer outra (conta para o aviso).
+      const lidos = await lerTodasAsPaginas<ProdutoDoCatalogo>(
+        (de, ate, pedirContagem) =>
+          admin
+            .from("catalog_products")
+            .select(
+              "id,id_externo,nome,descricao,preco_cents,fotos,quantidade,ativo",
+              pedirContagem ? { count: "exact" } : undefined,
+            )
+            .eq("organization_id", fonte.organization_id)
+            .order("id", { ascending: true })
+            .range(de, ate),
+        { paginasMaximas: PAGINAS_DO_CATALOGO },
+      );
+      if (lidos.erro) throw new Error(lidos.erro);
+      if (lidos.truncado) {
+        throw new Error(`catalogo_leitura_cortada: ${lidos.linhas.length} produtos lidos, nada gravado`);
+      }
 
-      const existentes = ((lidos ?? []) as unknown as ProdutoDoCatalogo[]).filter(
+      const existentes = lidos.linhas.filter(
         (produto) => produto.id_externo !== null,
       );
 
