@@ -314,6 +314,8 @@ describe("as peças de base", () => {
  * um jeito de escrever coluna alheia (a organização, por exemplo):
  *   1. o corpo de `POST /api/v1/leads` não a carrega (o schema descarta);
  *   2. o handler copia SÓ as quatro colunas previstas, nunca o objeto inteiro.
+ *      A cópia mora em `lib/crm/leads-mia/importar.ts` desde a MIA-404 (o
+ *      handler do upstream só chama), e o handler não toca a opção direto.
  */
 describe("a importação silenciosa não é uma porta para o corpo da requisição", () => {
   it("o schema de criação de negócio descarta a opção, mesmo que venha no corpo", async () => {
@@ -328,7 +330,8 @@ describe("a importação silenciosa não é uma porta para o corpo da requisiç�
   });
 
   it("o handler copia as quatro colunas uma a uma, e não espalha o objeto", () => {
-    const fonte = ler("app/api/v1/leads/_handler.ts");
+    expect(ler("app/api/v1/leads/_handler.ts")).not.toMatch(/\.\.\.\(?\s*input\.importacao_silenciosa\b/);
+    const fonte = ler("lib/crm/leads-mia/importar.ts");
     expect(fonte).not.toMatch(/\.\.\.\(\s*input\.importacao_silenciosa\s*\?\?\s*\{\}\s*\)/);
     for (const coluna of ["created_at", "closed_at", "lost_reason", "lost_from_stage_id"]) {
       expect(fonte).toContain(`${coluna}: input.importacao_silenciosa.${coluna}`);

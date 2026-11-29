@@ -22,8 +22,6 @@ import { resolveOwnerPatch, type OwnerPatch, type OwnerPatchInput } from "@/lib/
 import { emitLeadActivity, stageChangeReason } from "@/lib/leads/activity-emitter";
 import { listaLegivel } from "@/lib/leads/activity-vocabulary";
 import { camposAlterados } from "@/lib/leads/campos-alterados";
-// FORK MIA — a marca "veio da conversa" do cartão aberto (lib/cartoes/campos-da-conversa.ts).
-import { chavesPersonalizadasAlteradas } from "@/lib/cartoes/campos-da-conversa";
 import { etiquetasParaGravar } from "@/lib/leads/etiquetas-do-patch";
 import { chaveDeComparacaoDeEtiqueta } from "@/lib/contacts/etiquetas";
 import { valoresAntesDepois } from "@/lib/leads/valores-audit";
@@ -57,8 +55,8 @@ import {
   validaCamposExigidos,
 } from "@/lib/leads/campos-exigidos";
 import { ORIGEM_DA_PLANILHA } from "@/lib/leads/planilha";
-// FORK MIA — a importação de base nasce com a história de origem e sem evento.
-import type { ImportacaoSilenciosaDoNegocio } from "@/lib/leads/importacao-silenciosa";
+// FORK MIA — o nosso dos caminhos criar, importar e mudar mora em lib/crm/leads-mia.
+import { chavesDaEdicaoMia, colunasMiaDoNegocioNovo, emiteLeadCreated, patchMiaDaEdicao, respeitaEmpresaTirada, type EntradaMiaDoNegocioNovo } from "@/lib/crm/leads-mia";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
 import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { moveARecorrenciaNoFecho } from "@/lib/financeiro/recorrencia-do-fecho";
@@ -686,7 +684,8 @@ export type PersistirCriacaoDeLead = (linha: Record<string, unknown>) => Promise
 export async function createLeadHandler(
   supabase: SB,
   ctx: HandlerCtx,
-  input: CreateLeadInput & {
+  // FORK MIA — a importação de base (lib/crm/leads-mia/importar.ts).
+  input: CreateLeadInput & EntradaMiaDoNegocioNovo & {
     custom_fields?: Record<string, unknown>;
     source_metadata?: Record<string, unknown>;
     /** Interno (webhook inbound) — idempotência via uniq_crm_leads_org_source_external. */
@@ -724,14 +723,6 @@ export async function createLeadHandler(
      * MCP `crm_retomar_lead`), nunca o POST genérico.
      */
     retomado_de_lead_id?: string | null;
-    /**
-     * FORK MIA — interno (importação de base pelo MCP de plataforma). O negócio
-     * leva a data de criação, o fechamento e o motivo de perda que tinha no CRM
-     * de origem, e NÃO emite `lead.created`: migrar uma base não é o cliente
-     * chegando, e é esse evento que acorda automação e follow-up. O racional
-     * está em `lib/leads/importacao-silenciosa.ts`. Não vem do corpo da requisição.
-     */
-    importacao_silenciosa?: ImportacaoSilenciosaDoNegocio;
     /**
      * Interno (clone, transferência entre funis, retomada): o `custom_fields`
      * do negócio de ORIGEM. A régua do padrão (#2730) julga só o que difere
@@ -996,7 +987,6 @@ export async function createLeadHandler(
     title: input.title,
     description: input.description ?? null,
     contact_id: input.contact_id ?? null,
-    empresa_id: input.empresa_id ?? null,
     value_cents: input.value_cents ?? null,
     // O VALOR RECORRENTE — as três colunas da fatia 1 da #3602, SEMPRE
     // nomeadas (nulas quando o negócio não tem recorrência). `value_cents`
@@ -1016,20 +1006,8 @@ export async function createLeadHandler(
     webhook_source_id: input.webhook_source_id ?? null,
     custom_fields: input.custom_fields ?? {},
     retomado_de_lead_id: input.retomado_de_lead_id ?? null,
-    // FORK MIA — a história que o negócio importado traz do CRM de origem.
-    // Só as quatro colunas previstas, uma a uma: espalhar o objeto deixaria
-    // quem conseguisse preenchê-lo trocar QUALQUER coluna deste insert,
-    // inclusive a organização.
-    ...(input.importacao_silenciosa
-      ? {
-          ...(input.importacao_silenciosa.created_at ? { created_at: input.importacao_silenciosa.created_at } : {}),
-          ...(input.importacao_silenciosa.closed_at ? { closed_at: input.importacao_silenciosa.closed_at } : {}),
-          ...(input.importacao_silenciosa.lost_reason ? { lost_reason: input.importacao_silenciosa.lost_reason } : {}),
-          ...(input.importacao_silenciosa.lost_from_stage_id
-            ? { lost_from_stage_id: input.importacao_silenciosa.lost_from_stage_id }
-            : {}),
-        }
-      : {}),
+    // FORK MIA — a empresa e a história da importação (lib/crm/leads-mia/criar.ts).
+    ...colunasMiaDoNegocioNovo(input),
     status: "open",
     position_in_stage: nextPos,
     created_by_user_id: ctx.actor.type === "user" ? ctx.actor.id : null,
@@ -1077,19 +1055,8 @@ export async function createLeadHandler(
     );
   }
 
-  // FORK MIA (.79, empresa única): o negócio novo SEM empresa herda a do cartão
-  // do contato no banco (gatilho `trg_mia_negocio_e_a_empresa`, migration 9034,
-  // decisão do protótipo aprovado em 15/10/2026). Quem TIROU a empresa na tela
-  // manda `empresa_id: null` de propósito, e essa escolha vale: o negócio fica
-  // sem empresa.
-  if (input.empresa_id === null && (lead as { empresa_id?: string | null }).empresa_id) {
-    const { error: semEmpresaErr } = await supabase
-      .from("crm_leads")
-      .update({ empresa_id: null })
-      .eq("organization_id", ctx.organization_id)
-      .eq("id", (lead as { id: string }).id);
-    if (!semEmpresaErr) (lead as { empresa_id?: string | null }).empresa_id = null;
-  }
+  // FORK MIA — quem tirou a empresa de propósito fica sem ela (lib/crm/leads-mia/criar.ts).
+  await respeitaEmpresaTirada(supabase, ctx.organization_id, input, lead);
 
   if (donoHerdadoDescartado) {
     const leadId = (lead as { id: string }).id;
@@ -1118,9 +1085,8 @@ export async function createLeadHandler(
   }
 
   const a = actorAuditPayload(ctx.actor);
-  // FORK MIA — negócio importado de outro CRM não emite `lead.created` (ver
-  // `importacao_silenciosa` acima): calar na origem cobre todo consumidor.
-  if (!input.importacao_silenciosa) await createAdminClient()
+  // FORK MIA — negócio importado de outro CRM não emite (lib/crm/leads-mia/importar.ts).
+  if (emiteLeadCreated(input)) await createAdminClient()
     .rpc("emit_event", {
       p_event_type: "lead.created",
       p_entity_kind: "crm_lead",
@@ -1275,8 +1241,6 @@ export async function updateLeadHandler(
   if (input.title !== undefined) patch.title = input.title;
   if (input.description !== undefined) patch.description = input.description;
   if (input.contact_id !== undefined) patch.contact_id = input.contact_id;
-  // Independente do contato: o negócio é DA EMPRESA, e quem fala pode mudar.
-  if (input.empresa_id !== undefined) patch.empresa_id = input.empresa_id;
   // Com venda registrada (`valor_pelas_vendas = true`), `value_cents` é derivado
   // pelo gatilho das vendas (migration 9450) e não pode ser sobrescrito por
   // PATCH/MCP/API. Ignorar preserva o restante da edição (ex.: ficha aberta
@@ -1325,16 +1289,8 @@ export async function updateLeadHandler(
     patch.expected_close_date = input.expected_close_date;
   }
   if (etiquetas !== undefined) patch.tags = etiquetas;
-  // Metas comerciais (0243): quem originou e que tipo de receita é. Entram como
-  // qualquer outro campo — o que os torna especiais é o relatório que os lê, não
-  // a gravação.
-  if (input.originated_by_user_id !== undefined) {
-    patch.originated_by_user_id = input.originated_by_user_id;
-  }
-  if (input.revenue_kind !== undefined) patch.revenue_kind = input.revenue_kind;
-  // FORK MIA: `recurring_months` (a duração do contrato das metas) é gravado
-  // pelo trio coerente do upstream, acima; gravar a coluna sozinha aqui furaria
-  // `crm_leads_recorrencia_coerente` (duração sem mensalidade).
+  // FORK MIA — empresa e metas (lib/crm/leads-mia/mudar.ts).
+  Object.assign(patch, patchMiaDaEdicao(input));
   // ⛔ `custom_fields` NÃO ENTRA NO `patch`, e a ausência é o conserto.
   //
   // Isto era `patch.custom_fields = { ...prev, ...input.custom_fields }`, com
@@ -1506,14 +1462,6 @@ export async function updateLeadHandler(
     camposDaAuditoria.custom_fields = { ...anteriores, ...input.custom_fields };
   }
   const fields = camposAlterados(camposDaAuditoria, existing as Record<string, unknown>);
-  // FORK MIA — QUAIS campos personalizados mudaram, com o ator da atividade: é
-  // daí que o cartão aberto marca o campo que "veio da conversa" (preenchido pela
-  // IA e ainda não confirmado). Nomes de campo, nunca valores (ver o reason abaixo).
-  // Contra o merge LOCAL da auditoria: desde a 1.70 do upstream o merge gravado é
-  // o do banco (0502), e `patch` não leva mais `custom_fields`.
-  const customFieldKeys = fields.includes("custom_fields")
-    ? chavesPersonalizadasAlteradas(camposDaAuditoria.custom_fields, existing.custom_fields)
-    : [];
 
   // A EDIÇÃO HUMANA ENTRA NA TIMELINE (wave 6). Antes disto, mexer num campo
   // era invisível: a IA deixava rastro e o humano não — meia continuidade
@@ -1564,7 +1512,8 @@ export async function updateLeadHandler(
           // antes-e-depois DE PROPÓSITO: lá o texto é a proposta do PRÓPRIO AGENTE,
           // escrita por máquina. A origem do texto é que decide, não a forma da frase.
           reason: `Alterou ${listaLegivel(fields)}`,
-          payload: { fields, ...(customFieldKeys.length > 0 ? { custom_field_keys: customFieldKeys } : {}) },
+          // FORK MIA — as chaves do "veio da conversa" (lib/crm/leads-mia/mudar.ts).
+          payload: { fields, ...chavesDaEdicaoMia(fields, camposDaAuditoria.custom_fields, existing.custom_fields) },
         });
   if (!atividadeEdicao.ok) {
     // Rastro de mutação já ocorrida: falha BAIXO, mas contada (ver
