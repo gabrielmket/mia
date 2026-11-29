@@ -316,6 +316,22 @@ const CONHECIDAS: readonly Conhecida[] = [
     classe: "teto natural",
     motivo: "Uma linha por id, e os ids vêm de leitura com `.limit(LIMITE)` (500).",
   },
+  // ── MIA-394: os públicos de campanha (28/11/2026) ──────────────────────────
+  {
+    arquivo: "lib/campanhas/consulta-de-audiencia.ts",
+    tabela: "contacts",
+    quantas: 1,
+    classe: "teto natural",
+    motivo:
+      "Os incluídos à mão por `buscaEmLotes`: lotes de 100 ids de contato, uma linha por id. (A consulta do recorte, `consultaDeContatos`, pagina por keyset com `.limit(PAGINA_DO_POSTGREST)`, e no caminho de negócio também lê por lote de 100 ids.)",
+  },
+  {
+    arquivo: "lib/email-marketing/publico.ts",
+    tabela: "contacts",
+    quantas: 1,
+    classe: "teto natural",
+    motivo: "`lerContatosDoEmail`: lotes de `LOTE` (150) ids de contato, uma linha por id.",
+  },
 ];
 
 interface LeituraSemTeto {
@@ -423,6 +439,29 @@ function tetoPeloNome(topo: ts.Expression, nome: string): boolean {
   return achou;
 }
 
+/**
+ * FORK MIA (MIA-394) — a função de corpo em bloco que monta a cadeia e a
+ * devolve pelo nome (`const base = () => { let q = cadeia; …; return q; }`):
+ * o nome da FUNÇÃO, para procurar `base().limit(…)` como no caso de expressão.
+ */
+function funcaoQueDevolve(topo: ts.Expression, nome: string): string | null {
+  const declaracao = semEmbrulho(topo).parent;
+  if (!ts.isVariableDeclaration(declaracao)) return null;
+  let bloco: ts.Node = declaracao;
+  while (!ts.isBlock(bloco)) {
+    if (ts.isSourceFile(bloco) || ts.isFunctionLike(bloco)) return null;
+    bloco = bloco.parent;
+  }
+  const funcao = bloco.parent;
+  if (!ts.isArrowFunction(funcao) || funcao.body !== bloco) return null;
+  const devolve = bloco.statements.some(
+    (st) => ts.isReturnStatement(st) && st.expression !== undefined && ts.isIdentifier(st.expression) && st.expression.text === nome,
+  );
+  if (!devolve) return null;
+  const guarda = semEmbrulho(funcao).parent;
+  return ts.isVariableDeclaration(guarda) && ts.isIdentifier(guarda.name) ? guarda.name.text : null;
+}
+
 /** A cadeia é o corpo de uma função entregue a um paginador conhecido? */
 function entregueAoPaginador(topo: ts.Expression): boolean {
   for (let no: ts.Node = topo; !ts.isSourceFile(no); no = no.parent) {
@@ -437,6 +476,17 @@ function entregueAoPaginador(topo: ts.Expression): boolean {
     }
   }
   return false;
+}
+
+/** `const base = () => { let q = cadeia; return q; }` e, fora dela, `base().limit(…)`. */
+function tetoPelaFuncao(topo: ts.Expression, nome: string): boolean {
+  const funcao = funcaoQueDevolve(topo, nome);
+  if (funcao === null) return false;
+  const declaracao = semEmbrulho(topo).parent;
+  // A busca parte de FORA da função que devolve a cadeia: é lá que `base()` é chamada.
+  let fora: ts.Node = declaracao;
+  while (!ts.isArrowFunction(fora)) fora = fora.parent;
+  return tetoPeloNome(fora as unknown as ts.Expression, funcao);
 }
 
 /** As leituras `.from(...).select(...)` sem teto de um texto de código. */
@@ -459,7 +509,8 @@ function leiturasSemTeto(texto: string, arquivo: string): LeituraSemTeto[] {
           metodos.some((m) => TETOS.has(m.nome)) ||
           selectTemHead(primeiro.chamada) ||
           entregueAoPaginador(topo) ||
-          (nome !== null && tetoPeloNome(topo, nome));
+          (nome !== null && tetoPeloNome(topo, nome)) ||
+          (nome !== null && tetoPelaFuncao(topo, nome));
         if (!temTeto) {
           const arg = no.arguments[0];
           achadas.push({
@@ -498,8 +549,21 @@ const ARQUIVOS_DE_SINCRONIZACAO = new Set([
   "lib/leads-da-meta/aviso-de-falha.ts",
 ]);
 
+/**
+ * FORK MIA (MIA-394) — os públicos de campanha (WhatsApp e e-mail). Não são
+ * worker nem cron pelo nome, mas o snapshot da campanha roda no worker e decide
+ * a quem mandar: leitura cortada aqui é mensagem repetida ou para quem recusou.
+ * Só estes arquivos, não `lib/campanhas` inteira.
+ */
+const ARQUIVOS_DE_PUBLICO = new Set([
+  "lib/campanhas/consulta-de-audiencia.ts",
+  "lib/campanhas/exclusoes.ts",
+  "lib/email-marketing/publico.ts",
+]);
+
 function noEscopo(relativo: string): boolean {
   if (relativo.startsWith(`${CRON}/`)) return true;
+  if (ARQUIVOS_DE_PUBLICO.has(relativo)) return true;
   if (!relativo.startsWith("lib/")) return false;
   if (ARQUIVOS_DE_SINCRONIZACAO.has(relativo)) return true;
   if (PASTAS_DE_SINCRONIZACAO.some((pasta) => relativo.startsWith(pasta))) return true;
@@ -525,6 +589,8 @@ describe("worker e cron não leem sem teto (MIA-340)", () => {
     expect(relativos).toContain("lib/agenda/google/membros.ts");
     expect(relativos).toContain("lib/agenda/microsoft/notificacoes.ts");
     for (const arquivo of ARQUIVOS_DE_SINCRONIZACAO) expect(relativos).toContain(arquivo);
+    // MIA-394: e os públicos de campanha.
+    for (const arquivo of ARQUIVOS_DE_PUBLICO) expect(relativos).toContain(arquivo);
     expect(relativos.filter((r) => r.startsWith(`${CRON}/`)).length).toBeGreaterThan(40);
     // E ACHA alguma coisa: zero achados seria indistinguível de varredura quebrada.
     expect(ACHADAS.length).toBeGreaterThan(10);
@@ -548,6 +614,13 @@ describe("worker e cron não leem sem teto (MIA-340)", () => {
     expect(achar(`async function f(db) { let q = db.from("a").select("id"); q = q.eq("x", 1); await q.range(0, 9); }`)).toEqual([]);
     expect(achar(`async function f(db) { const base = () => db.from("a").select("id"); await base().limit(5); }`)).toEqual([]);
     expect(achar(`async function f(db) { await filtro(db.from("a").select("id"), 1).eq("y", 2).limit(5); }`)).toEqual([]);
+    // MIA-394: a função de corpo em bloco que devolve a cadeia pelo nome.
+    expect(
+      achar(`async function f(db) { const base = () => { let q = db.from("a").select("id"); if (x) q = q.eq("x", 1); return q; }; await base().limit(5); }`),
+    ).toEqual([]);
+    expect(
+      achar(`async function f(db) { const base = () => { let q = db.from("a").select("id"); return q; }; await base().eq("y", 1); }`),
+    ).toEqual(["a"]);
     expect(
       achar(`async function f(db, ids) { await buscaEmLotesSemTeto(ids, (lote, c) => db.from("a").select("id", c).in("id", lote)); }`),
     ).toEqual([]);

@@ -392,6 +392,29 @@ unique `(conexao_id, tipo)` com dois tipos dá no máximo dois pedidos por ciclo
 administradores do push é de UMA empresa. `tests/unit/sincronizacoes-leem-tudo-parte-8.test.ts`
 reprova se alguma dessas travas ou o tamanho dos lotes mudar.
 
+Os públicos de campanha (MIA-394, 28/11/2026). Aqui a leitura cortada chegava à pessoa do outro lado.
+No WhatsApp: "já em campanha" (`contatosJaEmCampanha`, `lib/campanhas/consulta-de-audiencia.ts`)
+lia os destinatários das campanhas vivas sem `range`, e quem passava da linha 1000 entrava em outra
+campanha ao mesmo tempo; as recusas de marketing na plataforma (erro 131050) pediam `.limit(10_000)`
+e recebiam 1000, e a recusa depois disso voltava à lista; a lista de exclusão da operação
+(`hashesExcluidos`, `lib/campanhas/exclusoes.ts`) também lia sem `range`, e o número excluído depois
+da linha 1000 voltava a receber. No e-mail (`lib/email-marketing/publico.ts`): "cliente nos últimos 24
+meses" (`clientesRecentes`, a base de interesse legítimo) lia negócios ganhos e pedidos em lotes de
+150 contatos, várias linhas por contato, e o cliente depois do corte saía como "não é cliente"; a
+campanha anterior parava na guarda de 200 páginas sem dizer nada. Agora as campanhas vivas, as
+recusas e a lista de exclusão paginam por `id`; os destinatários vivos e os clientes leem por
+`buscaEmLotesSemTeto` (lotes de 100, cada um até o fim; os destinatários com `paginasPorLote` de
+1000, porque 100 campanhas vivas passam das 20 páginas do padrão); a campanha anterior lança quando a
+guarda acaba sem a página vazia. Leitura cortada ou com erro numa página do meio LANÇA: a prévia e a
+preparação falham, e a campanha não monta público pela metade. O resto já lia tudo: os negócios do
+recorte, os contatos sem recorte de negócio e os negócios de `{{lead.x}}` (`leadsMaisRecentes`)
+paginam por keyset em (`created_at`, `id`) com `.limit(PAGINA_DO_POSTGREST)`, e os contatos por
+`id` (recorte de negócio, incluídos à mão, `lerContatosDoEmail`) vêm em lotes de no máximo 150 ids,
+uma linha por id (teto natural). A cerca passou a olhar esses três arquivos (`ARQUIVOS_DE_PUBLICO`),
+não `lib/campanhas` inteira, e aprendeu a função de corpo em bloco que devolve a cadeia pelo nome
+(`const base = () => { let q = …; return q; }` com `base().limit(…)`). Nenhuma regra de
+elegibilidade ou consentimento mudou. Teste: `tests/unit/publicos-de-campanha-leem-tudo.test.ts`.
+
 **O que a cerca não vê.** `rpc(...)`, o `workers/` da raiz, se o teto que existe é o certo (um
 `.limit(5000)` passa e devolve 1000) e se a ordem da paginação é estável. Esses ficam com a revisão.
 
