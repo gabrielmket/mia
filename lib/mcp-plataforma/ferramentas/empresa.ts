@@ -14,6 +14,7 @@ import { JANELA_DA_NOTA_HORAS, JANELA_MAXIMA_HORAS, TEXTO_DA_PERGUNTA_PADRAO } f
 import { TAMANHO_MAXIMO_DA_TAG } from "@/lib/contacts/tag-normalizada";
 import { PRAZO_MAX_MINUTOS, PRAZO_MIN_MINUTOS } from "@/lib/escalacao/devolucao-automatica";
 import { recusar } from "@/lib/mcp-plataforma/recusa";
+import { TODOS_OS_TIPOS_DE_LINK } from "@/lib/leads/tipos-por-organizacao";
 import { MOEDAS_SERVIDAS } from "@/lib/money";
 import { ROUTING_MODES } from "@/lib/schemas/routing";
 
@@ -27,6 +28,7 @@ export const FERRAMENTAS_DE_EMPRESA: readonly FerramentaDePlataforma[] = [
       "Ajusta os DADOS DA EMPRESA de um cliente: nome de exibição, razão social, CNPJ, fuso horário, idioma, moeda, modo de venda (para empresas ou para pessoas), " +
       "e os dados de privacidade (e-mail do encarregado, endereço da política, dias de retenção de mídia e se a limpeza automática de mídia antiga está ligada). " +
       "Grava também a META DO MÊS (`meta_do_mes`, o faturamento dos negócios ganhos da empresa inteira, em centavos): é ela que vira a barra do painel \"Meta do mês\" e do link para o dono. " +
+      "E os TIPOS DE LINK do contato (`links_de_contato`: quais redes e endereços a ficha e o funil mostram; null volta a todos). " +
       "Só os campos que VIERAM mudam; o que veio igual ao que está gravado responde `ja_estava`. " +
       "Trocar o `pais` sem mandar `fuso` leva o fuso sugerido do país, como na tela. " +
       "ATENÇÃO: `limpeza_automatica_de_midia` ligada apaga, na limpeza diária, a mídia das conversas e o anexo de nota interna mais velhos que `dias_de_retencao_de_midia`, sem volta. Ela nasce ligada em toda empresa. " +
@@ -89,6 +91,16 @@ export const FERRAMENTAS_DE_EMPRESA: readonly FerramentaDePlataforma[] = [
         .describe(
           "A meta do mês da empresa inteira: a soma do valor dos negócios GANHOS no mês, nos funis em que ganhar é receita. " +
             "É a mesma meta da tela Desempenho (sem pessoa nem agente). A mesma meta já gravada responde `ja_estava`.",
+        ),
+      // Upstream 1.125 (#5128, MIA-410): os tipos de link do contato da empresa.
+      links_de_contato: z
+        .array(z.string().trim().min(1).max(40))
+        .max(TODOS_OS_TIPOS_DE_LINK.length * 2)
+        .nullable()
+        .optional()
+        .describe(
+          `Os tipos de link que a ficha do contato e o funil mostram (Configurações › Tipos de link do contato), a lista INTEIRA, ao menos um: ${TODOS_OS_TIPOS_DE_LINK.join(", ")}. ` +
+            "Tipo fora do catálogo é recusado. null = volta ao padrão (todos os tipos). Só muda o que aparece: link já gravado num contato não se apaga.",
         ),
     },
     exemplo: { organization_id: ORG_DE_EXEMPLO, nome: "Clínica Exemplo", fuso: "America/Sao_Paulo", moeda: "BRL", modo_de_venda: "b2c" },
