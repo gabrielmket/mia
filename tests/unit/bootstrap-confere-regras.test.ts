@@ -411,7 +411,7 @@ describe.skipIf(!temSh())("cerca: o leitor das regras do nível de cima nos dois
       ["conversation_participant_read_is_not_control_delete", "public.conversations"],
       ["message_participant_reply_is_not_history_update", "public.messages"],
       ["message_participant_reply_is_not_history_delete", "public.messages"],
-    ]) {
+    ] as const) {
       const esperado = `${linhaDoPontoEVirgula(nome)}|${nome}|${tabela}`;
       expect(creates.has(esperado), esperado).toBe(true);
     }
