@@ -302,6 +302,12 @@ export async function rodarUmaCampanha(
   }
 
   // ── 4. o lote ──
+  // FORK MIA (MIA-416): a supressão é lida ANTES de reservar o lote. Cortada ou
+  // com erro, ela lança (`lerSupressoesDeEmail`) e nada foi reservado: a
+  // campanha espera a rodada seguinte. Lida depois, a reserva já teria passado o
+  // lote a "enviando", e o envio preso vira falha (`soltarPresos`), nunca envio:
+  // a cada rodada um lote de gente perderia o e-mail sem ter saído da lista.
+  const suprimidos = await lerSupressoesDeEmail(db, orgId);
   const lote = randomUUID();
   const { data: reivindicados, error: erroLote } = await db.rpc("fn_mia_email_reivindicar", {
     p_campanha: c.id,
@@ -326,9 +332,8 @@ export async function rodarUmaCampanha(
     ].join("\n"),
   ).some((k) => k.startsWith("contato."));
   const ids = linhas.flatMap((l) => (l.contact_id ? [l.contact_id] : []));
-  const [contatos, suprimidos, linksCongelados] = await Promise.all([
+  const [contatos, linksCongelados] = await Promise.all([
     lerContatosDoEmail(db, orgId, ids, { campos: usaCampos }),
-    lerSupressoesDeEmail(db, orgId),
     db
       .from("mia_email_links")
       .select("id, ordem")

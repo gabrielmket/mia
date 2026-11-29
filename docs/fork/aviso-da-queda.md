@@ -71,6 +71,28 @@ Número sem nome aparece como `final 0002`. O telefone inteiro não vai para o g
 - **Não reconecta** o número (a regra do topo do `channel-health`) e não mexe no `session-reconciler`.
 - O texto é só em português, como o aviso da passagem.
 
+## A saúde diz se o número de avisos está conectado (MIA-406)
+
+O número de avisos ficou parado 13 dias sem ninguém ver (MIA-403), porque a `/api/v1/health` não olhava para
+ele. Agora ela responde, igual com e sem o segredo:
+
+```json
+"numero_de_avisos": { "configurado": true, "conectado": false, "desde": "2026-11-16T09:30:00.000Z" }
+```
+
+- `configurado`: há uma sessão marcada com `e_numero_de_avisos`. `false` vem com `conectado: false` e
+  `desde: null`.
+- `conectado`: a régua do aviso da queda (`status` igual a `STATUS_SAUDAVEL`) e a sessão não arquivada.
+- `desde`: a última mudança de estado da sessão (`last_status_change_at`), em ISO.
+- Não se sabe (banco não configurado, leitura com erro ou além do teto de 3 s): os três `null` e
+  `motivo` (`banco_nao_configurado` ou `falha_de_leitura`). Desconhecido não é conectado.
+- **É informativo:** não muda `status`, `schema` nem `checks`, porque o número pode estar parado de propósito.
+  O alarme é da ronda (`conectado !== true`).
+- A rota é pública: telefone, nome, ids e o `status` cru nem saem do banco (a leitura pede só
+  `status,last_status_change_at,archived_at`, uma linha).
+- Mora em `lib/avisos/numero-de-avisos-na-saude.ts` (a régua, pura) e `app/api/v1/health/route.ts`
+  (`lerNumeroDeAvisos`). Teste: `app/api/v1/health/health-diz-se-o-numero-de-avisos-esta-conectado.test.ts`.
+
 ## Onde mora
 
 - `lib/avisos/aviso-da-queda.ts`: a rodada (`avisarQuedasEVoltas`), os textos e o estado para o MCP
