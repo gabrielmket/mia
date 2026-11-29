@@ -273,7 +273,7 @@ observador de risco gravou o mesmo "Negócio esfriou" milhares de vezes por dia 
 (MIA-267), e a lista de empresas do mesmo cron só via quem caía nas primeiras 1000 linhas (MIA-320).
 
 **A regra.** Em `lib/**/*worker*`, `lib/**/*sweep*` e `app/api/v1/cron/**`, e desde a MIA-385 em
-`lib/agenda/google/`, `lib/agenda/microsoft/` e nos arquivos de sincronização listados na cerca
+`lib/agenda/google/`, `lib/agenda/microsoft/` e nos arquivos de sincronização listados na cerca (mais cinco na MIA-389)
 (`ARQUIVOS_DE_SINCRONIZACAO`), toda leitura `.from(...).select(...)` tem `.range()`, `.limit()`, `.single()`, `.maybeSingle()` ou `head: true`.
 Para ler tudo, use `lerTodasAsPaginas` (`lib/leitura/todas-as-paginas.ts`): a consulta ordenada por
 uma chave única (`.order("id")`), `{ count: "exact" }` na primeira página e `range(de, ate)` no fim.
@@ -375,6 +375,23 @@ e de `lib/channels` (50 leituras, quase todas de tela ou por id de uma empresa) 
 própria. Testes: `tests/unit/agenda-apenas-de-membros-ativos.test.ts` e
 `tests/unit/sincronizacoes-leem-tudo.test.ts`.
 
+Coexistência, histórico e avisos dos leads da Meta (MIA-389, 28/11/2026). Mais cinco arquivos na cerca,
+por arquivo: `lib/channels/meta/coexistencia/varredura.ts`, `leitura.ts` e `gravar-lote.ts`,
+`lib/channels/historico/rodada.ts` e `lib/leads-da-meta/aviso-de-falha.ts`. Das oito leituras sem teto
+deles, uma foi trocada: `fecharAvisosSemLeitura` lê os avisos não resolvidos da empresa por
+`lerTodasAsPaginas`, na ordem de `id`. Antes, o aviso de formulário desligado que caía depois da linha
+1000 nunca fechava. Cortada ou ilegível: não fecha nada e avisa no log. E `fecharAvisos` passou a
+fechar em lotes de 100 ids, porque a lista inteira de órfãos pode passar do tamanho que um `.in()`
+aguenta. As outras sete ficaram como `teto natural`, e cinco delas têm o teto numa trava única do banco. As
+três de `messages` por `external_id` (`gravarMensagens` e a da mídia no histórico, `inserirMensagens`
+na coexistência): a unique `messages_org_external_id_unique` dá no máximo uma mensagem por id, num
+lote de no máximo 100 ids. `buscaEmLotesSemTeto` não serve aqui, porque não tem o `bytesPorLote` que o
+`external_id` precisa para não levar 414 do Kong. As duas de `mia_coexistencia_sincronizacoes`: a
+unique `(conexao_id, tipo)` com dois tipos dá no máximo dois pedidos por ciclo, num lote de 100 ciclos
+(leitura) ou 200 (varredura). A dos números da coexistência é uma linha por id num lote de 100, e a dos
+administradores do push é de UMA empresa. `tests/unit/sincronizacoes-leem-tudo-parte-8.test.ts`
+reprova se alguma dessas travas ou o tamanho dos lotes mudar.
+
 **O que a cerca não vê.** `rpc(...)`, o `workers/` da raiz, se o teto que existe é o certo (um
 `.limit(5000)` passa e devolve 1000) e se a ordem da paginação é estável. Esses ficam com a revisão.
 
@@ -383,7 +400,7 @@ npx vitest run tests/unit/leitura-sem-teto-em-worker-e-cron.test.ts lib/leitura/
   tests/unit/crons-de-proposta-leem-tudo.test.ts tests/unit/crons-de-automacao-por-tempo-leem-tudo.test.ts \
   tests/unit/crons-de-devolucao-leem-tudo.test.ts tests/unit/crons-de-catalogo-e-lembrete-leem-tudo.test.ts \
   tests/unit/crons-e-silencio-leem-tudo.test.ts tests/unit/sincronizacoes-leem-tudo.test.ts \
-  tests/unit/agenda-apenas-de-membros-ativos.test.ts
+  tests/unit/agenda-apenas-de-membros-ativos.test.ts tests/unit/sincronizacoes-leem-tudo-parte-8.test.ts
 ```
 
 ---
