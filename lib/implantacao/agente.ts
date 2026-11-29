@@ -98,6 +98,8 @@ import { VALID_TOOL_IDS } from "@/lib/mcp/tools/catalog";
 import { ehToolIdRemoto, lerToolIdRemoto, toolIdAceito, toolIdRemoto } from "@/lib/mcp/servidor-externo/ids";
 import { FRASE_DA_DEMONSTRACAO } from "@/lib/demonstracao/trava";
 import { Recusa } from "@/lib/mcp-plataforma/recusa";
+// FORK MIA (MIA-250 D): o limite de agentes do plano.
+import { lerLimiteDeAgentesEstourado, recusaDoLimiteDeAgentesNoMcp } from "@/lib/planos-mia/limite-de-agentes";
 
 import {
   acharPorNomeOuId,
@@ -429,6 +431,31 @@ function conteudoDa(versao: Record<string, unknown>): Record<string, unknown> {
     if (lido.success && lido.data !== undefined) conteudo.trigger_config = lido.data;
   }
   return conteudo;
+}
+
+/**
+ * MIA-358 — o que difere entre duas versões GRAVADAS, nas palavras de quem
+ * configura (os mesmos rótulos do `mudancas` de plataforma_garantir_agente).
+ * `ignorar` tira campos da comparação: a reversão não volta a IA da plataforma
+ * (provedor, modelo, chave e freios de gasto), então eles não contam como
+ * diferença entre a versão no ar e a de destino.
+ */
+export function diferencasEntreVersoes(
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+  ignorar: readonly string[] = [],
+): string[] {
+  const ca = conteudoDa(a);
+  const cb = conteudoDa(b);
+  const fora = new Set(ignorar);
+  const mudou = CAMPOS_DA_VERSAO.filter((campo) => !fora.has(campo) && !mesmoConteudo(ca[campo], cb[campo]));
+  return [
+    ...new Set(
+      mudou.flatMap((campo) =>
+        campo === "trigger_config" ? rotulosDoGatilho(a.trigger_config, b.trigger_config) : [ROTULO_DO_CAMPO[campo] ?? campo],
+      ),
+    ),
+  ];
 }
 
 /** O estado da credencial escolhida, na régua de `bloqueioDePublicacao`. */
@@ -1200,6 +1227,10 @@ async function garantirAgenteECadastro(
       if (agenteErr?.code === "23505") {
         throw new Recusa(`Já existe um agente chamado «${nome}» nesta organização. Chame de novo: ele será atualizado.`);
       }
+      // MIA-250 D: o teto de agentes do plano está cheio (gatilho da 9174). Agente
+      // que já existe pelo nome é atualizado acima e nunca chega aqui.
+      const teto = lerLimiteDeAgentesEstourado(agenteErr);
+      if (teto !== null) throw new Recusa(recusaDoLimiteDeAgentesNoMcp(teto));
       throw new Error(`não consegui criar o agente: ${agenteErr?.message ?? "sem linha"}`);
     }
     const linhaDoAgente = criado as unknown as LinhaDoAgente;
@@ -1464,7 +1495,7 @@ export interface AgentePublicado {
   avisos: string[];
 }
 
-const FRASE_DO_CODIGO: Record<string, { o_que: string; como: string }> = {
+export const FRASE_DO_CODIGO: Record<string, { o_que: string; como: string }> = {
   credential_missing: {
     o_que: "a instalação não tem chave do provedor de IA desta versão",
     como: "Quem opera a plataforma configura a chave do provedor de IA. Não é configuração do cliente.",

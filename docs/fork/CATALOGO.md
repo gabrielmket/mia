@@ -33,7 +33,18 @@ depois; use o rótulo da tag, por exemplo `v1.107.0`, ou os dois commits):
 ```bash
 git diff --name-only vA vB -- lib app components hooks easypanel .github docker > /tmp/tocados.txt
 git diff --name-only --diff-filter=A vA vB -- lib app components hooks > /tmp/novos.txt
+node scripts/assinaturas-do-upstream.mjs vA vB HEAD > /tmp/assinaturas.txt
 ```
+
+O último lista as funções e os tipos exportados do upstream que mudaram de assinatura na faixa
+(parâmetro novo, removido ou de outro tipo, retorno trocado, renomeada, campo novo obrigatório)
+e o `arquivo:linha` nosso que os usa, primeiro o que provavelmente quebra. Lista também a
+assinatura que o fork mudou num arquivo dele (bloco `FORK MIA`) e que código novo do upstream
+chama do jeito dele. É leitura do código, sem typecheck: retorno inferido, método de classe e
+import por reexportação ficam de fora, e o typecheck da CI continua sendo o juiz. Use como
+`vA` a base da fusão (`git merge-base HEAD vB`), não a tag anterior: na 1.107 a base era a
+v1.100, e o que mudou entre a .100 e a .106 também quebrou. O `sincronizar-upstream.mjs` já
+faz assim. Guardado por `tests/unit/assinaturas-do-upstream.test.ts`.
 
 **Defeito achado.** Corrija no mesmo PR da fusão. Sempre que der, **transforme a conferência em
 teste automático** (uma cerca em `tests/unit`, ou uma invariante em `tests/invariants`) e cite o
@@ -115,12 +126,22 @@ Exceção à ordem: o trecho entre `-- >>> ANTES DO BASELINE DO UPSTREAM` e `-- 
 do `bootstrap.sh` e pelo `scripts/ensaio-de-banco.sh`; se ele some ou perde a chamada, nada dá erro e a
 `organization_modules` do upstream (9416) cai na nossa.
 
+**Índice nosso em tabela do upstream** (`idx_mia_*`) serve a uma consulta dele e só vale enquanto o
+predicado dela casa com o do índice. A 9177 (MIA-378) pôs dois sob o portão do piso ocioso
+(`lib/cron/piso-ocioso.ts`), que roda uma vez por minuto em toda instalação: `idx_mia_followup_enrollments_vencidas`
+(as inscrições vivas, com o `dormente` que a 0308 do upstream quis pôr no índice dele e não conseguiu, porque
+repetiu o nome com `if not exists`) e `idx_mia_webhook_events_log_aceitas` (as entradas aceitas que não
+terminaram, também lidas pelo `webhook-replay`). Na fusão: se o upstream mudar o `where` do `followup` ou do
+`webhook_replay` no portão, o invariante abaixo fica vermelho e o índice tem de acompanhar; se ele mesmo criar
+um índice que cubra o `dormente`, o nosso vira duplicado e pode sair (com o ok do Gabriel, regra 2).
+
 ```bash
 git diff --stat upstream/main vB -- supabase/baseline.sql supabase/migrations   # vazio se vB é o upstream puro
 ls supabase/migrations supabase/migrations-mia | grep -E "_9[0-9]{3}_" | sort | uniq -d   # número repetido
 node scripts/redefinicoes-do-upstream.mjs supabase/baseline.sql supabase/baseline-mia.sql
 npx vitest run tests/unit/schema-mia-estende-nunca-redefine.test.ts tests/unit/carimbo-do-schema.test.ts   tests/unit/mcp-de-implantacao-espelhos.test.ts   # o último guarda as funções do upstream que copiamos (9022, 9045)
 npx vitest run tests/unit/schema-mia-antes-do-upstream.test.ts   # o trecho da 9163 existe e roda antes do baseline.sql
+pnpm test:db tests/invariants/piso-ocioso-usa-os-indices.test.ts   # o portão do piso ocioso usa os índices da 9177
 ```
 
 ### R4. LGPD: anonimização e exportação cobrem as tabelas nossas
@@ -179,8 +200,21 @@ moram em `docker/scheduler/entrypoint.sh` (`ia-pendente`, `email-marketing`, `le
 `obrigacoes-avisos`, `assistente-resumo-da-manha`, `cobranca`): se a fusão reescreveu o arquivo, as linhas e as
 rotas em `app/api/v1/cron/` têm de continuar.
 
+**O build único do e2e (MIA-360).** O `e2e.yml` tem um job nosso, `e2e-build`, que faz o `pnpm e2e:build`
+uma vez por rodada e sobe o `.next` como artefato (`e2e-next-build`). As 8 partes do `e2e-parte` têm
+`needs` nele, baixam o artefato e conferem o sha256 das `NEXT_PUBLIC_*` (`scripts/e2e-next-public-sha256.sh`)
+contra o gravado no build; diferiu, a parte falha. O passo "Build de produção" do upstream fica no lugar
+com `if: ${{ false }}`. São três marcas `FORK MIA (MIA-360)`: o job, o `needs` da parte e o par
+"baixar e conferir" mais o `if: false`. Os passos de preparo do `e2e-build` são cópia dos de mesmo nome
+da parte. Se a fusão mexeu no preparo da parte, a cerca `e2e-build-unico-igual-ao-da-parte` reprova até a
+cópia ser atualizada (ou o passo novo ser declarado "só da parte", com o motivo). Se a fusão trouxe um
+job novo no `e2e.yml`, a `concorrencia-so-nos-jobs-pesados` pede a decisão dele, e o `e2e-build` está
+na lista de pesados com marca nossa.
+
 ```bash
 git diff --name-only --diff-filter=A vA vB -- .github/workflows               # workflow novo
+git grep -n "FORK MIA (MIA-360)" -- .github/workflows/e2e.yml tests/unit       # o build único
+npx vitest run tests/unit/e2e-build-unico-igual-ao-da-parte.test.ts tests/unit/concorrencia-so-nos-jobs-pesados.test.ts
 git grep -n "melgarafael" -- .github/workflows ':!.github/workflows/acolhida.yml'   # só comentário, nunca alvo de escrita
 git grep -n "cron/" docker/scheduler/entrypoint.sh
 npx vitest run tests/unit/robo-da-sincronizacao-fala-com-o-fork.test.ts tests/unit/workflows-tem-permissions.test.ts   tests/unit/namespace-das-imagens.test.ts tests/unit/toda-imagem-publicada-constroi-em-pr.test.ts   tests/unit/acolhida-nao-toca-no-fork.test.ts
@@ -196,6 +230,20 @@ git grep -c "FORK MIA" vA -- lib app components easypanel .github | sed 's/^[^:]
 git grep -c "FORK MIA" HEAD -- lib app components easypanel .github | sed 's/^[^:]*://' | sort > /tmp/marc-depois.txt
 diff /tmp/marc-antes.txt /tmp/marc-depois.txt        # linha com contagem MENOR depois = encaixe que sumiu
 ```
+
+**Encaixe de desempenho na contagem do inbox** (MIA-380). Em `app/api/v1/conversations/counts/route.ts`
+(do upstream), o `countExact` termina em `.limit(0)`. O badge das abas se refaz a cada 30 s com a tela
+aberta, e sem o limite o PostgREST lê o mesmo `where` duas vezes, a página de até 1000 linhas e o total.
+Na Fila e no Automático o `where` chama `comando_da_conversa` por linha, então a conta custava o dobro
+(medido na produção em 28/11/2026: 1,57 s com a página e 0,82 s sem ela, o mesmo total). Se a fusão
+reescrever o `countExact` e o limite sumir, a tela continua certa e só o banco sente, por isso a cerca:
+
+```bash
+npx vitest run tests/unit/contagem-do-inbox-nao-le-a-pagina.test.ts   # toda contagem exata da rota leva limit(0)
+```
+
+O resto do custo (0,6 ms por conversa sem dono, quase todo na chamada da `comando_da_conversa`) é da
+função do upstream e só sai lá: a proposta está na MIA-380.
 
 Arquivos do upstream que levam encaixe de **várias** funções (confira primeiro, quase toda fusão
 os toca): `lib/audit/actions.ts` (códigos de auditoria `*.` das funções), `lib/i18n/dicionario.ts`
@@ -216,6 +264,106 @@ Duas leituras que o upstream muda sem aviso e desligam função nossa: a lista d
 (`lib/auth/public-paths.ts`: as nossas são ancoradas; reescrita da lista derruba `/precos`, as preferências
 de e-mail ou o link do raio-X) e os textos-contrato (etiqueta `Formulario_Meta`, chave `MetaEtapa:<uuid>`,
 a marca `demonstracao`), lidos por código nosso. Confira com `git grep -n "Formulario_Meta" -- lib`.
+
+### R10. Worker e cron não leem sem teto
+
+O PostgREST devolve no máximo 1000 linhas por pedido (`supabase/config.toml`, `max_rows`) e não
+avisa. Em worker e cron ninguém olha o resultado, então a leitura cortada vira defeito calado: o
+observador de risco gravou o mesmo "Negócio esfriou" milhares de vezes por dia numa empresa
+(MIA-267), e a lista de empresas do mesmo cron só via quem caía nas primeiras 1000 linhas (MIA-320).
+
+**A regra.** Em `lib/**/*worker*`, `lib/**/*sweep*` e `app/api/v1/cron/**`, toda leitura
+`.from(...).select(...)` tem `.range()`, `.limit()`, `.single()`, `.maybeSingle()` ou `head: true`.
+Para ler tudo, use `lerTodasAsPaginas` (`lib/leitura/todas-as-paginas.ts`): a consulta ordenada por
+uma chave única (`.order("id")`), `{ count: "exact" }` na primeira página e `range(de, ate)` no fim.
+Leitura por lista de ids com várias linhas por id: `buscaEmLotesSemTeto`
+(`lib/leitura/em-lotes-sem-teto.ts`). O `truncado` de volta não se ignora: em worker que decide o
+que gravar ou a quem mandar, leitura cortada falha fechada (lança, e o laço daquela empresa ou daquele
+fluxo pula a passada).
+
+**A cerca.** `tests/unit/leitura-sem-teto-em-worker-e-cron.test.ts` lê o código pela árvore do
+TypeScript e reprova leitura sem teto fora da lista `CONHECIDAS`. Cada entrada da lista tem arquivo,
+tabela, quantas leituras e a classe: **teto natural** (o conjunto é pequeno por construção e o motivo
+diz qual é o teto) ou **resolvido** (já trocado num PR que ainda não entrou). A lista só encolhe:
+trocou uma leitura, baixe o número ou apague a entrada no mesmo PR.
+
+**Não há mais "a trocar".** Havia uma terceira classe, para o conjunto que cresce com a empresa ou com
+a instalação e ainda cabia em 1000 linhas por sorte do tamanho. Eram 25 quando a cerca nasceu
+(MIA-340, 27/11/2026); a MIA-383 trocou as últimas 6 e a classe saiu do tipo. Daqui em diante,
+leitura nova sem teto num worker ou cron só entra na lista como **teto natural**, com o motivo que diz
+qual é o teto. Conjunto que cresce lê com `lerTodasAsPaginas` e falha fechado quando vem cortado. Em
+27/11/2026 só as duas leituras de inscrições encerradas do `lib/followup/silence-sweep.ts` (pausa de
+reentrada e cooldown) passavam de 1000 na produção, e foram trocadas primeiro.
+
+**Trocadas depois, por área.** Os três crons de proposta (MIA-367, 28/11/2026):
+`proposal-promised-not-created` passou a FILTRAR antes de paginar (só as promessas vencidas com
+negócio; só as propostas dos negócios delas, por empresa e em lotes de 100; só as empresas delas),
+em vez de ler todas as propostas e todas as empresas da instalação; `proposal-expiry` e
+`proposal-acceptance-rate` paginam o que já liam. Leitura cortada derruba a rodada (500, nada
+gravado), menos a das propostas de UMA empresa na taxa de aceite, que tira só aquela empresa da
+rodada, como a falha de leitura dela já tirava. O fuso das empresas no vencimento, ilegível, agora
+também derruba a rodada: antes vencia pelo fuso padrão. Teste contra o dublê que corta em 1000:
+`tests/unit/crons-de-proposta-leem-tudo.test.ts`.
+
+Os três crons de automação por tempo (MIA-369, 28/11/2026): `contact-birthdays`,
+`lead-date-field-due` e `lead-time-triggers` leem as regras ativas paginadas por `id` (cortada ou
+ilegível, a rodada sai 500 e nada dispara), e as empresas dessas regras em lotes de 100 (antes só o
+primeiro lote: a 101ª empresa com regra ficava de fora). A trava do `event_log`, que diz quem já foi
+avisado, é lida inteira nos dois de negócio; no `lead-time-triggers` ela também é FILTRADA por
+`created_at >= âncora mais antiga do lote - 1 dia` (o aviso de uma âncora nasce depois dela). No
+`lead-date-field-due` não há filtro a mais: a trava compara o valor da data normalizado e não tem
+janela de tempo, então só pagina. Trava ilegível ou cortada tira a regra da rodada
+(`pulados.trava_ilegivel`) em vez de avisar de novo, também nas duas leituras da trava do
+aniversário, que antes ignoravam o erro. Teste: `tests/unit/crons-de-automacao-por-tempo-leem-tudo.test.ts`.
+
+Os dois crons de devolução (MIA-373, 28/11/2026): `handoff-devolucao` (ao agente) lê as empresas com
+prazo, os agentes publicados delas e os roteadores ativos delas paginados por `id`; `rodizio-devolucao`
+(à fila) lê as empresas com prazo do mesmo jeito. As leituras já eram filtradas pelo que o cron usa
+(só empresa com o prazo ligado, só agente publicado e roteador ativo dessas empresas), então só
+paginam. Cortada ou ilegível, a rodada sai 500 e nada é devolvido. Antes, a empresa fora da primeira
+página nunca tinha devolução, e o agente ou roteador fora dela fazia a sessão parecer sem ninguém que
+atenda. O `SCAN_LIMIT` das conversas e o `ASSIGNMENT_EVENT_LIMIT` não mudaram. Teste:
+`tests/unit/crons-de-devolucao-leem-tudo.test.ts`.
+
+Os dois crons de catálogo e o de lembrete (MIA-376, 28/11/2026): `sync-model-catalog` lê o catálogo
+conhecido da OpenRouter em `ai_models` (660 linhas na produção em 28/11, e só cresce);
+`catalog-feed-sync` lê o catálogo da empresa em `catalog_products` (o maior tinha 318 produtos);
+`task-reminder` lê os avisos já gravados das tarefas da rodada em `agent_inbox_items` (a varredura de
+28/11 trazia 10 tarefas e 5 avisos, mas cada tarefa ganha um aviso a cada responsável e prazo novos).
+Os três paginam por `id`. Antes, o modelo fora da primeira página que saiu da origem nunca era
+aposentado, o produto fora dela parecia novo e era gravado de novo, e a ocasião fora dela parecia nunca
+avisada. Cortada ou ilegível: no catálogo de modelos a rodada sai 500 antes de qualquer escrita; no
+catálogo por feed a fonte falha sem tocar no catálogo (a falha fica na fonte e conta para o aviso, como
+qualquer outra) e as outras fontes seguem; no lembrete a rodada sai 500 e ninguém é avisado. O
+`LIMITE_DA_VARREDURA`, o prazo do lembrete e a regra de sincronização não mudaram. Teste:
+`tests/unit/crons-de-catalogo-e-lembrete-leem-tudo.test.ts`.
+
+As últimas seis (MIA-383, 28/11/2026), de 0 a 68 linhas na produção, todas da instalação inteira:
+o sweep de silêncio lê os fluxos ativos em `followup_flow_pointers`; `agenda-microsoft-sync` lê as
+conexões saudáveis do Outlook em `mia_agenda_microsoft_conexoes`; `contact-proposals-watcher` lê as
+propostas vencidas das duas filas (`contact_field_proposals` e `lead_field_proposals`) para montar a
+lista de empresas; `kb-conversations-batch` lê os agentes ativos em `ai_agents`; `recurring-entries`
+lê os moldes ativos em `recurring_entries`. Todos paginam por `id`, menos os agentes, que paginam por
+`created_at` com desempate por `id`: o "primeiro ativo" de cada empresa, o único que é ingerido, passa
+a ser o mais antigo, e não o que a ordem física da tabela desse. Antes, o fluxo, a conta, a empresa e
+o molde depois da linha 1000 ficavam de fora sem erro. Cortada ou ilegível: o sweep lança (a
+varredura inteira falha na passada) e os quatro crons saem 500 antes de qualquer efeito. A fila do
+card ilegível continua sem congelar a do contato (o clone antigo sem a tabela); cortada, derruba a
+rodada. O `ORG_LIMIT`, os tetos do Outlook, o prazo dos lançamentos e o critério das propostas não
+mudaram. Fica de fora a leitura dos vínculos em `lib/agenda/google/membros.ts`
+(`apenasDeMembrosAtivos`, fora do escopo da cerca): com mais de 1000 vínculos ela também corta, e
+a conta que cai fora é tratada como de quem saiu (não sincroniza, que é o lado seguro). Teste:
+`tests/unit/crons-e-silencio-leem-tudo.test.ts`.
+
+**O que a cerca não vê.** `rpc(...)`, o `workers/` da raiz, se o teto que existe é o certo (um
+`.limit(5000)` passa e devolve 1000) e se a ordem da paginação é estável. Esses ficam com a revisão.
+
+```bash
+npx vitest run tests/unit/leitura-sem-teto-em-worker-e-cron.test.ts lib/leitura/todas-as-paginas.test.ts \
+  tests/unit/crons-de-proposta-leem-tudo.test.ts tests/unit/crons-de-automacao-por-tempo-leem-tudo.test.ts \
+  tests/unit/crons-de-devolucao-leem-tudo.test.ts tests/unit/crons-de-catalogo-e-lembrete-leem-tudo.test.ts \
+  tests/unit/crons-e-silencio-leem-tudo.test.ts
+```
 
 ---
 
@@ -271,16 +419,18 @@ pagamento). **Mora em** `lib/area-de-cobranca/`, `components/area-de-cobranca/`,
 `app/admin/(protected)/empresas-do-cadastro/page.tsx` (funil, coluna e botão),
 `components/pagamento-inicial/CamposFiscais.tsx` (prop `documentoTravado`),
 `lib/mcp-plataforma/ferramentas/plataforma.ts` (`cobrancas` no `plataforma_ver_cliente`),
-`easypanel/bootstrap.sh` (reaplica o schema quando só sobra deadlock), `lib/assistente/manuais-das-telas.ts`.
+`easypanel/bootstrap.sh` (aplica o schema com espera curta por lock e repete a passada inteira, até 3 vezes, quando algum comando perde a disputa; MIA-348; depois da última passada, recria do próprio arquivo a política ou o gatilho que ficou fora do banco, só quando aquele `create` é a última palavra do arquivo sobre a regra, e o que não voltar conta em `schema.erros`; MIA-354), `lib/assistente/manuais-das-telas.ts`.
 
 **Protege.** `tests/unit/area-de-cobranca-regras.test.ts`, `area-de-cobranca-leitura.test.ts`,
 `area-de-cobranca-servico.test.ts`, `area-de-cobranca-cartao-fora-dos-registros.test.ts`,
 `area-de-cobranca.test.ts`, `cadastro-sem-pagamento-apagar.test.ts`,
-`bootstrap-reaplica-no-deadlock.test.ts`, `mcp-de-implantacao-area-de-cobranca.test.ts`.
+`bootstrap-reaplica-no-deadlock.test.ts`, `bootstrap-confere-regras.test.ts`,
+`baseline-do-upstream-zera-o-lock-timeout.test.ts`, `mcp-de-implantacao-area-de-cobranca.test.ts`;
+as etapas 3b e 3c do `scripts/ensaio-de-banco.sh`.
 
 **Conferir.**
 1. `git grep -n "FORK MIA" -- app/app/settings/billing/page.tsx app/admin/\(protected\)/empresas-do-cadastro/page.tsx easypanel/bootstrap.sh`.
-2. `npx vitest run tests/unit/area-de-cobranca-servico.test.ts tests/unit/bootstrap-reaplica-no-deadlock.test.ts tests/unit/area-de-cobranca-cartao-fora-dos-registros.test.ts`.
+2. `npx vitest run tests/unit/area-de-cobranca-servico.test.ts tests/unit/bootstrap-reaplica-no-deadlock.test.ts tests/unit/bootstrap-confere-regras.test.ts tests/unit/area-de-cobranca-cartao-fora-dos-registros.test.ts`.
 3. MCP (lê só): `plataforma_ver_cobranca` e `plataforma_ver_cliente` na demonstração.
 
 **Riscos.** O cartão nunca pode aparecer em registro nenhum (só final e bandeira); "Apagar o cadastro"
@@ -546,8 +696,9 @@ mandariam mensagem na mesma devolução: conferir na fusão.
 **O que faz.** A empresa que chega pelo site escolhe um plano, se cadastra, testa, paga e usa o que o
 plano libera, sem ninguém da Time no meio; a Time acompanha e recebe no zap só o que exige ação. Tudo sai
 desligado. Desde a MIA-168, todo cadastro do `/signup` vira lead no funil "MIA - SDR" da Time e anda nele
-(seção 12 do documento). **Migrations** 9070 (o plano libera módulo), 9071 (origem), 9072 (crédito por Pix), 9110, 0245,
-9169 (o cadastro no CRM da Time).
+(seção 12 do documento). Desde a MIA-250 D, o plano diz quantos agentes de IA a empresa cria (seção 2.4;
+inerte até um plano ter teto). **Migrations** 9070 (o plano libera módulo), 9071 (origem), 9072 (crédito por Pix), 9110, 0245,
+9169 (o cadastro no CRM da Time), 9174 (o teto de agentes de IA, `trg_mia_trava_agentes_do_plano`).
 **Mora em** `lib/planos-mia/`, `components/planos-mia/`, `lib/carteira/compra-pelo-asaas.ts`, `app/precos/`.
 
 **Pontos de encaixe** (seção 11): `lib/modulos/liberacao.ts` (`moduloLiberado`, `modulosDaOrganizacao`
@@ -559,10 +710,13 @@ somam o plano), `lib/cobranca/sincronizar.ts` (`aplicarRegua`) e `lib/cobranca/t
 `components/cobranca/PainelDaAssinatura.tsx`, `lib/auth/public-paths.ts` (`/precos`). MIA-168:
 `app/actions/auth/signUp.ts` (`registrarCadastroDoSignup`), `app/(public)/signup/page.tsx` e
 `components/auth/SignupForm.tsx` (`mia_origem`), `lib/auth/schemas.ts`, `lib/cobranca/sinal.handler.ts`
-(`informarPagamentoATime`) e `lib/event-log/register-handlers.ts` (`leadDoCadastroHandler`).
+(`informarPagamentoATime`) e `lib/event-log/register-handlers.ts` (`leadDoCadastroHandler`). MIA-250 D (o teto de
+agentes, `lib/planos-mia/limite-de-agentes.ts`): os sete pontos de criação de agente (seção 2.4), `lib/cobranca/troca.ts`,
+`components/admin/tenants/CardDeCobranca.tsx` (`FRASE_DO_EXCEDENTE.agentes`) e `components/cobranca/PainelDaAssinatura.tsx`.
 
 **Protege.** `tests/unit/jornada-de-assinatura.test.ts`, `jornada-tudo-desligado.test.ts`, `planos-mia-regras.test.ts`, `entrada-paga-sem-aviso-de-suspensa.test.ts`, `rotina-pula-modulo-fora-do-plano.test.ts`, `compra-de-creditos-pelo-asaas.test.ts`, `mcp-de-implantacao-cobranca.test.ts`, `lead-do-cadastro.test.ts`, e
-`tests/invariants/cadastro-na-time.test.ts`.
+`tests/invariants/cadastro-na-time.test.ts`; MIA-250 D: `tests/invariants/limite-de-agentes-do-plano.test.ts`,
+`limite-de-agentes-do-plano.test.tsx`, `mcp-de-implantacao-limite-de-agentes.test.ts`, `agente-acima-do-teto-do-plano.test.ts`.
 
 **Conferir.**
 1. `git grep -n "FORK MIA" -- lib/modulos/liberacao.ts lib/cobranca/sincronizar.ts lib/cobranca/rodada.ts app/api/v1/cron/cobranca/route.ts`.
@@ -570,6 +724,8 @@ somam o plano), `lib/cobranca/sincronizar.ts` (`aplicarRegua`) e `lib/cobranca/t
 2. `npx vitest run tests/unit/jornada-tudo-desligado.test.ts tests/unit/entrada-paga-sem-aviso-de-suspensa.test.ts tests/unit/rotina-pula-modulo-fora-do-plano.test.ts`.
 3. `lib/cobranca/sincronizar.test.ts` (do upstream) tem um caso trocado pela regra do fork, marcado `FORK MIA`: se a fusão o reverteu, o teste pede o aviso de "suspensa" que a regra da entrada paga cala.
 4. MCP (lê só): `plataforma_ver_assinatura`, `plataforma_listar_modulos`, `plataforma_ver_cobranca`.
+5. MIA-250 D: caminho NOVO do upstream que cria agente já é pego pelo gatilho da 9174; só falta a frase. `git grep -n "MIA-250 D" -- app lib components`
+   (os sete pontos, a troca e o painel) e, no banco, `select tgname from pg_trigger where tgname = 'trg_mia_trava_agentes_do_plano'`.
 
 **Riscos.** O upstream mexe muito em `lib/cobranca/` (zona quente). "Tudo desligado" é a premissa: função
 nova ligada por padrão reprova `jornada-tudo-desligado`.
@@ -606,6 +762,9 @@ funil, catálogo, etiquetas, conhecimento, follow-up, agente, automações, agen
 canais), de modo que uma sessão do Claude Code implanta tudo conversando. **Migrations** 9022 e 9045 (as
 duas funções copiadas do upstream), 9030, 9031, 9040 a 9042. **Mora em** `lib/mcp-plataforma/`
 (`ferramentas.ts`, `operacoes.ts`, `servidor.ts`, `ferramentas/*`), `lib/implantacao/`, `lib/paineis/`.
+Desde a MIA-309, a operação `definir_teto_de_ia` (`plataforma_definir_teto_de_ia`, em
+`lib/mcp-plataforma/ferramentas/teto-de-ia.ts`): o teto de IA de uma empresa (`ai_budgets`), com a regra
+de `lib/ai/budget/mudanca-do-teto.ts`, a mesma que a rota `/api/v1/ai/budget` do upstream agora chama.
 
 **Pontos de encaixe.** As **seis rotas do upstream** de onde a lógica foi tirada para uma função
 compartilhada, e as rotas espelhadas (seção 5): a cerca dos espelhos guarda a impressão de cada uma e
@@ -615,10 +774,12 @@ compartilhada, e as rotas espelhadas (seção 5): a cerca dos espelhos guarda a 
 reverter o agente, que o upstream tirou da tela para o MCP de agentes dele usar também): a trava
 da IA mora ali, pelo `quemPede` do ator; sem ele (o token), vale `TOKEN_NAO_ESCOLHE_IA` (a mesma
 constante das rotas) e ninguém escolhe IA. No fork o `crm_save_ai_agent_draft` do upstream não
-oferece `provedor` nem `modelo` (MIA-115). A conferência de sobreposição entre o MCP de agentes da
+oferece `provedor` nem `modelo` (MIA-115). Desde a MIA-309, `app/api/v1/ai/budget/route.ts`
+(`FORK MIA (MIA-309)`): a escada, o piso, a carência, o desarme e o schema do PATCH saíram para
+`lib/ai/budget/mudanca-do-teto.ts`, que o MCP também usa; a rota só lê, chama a regra, grava e audita. A conferência de sobreposição entre o MCP de agentes da
 empresa e o nosso está em `mcp-de-implantacao.md`, "O MCP de agentes da empresa e o MCP de plataforma".
 
-**Protege.** `tests/unit/mcp-de-implantacao-ferramentas.test.ts`, `mcp-de-implantacao-espelhos.test.ts`, `mcp-de-implantacao-operacoes.test.ts`, `mcp-de-implantacao-ponta-a-ponta.test.ts`, `mcp-de-plataforma-escopo.test.ts`, `distribuicao-do-numero-pela-plataforma.test.ts`, `dono-do-contato-pela-plataforma.test.ts`, `mcp-de-implantacao-servidores-mcp-do-agente.test.ts` (os servidores MCP por agente, 9095) e a família `mcp-de-implantacao-novidades-do-upstream-*.test.ts`. A trava da IA no token do MCP de agentes do upstream: o `describe` "edição pelo token do MCP" de `tests/unit/trava-da-ia-portas.test.ts` (chama o `edicao.ts` direto com ator de token, cada caso com o controle da plataforma, mais o esquema do rascunho; MIA-115/MIA-116).
+**Protege.** `tests/unit/mcp-de-implantacao-ferramentas.test.ts`, `mcp-de-implantacao-espelhos.test.ts`, `mcp-de-implantacao-operacoes.test.ts`, `mcp-de-implantacao-ponta-a-ponta.test.ts`, `mcp-de-plataforma-escopo.test.ts`, `distribuicao-do-numero-pela-plataforma.test.ts`, `dono-do-contato-pela-plataforma.test.ts`, `mcp-de-implantacao-servidores-mcp-do-agente.test.ts` (os servidores MCP por agente, 9095), `mcp-de-implantacao-teto-de-ia.test.ts` (MIA-309: o teto pela regra do PATCH, a reexecução, as recusas e a operação própria; com `tests/unit/api-orcamento-de-ia.test.ts`, a rota do upstream depois da extração) e a família `mcp-de-implantacao-novidades-do-upstream-*.test.ts`. A trava da IA no token do MCP de agentes do upstream: o `describe` "edição pelo token do MCP" de `tests/unit/trava-da-ia-portas.test.ts` (chama o `edicao.ts` direto com ator de token, cada caso com o controle da plataforma, mais o esquema do rascunho; MIA-115/MIA-116).
 
 **Conferir.**
 1. `npx vitest run tests/unit/mcp-de-implantacao-espelhos.test.ts` (vermelho = o upstream mudou uma rota espelhada: releia o espelho e regrave a impressão).
@@ -626,6 +787,7 @@ empresa e o nosso está em `mcp-de-implantacao.md`, "O MCP de agentes da empresa
 3. Função nova do upstream na faixa fundida: existe `mcp-de-implantacao-novidades-do-upstream-<versão>.test.ts` para ela? (R5)
 4. MCP (lê só, na demonstração): `plataforma_ver_catalogo`, `plataforma_ver_implantacao`, `plataforma_ver_configuracao`.
 5. Se o upstream mexeu em `lib/ai/agents/edicao.ts` ou em `lib/mcp/tools/agentes.ts`: `npx vitest run tests/unit/trava-da-ia-portas.test.ts` (vermelho no `describe` do token = o MCP dele passou a escolher IA, ou `provedor`/`modelo` voltaram ao esquema do `crm_save_ai_agent_draft` na fusão: tire de novo, com o `FORK MIA` do lado).
+6. Se o upstream mexeu em `app/api/v1/ai/budget/route.ts` (MIA-309): `git grep -n "decidirMudancaDoTeto\|pedidoDoTetoSchema" -- app/api/v1/ai/budget/route.ts lib/mcp-plataforma/ferramentas/teto-de-ia.ts` (**as duas portas usam a mesma regra**) e `npx vitest run tests/unit/api-orcamento-de-ia.test.ts tests/unit/mcp-de-implantacao-teto-de-ia.test.ts`. Regra nova do upstream no PATCH entra em `mudanca-do-teto.ts`, não na rota; se ele mudou o corpo, regenere o contrato (`UPDATE_CONTRATO=1`, `tests/unit/modulo-contrato-congelado.test.ts`).
 
 **Riscos.** Uma ferramenta que grava passa pelo mesmo caminho da tela; se o caminho do upstream ganhar
 um passo, o espelho fica atrás. A tela de tokens lista `OPERACOES`: chave nova aparece sozinha, sem migration.
@@ -895,11 +1057,15 @@ soma das linhas (agentes com o Sistema, finalidades, empresas) fecha com o total
 o total manda), e o MCP tem o ranking da plataforma (`lerRankingDoConsumo`, ferramenta
 `plataforma_ver_ranking_de_consumo_de_ia`): as empresas sem as de demonstração, no período e na ordem por custo da
 tela geral; o desempate é por chamadas de IA e nome, e na tela geral por mensagens (seção 10 do documento).
+Desde a MIA-309, `plataforma_ver_consumo_de_ia` traz `teto_de_ia`: o teto mensal da empresa em `ai_budgets` (o
+freio de emergência, diferente do teto do plano), com valor, modo, limiar e desde quando a parada vale, ao lado do
+gasto que ele limita; `null` = a leitura falhou. Não muda nenhum número do consumo. Quem grava é
+`plataforma_definir_teto_de_ia` (seção 15).
 **Migrations** 9165 (o histórico de preços da Meta, `mia_precos_meta_vigencias`, e o gatilho em
-`platform_precos_meta`); o resto lê `llm_calls`, `ai_agents` e `platform_fx_rates` (0241). **Mora em**
+`platform_precos_meta`), 9173 (só o servidor grava em `llm_calls` e `ai_agent_runs`, MIA-251 D), 9175 (a sessão não lê custo, tokens, provedor nem modelo nas três tabelas de IA, MIA-251 G); o resto lê `llm_calls`, `ai_agents` e `platform_fx_rates` (0241). **Mora em**
 `lib/ai/usage/consumo-do-periodo.ts`, `lib/ai/usage/atalhos-de-periodo.ts`,
 `lib/ai/usage/contatos-pessoais.ts` (a lista dos contatos pessoais que as duas telas tiram da contagem, MIA-78),
-`lib/mcp-plataforma/ferramentas/consumo-de-ia.ts`, `components/admin/tenants/UsoDoTenant.tsx`,
+`lib/mcp-plataforma/ferramentas/consumo-de-ia.ts` (desde a MIA-309, também o `teto_de_ia`), `components/admin/tenants/UsoDoTenant.tsx`,
 `lib/channels/meta/custo-do-periodo.ts` e `calcularCustoPorVigencia` em `lib/channels/meta/custo-da-conversa.ts`
 (MIA-99), `lib/mcp-plataforma/ferramentas/precos-da-meta.ts` (MIA-99).
 
@@ -921,16 +1087,19 @@ com os mesmos pessoais fora e a mesma janela de N dias de Brasília, e leitura q
 `preco-da-meta-com-vigencia.test.ts` (MIA-99: outubro igual depois do reajuste de novembro nas três leituras, a
 virada de Brasília, as ferramentas de preço), `consumo-de-ia-ranking-e-soma-que-fecha.test.ts` (MIA-136: a soma
 que fecha, o ranking sem a demonstração e no mês de Brasília, o MCP contra a tela geral e o desempate das duas
-listas fixado), o invariante `tests/invariants/preco-da-meta-com-vigencia.test.ts` (o
+listas fixado), `mcp-de-implantacao-teto-de-ia.test.ts` (MIA-309: o `teto_de_ia` na leitura, `gravado: false` sem
+teto, `null` quando a leitura falha), o invariante `tests/invariants/preco-da-meta-com-vigencia.test.ts` (o
 gatilho no Postgres de verdade) e a e2e `admin-consumo-de-ia-por-mes-e-por-agente.spec.ts`.
 
 **Conferir.**
 1. `git grep -n "lerConsumoDoPeriodo" "app/api/v1/admin/tenants/[id]/usage/route.ts" lib/mcp-plataforma/ferramentas/consumo-de-ia.ts` (**as duas chamadas existem**; sem uma delas a tela e o MCP passam a divergir).
 2. Se a fusão mexeu em `llm_calls` (`git diff vA vB -- supabase/migrations supabase/baseline.sql | grep -n "llm_calls"`), confira que as seis colunas acima continuam com o mesmo nome e o mesmo sentido (`cache_read_tokens` como parte de `input_tokens`).
 3. `npx vitest run tests/unit/consumo-de-ia-por-mes-e-por-agente.test.ts tests/unit/consumo-de-ia-telas-este-mes-e-mes-passado.test.tsx tests/unit/orcamento-uma-regua-de-gasto.test.ts tests/unit/consumo-de-ia-as-duas-telas-dao-o-mesmo-numero.test.ts tests/unit/consumo-de-ia-ranking-e-soma-que-fecha.test.ts`.
-4. MCP (lê só): `plataforma_ver_consumo_de_ia` com a empresa de demonstração e o mês corrente, `plataforma_ver_ranking_de_consumo_de_ia` com o mês corrente (a demonstração não aparece, e a soma das empresas é o `total`) e `plataforma_ver_precos_da_meta` (o histórico tem uma vigência aberta por categoria).
+4. MCP (lê só): `plataforma_ver_consumo_de_ia` com a empresa de demonstração e o mês corrente (desde a MIA-309, com o `teto_de_ia` dela), `plataforma_ver_ranking_de_consumo_de_ia` com o mês corrente (a demonstração não aparece, e a soma das empresas é o `total`) e `plataforma_ver_precos_da_meta` (o histórico tem uma vigência aberta por categoria).
 5. Se a fusão mexeu em `app/api/v1/admin/usage/route.ts` (do upstream), confira que `mes` ainda passa por `periodoDoPedido` e que a fatura e as cotações têm o limite de cima (`git grep -n "periodoDoPedido\|ultimoDia" app/api/v1/admin/usage/route.ts`).
 6. MIA-99: `git grep -n "lerCustoDeMensagemDoPeriodo\|calcularCustoPorVigencia" app/api/v1/admin lib/mcp-plataforma` (**a aba Uso, o MCP e `/admin/custo-da-meta` fazem a conta pela vigência**; quem voltar a `calcularCusto` com a tabela atual devolve o defeito) e, no banco, `select tgname from pg_trigger where tgname = 'trg_mia_precos_meta_vigencia'`.
+7. MIA-251 D (9173): escritor novo do upstream em `llm_calls` ou `ai_agent_runs` vai pelo cliente admin, depois do portão (seção 11 do documento). `npx vitest run tests/unit/custo-de-ia-fora-da-escrita-da-sessao.test.ts` e, no banco, `select has_table_privilege('authenticated', 'public.llm_calls', 'UPDATE')` tem de dar `false`.
+8. MIA-251 G (9175): leitor novo do upstream de custo, tokens, provedor ou modelo em `llm_calls`, `agent_turn_traces` ou `ai_agent_runs` (ou de `fn_uso_de_ia`) pela sessão vai para o cliente admin depois do portão (seção 12 do documento). `npx vitest run tests/unit/colunas-de-custo-fora-da-sessao.test.ts` e, no banco, `select has_column_privilege('authenticated', 'public.llm_calls', 'cost_cents', 'SELECT')` tem de dar `false`.
 
 **Riscos.** O mês daqui é o de Brasília e o do teto (`fn_gasto_de_ia_do_mes`) é o do banco, em UTC: os dois
 números podem diferir pelas chamadas das últimas 3 horas do mês. Fica assim por decisão (mudar o teto muda o que
@@ -1022,7 +1191,23 @@ própria feita pela plataforma, em modo suporte, na tela Provedores de IA da emp
 troca todas as que seguem. A trava recusa salvar um padrão num provedor sem chave, e o aviso (tela, cartão do
 admin, `/health`, relatório interno e MCP) pega a empresa que mesmo assim ficou sem chave. **Migrations** 9172.
 **Mora em** `lib/ai/ia-da-empresa.ts` (a régua), `lib/ai/aviso-da-ia-das-empresas.ts` (o aviso) e
-`lib/ai/trava-da-ia.ts` (`plataformaEditaEmSuporte`).
+`lib/ai/trava-da-ia.ts` (`plataformaEditaEmSuporte`) e, desde a MIA-309, `lib/ai/agente-segue-a-plataforma.ts`
+(o agente publicado segue a troca).
+
+**O agente publicado segue a troca (MIA-309).** O agente publicado de quem segue responde no par em vigor
+da empresa, não no provedor e modelo gravados na versão: a carga da versão lê `settings.llm` de quem segue
+(com par em `platform_ia`) e troca provedor e modelo, zera a credencial e, com outro provedor, o modelo do
+operador e a reserva. Quem tem escolha própria fica na versão. O PUT de `/admin/modelo-de-ia` recusa o modelo
+sem visão quando um agente publicado de quem segue lê foto, e `plataforma_ver_ia_das_empresas` diz quantos
+agentes publicados respondem fora do par. Seção 3 do documento.
+
+**O cliente não vê a IA (MIA-262).** Provedor, modelo, chave, consumo e custo saem da resposta e da
+tela para quem não é da plataforma: Provedores de IA dá 403 e sai do menu, o editor do agente perde o
+cartão da IA e os freios de gasto, as execuções e o roteamento perdem tokens, custo e modelo, e o aviso
+de orçamento fala a língua do plano. Portões e lista completa na seção 7 do documento; a regra mora em
+`lib/ai/custo-e-da-plataforma.ts`. Pontos de encaixe: `git grep -n "FORK MIA (MIA-262)"`.
+Desde a MIA-304 o MCP do CRM (leituras de agente) e `/api/v1/prospecting/agents*` também saem sem
+provedor e modelo (`lib/prospecting/sem-modelo-ao-cliente.ts`; `git grep -n "FORK MIA (MIA-304)"`).
 
 **Pontos de encaixe** (`FORK MIA (9172)` e `FORK MIA (MIA-218)`): do upstream,
 `app/api/v1/ai/providers/route.ts` (o `ia` do GET e a trava do PATCH e do PUT),
@@ -1030,25 +1215,127 @@ admin, `/health`, relatório interno e MCP) pega a empresa que mesmo assim ficou
 `lib/agent-engine/edge/llm/credentials.ts`, `app/api/v1/health/route.ts` (`lerIaDasEmpresas` e o bloco `ia`),
 `app/api/v1/cron/report-da-plataforma/route.ts` (seção 3b), `components/admin/modelo-de-ia/ModeloDeIa.tsx` (a
 `ContagemDasEmpresas`), `hooks/useModeloDeIa.ts` (o tipo de `empresas`) e
-`app/app/ai/providers/_components/PainelDeProvedores.tsx` (o `AvisoDaChave`). A chave continua fora do suporte:
+`app/app/ai/providers/_components/PainelDeProvedores.tsx` (o `AvisoDaChave`). Desde a MIA-309
+(`FORK MIA (MIA-309)`): `lib/agent-engine/agent/agent-config.ts`, um dos arquivos que o upstream mais mexe,
+em dois pontos (a coluna `COLUNA_DA_IA_DA_PLATAFORMA` no fim de `SELECT_AGENT_CONFIG_COLUMNS`, com o import e
+o campo de `Row`, e o `agenteSegueAPlataforma` no retorno de `mapAgentConfigRow`), e a trava da visão em
+`app/api/v1/admin/modelo-de-ia/route.ts`. A chave continua fora do suporte:
 `app/api/v1/ai/credentials/[id]/route.ts` e `app/actions/onboarding/chaveDaIa.ts` usam `podeConfigurarChaveDeIa`.
 
 **Protege.** `tests/invariants/ia-segue-a-plataforma.test.ts` (o banco: a empresa nova segue, a troca propaga,
 quem escolheu fica), `lib/ai/ia-da-empresa.test.ts`, `lib/ai/trava-da-ia.test.ts`,
 `app/api/v1/ai/providers/modo-suporte-escolhe-a-ia.test.ts` (passa só a plataforma em suporte com edição),
 `AvisoDaChave.test.tsx`, `ContagemDasEmpresas.test.tsx`, `health-diz-se-ha-empresa-sem-ia.test.ts`,
-`report-da-plataforma-ia-sem-chave.test.ts` e `mcp-de-implantacao-ia-das-empresas.test.ts`.
+`report-da-plataforma-ia-sem-chave.test.ts` e `mcp-de-implantacao-ia-das-empresas.test.ts`. Da MIA-309:
+`tests/unit/agente-publicado-segue-a-plataforma.test.ts` (a regra e as três cargas com banco de mentira),
+`tests/invariants/agente-publicado-segue-a-plataforma.test.ts` (as três cargas contra o Postgres com `platform_ia`
+preenchido: quem segue recebe o par, a troca propaga, a escolha própria e o `platform_ia` vazio ficam na versão)
+e `app/api/v1/admin/modelo-de-ia/trava-da-visao.test.ts`. Da MIA-284:
+`tests/unit/prova-de-saldo-so-quem-configura-a-chave.test.tsx` (a prova paga de `/system/instalacao?provar=1`
+só sai para quem configura a chave, e quem pede sem o portão, inclusive a plataforma em suporte, recebe o
+retrato escondido de `retratoAoCliente`, sem `prova` e sem provedor, modelo e chave).
 
 **Conferir.**
 1. `git grep -n "FORK MIA (9172" -- app/api/v1/ai/providers/route.ts app/api/v1/admin/modelo-de-ia/route.ts lib/agent-engine/edge/llm/credentials.ts` (o núcleo vivo).
 2. `git grep -n "MIA-218" -- app/api/v1/health/route.ts app/api/v1/cron/report-da-plataforma/route.ts components/admin/modelo-de-ia/ModeloDeIa.tsx` (o aviso vivo).
 3. O upstream mexeu em `fn_seed_org_llm_defaults` ou criou um "padrão da instalação"? O gatilho `trg_ia_segue_a_plataforma` tem de continuar rodando antes do seed.
 4. O upstream mudou `escolheIa` ou a sessão de suporte? `plataformaEditaEmSuporte` continua exigindo plataforma, `scope = full`, sessão ativa, edição e `agency_id` vazio.
-5. `npx vitest run lib/ai/ia-da-empresa.test.ts lib/ai/trava-da-ia.test.ts app/api/v1/ai/providers/modo-suporte-escolhe-a-ia.test.ts app/api/v1/health/health-diz-se-ha-empresa-sem-ia.test.ts tests/unit/report-da-plataforma-ia-sem-chave.test.ts tests/unit/mcp-de-implantacao-ia-das-empresas.test.ts`.
+5. `npx vitest run lib/ai/ia-da-empresa.test.ts lib/ai/trava-da-ia.test.ts app/api/v1/ai/providers/modo-suporte-escolhe-a-ia.test.ts app/api/v1/health/health-diz-se-ha-empresa-sem-ia.test.ts tests/unit/report-da-plataforma-ia-sem-chave.test.ts tests/unit/mcp-de-implantacao-ia-das-empresas.test.ts tests/unit/prova-de-saldo-so-quem-configura-a-chave.test.tsx`.
+6. O agente publicado segue (MIA-309): `git grep -n "COLUNA_DA_IA_DA_PLATAFORMA\|agenteSegueAPlataforma" -- lib/agent-engine/agent/agent-config.ts` (**os dois pontos existem**: a coluna na lista e a regra no `mapAgentConfigRow`; sem um deles a troca na plataforma não chega ao agente publicado) e `npx vitest run tests/unit/agente-publicado-segue-a-plataforma.test.ts app/api/v1/admin/modelo-de-ia/trava-da-visao.test.ts`. Se o upstream mudou a consulta de algum carregador (`from ai_agents a`) ou passou a ler `v.provider`/`v.model`/`v.credential_id` fora de `mapAgentConfigRow`, o invariante `tests/invariants/agente-publicado-segue-a-plataforma.test.ts` acusa.
 
 **Riscos.** A empresa que virou escolha própria só volta a seguir a plataforma por migration (o botão ficou
 fora). A `/health` passa a ler `organizations` e `ai_provider_credentials` a cada chamada (duas leituras, com o
 teto de tempo das outras).
+
+### 29. O aviso da queda e da volta do número no grupo do cliente · [`aviso-da-queda.md`](aviso-da-queda.md)
+**O que faz.** Quando um número por QR de um cliente cai (e a queda dura 10 minutos), o número de avisos manda
+UMA mensagem no grupo de avisos daquele cliente com o final do telefone e o passo a passo do QR, e uma curta
+quando ele volta. Trava de um aviso por queda por dia (`jaAvisou`, chave por sessão). Chave por cliente
+`settings.aviso_da_queda_do_numero`, ligada por padrão. **Migrations** nenhuma. **Mora em**
+`lib/avisos/aviso-da-queda.ts` e `lib/avisos/chave-do-aviso-da-queda.ts`.
+
+**Pontos de encaixe** (todos do fork): `app/api/v1/cron/report-da-plataforma/route.ts` (o passo 0b,
+`avisarQuedasEVoltas`, antes da saída "sem grupo de report"); `lib/implantacao/empresa.ts`
+(`configurarAtendimento`, o campo `aviso_da_queda_do_numero`); `plataforma_ver_cliente` (`aviso_da_queda`).
+
+**Protege.** `aviso-da-queda.test.ts` (um aviso só, a volta, sem grupo, a Alfa nunca no grupo da Beta, o
+número de avisos caído), `app/api/v1/cron/report-da-plataforma/route.test.ts` (o report interno igual),
+`mcp-de-implantacao-aviso-da-queda.test.ts`, `cron-respeita-org-operante.test.ts`.
+
+**Conferir.**
+1. `git grep -n "avisarQuedasEVoltas" app/api/v1/cron/report-da-plataforma/route.ts` (**a chamada existe e vem antes de `grupoDeReport`**).
+2. `git grep -n "STATUS_SAUDAVEL\|PROVIDER_EM_QUE_O_NUMERO_E_A_CONEXAO" lib/channels/health.ts lib/channels/capabilities.ts` (se o upstream renomear o estado saudável ou o provedor do QR, o aviso cala).
+3. Se a fusão mexer em `components/connections/ConnectionsClient.tsx`, conferir se os botões *Reconectar* e *Gerar novo QR* ainda têm esse nome: o texto do aviso os cita.
+4. `npx vitest run lib/avisos/aviso-da-queda.test.ts app/api/v1/cron/report-da-plataforma/route.test.ts`.
+
+**Riscos.** O texto é só em português. A rota da tela de conexões (`/app/connections`) está escrita no texto.
+
+---
+
+### 30. O observador de risco lê a lista de empresas inteira · [`observador-de-risco.md`](observador-de-risco.md)
+**O que faz.** A rota do upstream `app/api/v1/cron/risk-watcher/route.ts` monta a lista das empresas com negócio
+aberto lendo `crm_leads` página a página (`lerTodasAsPaginas`, ordem `organization_id`, `id`), em vez de um
+`select` sem `range` que parava na linha 1000. Teto acabado vira `logger.error` e `organizations_truncado: true`.
+**Migrations** nenhuma. (A seção 29 está reservada para o aviso da queda, PR #99.)
+
+**Pontos de encaixe** (`FORK MIA (MIA-320)`): só `app/api/v1/cron/risk-watcher/route.ts`. O upstream ainda tem a
+leitura sem página: conflito nesta rota resolvido "pegando o lado dele" traz o defeito de volta.
+
+**Protege.** `tests/unit/risco-lista-de-empresas-le-todas-as-paginas.test.ts` (banco falso com teto de 1000 por
+pedido; a empresa que vem depois da linha 1000 entra na lista).
+
+**Conferir.**
+1. `git grep -n "FORK MIA (MIA-320)" -- app/api/v1/cron/risk-watcher/route.ts`.
+2. `NODE_ENV=test npx vitest run tests/unit/risco-lista-de-empresas-le-todas-as-paginas.test.ts`.
+
+**Riscos.** A lista agora sai na ordem de `organization_id`: com mais de 50 empresas com negócio aberto
+(`ORG_LIMIT`), as mesmas 50 primeiras são observadas em toda passada.
+
+---
+
+### 31. O agendador espalha as rotas dentro do minuto · [`agendador-espalhado.md`](agendador-espalhado.md)
+**O que faz.** Cada linha do crontab do agendador dorme um atraso fixo (0 a 45 s, tirado do `cksum` do caminho
+da rota) antes do `curl`, para as rotas deixarem de bater todas no segundo zero (MIA-341, dívida 6). O atraso
+nunca passa da folga entre o `-m` e a batida seguinte, porque o `crond` do busybox pula a linha que ainda roda.
+A frequência de nenhuma rota muda. **Migrations** nenhuma. **Mora em** `docker/scheduler/entrypoint.sh`.
+
+**Pontos de encaixe** (todos `FORK MIA (MIA-341)`): do upstream, `docker/scheduler/entrypoint.sh` (um bloco no
+laço que escreve o crontab, antes do `printf`; o atraso vai no fim de `quando` e o `printf` segue o do upstream)
+e `tests/shell/scheduler-entrypoint.test.sh` (o dublê de `sleep`).
+
+**Protege.** `tests/unit/agendador-espalha-as-rotas.test.ts` (roda o entrypoint: toda linha com atraso, a
+mesma lista, frequência e `-m` da tabela `CRONS=`, o atraso do `cksum`, no máximo 4 rotas por segundo fora do
+zero, nenhum atraso acima da folga).
+
+**Conferir.**
+1. `git grep -n "FORK MIA (MIA-341)" docker/scheduler/entrypoint.sh tests/shell/scheduler-entrypoint.test.sh` (um em cada; se a fusão reescreveu o laço, o bloco tem de continuar antes do `printf`).
+2. Se o upstream mudou o formato da linha do `printf` (o `curl` deixou de vir logo depois do agendamento), confira que o `sleep` continua antes do `curl` no crontab gerado.
+3. `npx vitest run tests/unit/agendador-espalha-as-rotas.test.ts tests/unit/cron-routes-scheduled.test.ts` e `bash tests/shell/scheduler-entrypoint.test.sh`.
+
+**Riscos.** Seis rotas de minuto sem folga (`-m` 60 ou 240) seguem juntas no segundo zero; o documento lista
+quais e por quê. Rota nova que cair num segundo com 4 reprova o teste: muda-se o agendamento ou o `-m` dela.
+
+---
+
+### 32. As fatias dos invariantes de banco na CI · [`fatias-dos-invariantes.md`](fatias-dos-invariantes.md)
+**O que faz.** O `invariants-majors` do `ci.yml` roda a suíte de banco em 4 fatias por major, cortadas por
+tempo medido de cada arquivo (e não pelo hash do caminho do vitest), para nenhuma fatia virar o caminho
+crítico. **Migrations** nenhuma. **Mora em** `vitest.fatias.ts` (a divisão e o
+sequenciador), `vitest.fatias.pesos.json` e `scripts/peso-dos-invariantes.mjs`. Ficam na raiz, e não em
+`tests/`, porque `vitest.db.config.ts` os importa e entra na imagem (`tests/` fica fora pelo `.dockerignore`).
+
+**Pontos de encaixe** (do upstream): `vitest.db.config.ts` (`sequence: { sequencer: ... }`) e o job
+`invariants-majors` do `.github/workflows/ci.yml` (`fatia: [1, 2, 3, 4]` e `--shard=${{ matrix.fatia }}/4`).
+
+**Protege.** `fatia-por-peso.test.ts` (todo arquivo roda uma vez, com qualquer número de fatias; a config
+usa o sequenciador; a ordem continua sorteada) e `invariants-majors-em-fatias.test.ts`.
+
+**Conferir.**
+1. `git grep -n "sequencer: SequenciadorDosInvariantes" vitest.db.config.ts` (**sem ela o corte volta ao hash, sem teste de banco nenhum reprovar**).
+2. `npx vitest run tests/unit/fatia-por-peso.test.ts tests/unit/invariants-majors-em-fatias.test.ts`.
+
+**Riscos.** Tabela de pesos velha desequilibra as fatias, mas não deixa arquivo de fora; refazer com o
+script (seção 3 do documento).
 
 ---
 
@@ -1057,7 +1344,7 @@ teto de tempo das outras).
 | # | função | documento | migrations | testes principais |
 |---|---|---|---|---|
 | 1 | Agenda Microsoft 365 | `agenda-microsoft.md` | 9011, 9014, 9015, 9016, 9044 | `agenda-microsoft.test.ts`, `agenda-do-atendente-ve-a-ocupacao-do-dono.test.ts` |
-| 2 | Área de cobrança | `area-de-cobranca.md` | 9125, 9126 | `area-de-cobranca-servico.test.ts`, `bootstrap-reaplica-no-deadlock.test.ts` |
+| 2 | Área de cobrança | `area-de-cobranca.md` | 9125, 9126 | `area-de-cobranca-servico.test.ts`, `bootstrap-reaplica-no-deadlock.test.ts`, `bootstrap-confere-regras.test.ts` |
 | 3 | Assistente da MIA | `assistente.md` | 9050-9052, 9080-9082, 9090, 9091, 9100, 9101 | `assistente-faz-com-aprovacao.test.ts`, `assistente-ajuda-cobre-todas-as-telas.test.ts` |
 | 4 | Broadcast unificado | `broadcast-unificado.md` | nenhuma | `broadcast-unificado.test.ts`, `navegacao-completude.test.ts` |
 | 5 | Cartões e fichas | `cartoes-e-fichas.md` | 9012, 9013 (0264) | `cartao-fechado-mia.test.tsx`, `pessoas-do-negocio-dos-dois-modelos.test.ts` |
@@ -1068,7 +1355,7 @@ teto de tempo das outras).
 | 10 | E-mail marketing | `email-marketing.md` | 9060-9065, 9110 | `email-marketing-regras.test.ts`, `tests/invariants/email-marketing.test.ts` |
 | 11 | Empresa única | `empresa-unica.md` | 9032, 9033, 9034 | `empresa-unica.test.ts`, `papel-do-contato-na-empresa.test.ts` |
 | 12 | IA responde pendente | `ia-responde-pendente.md` | nenhuma | `ia-responde-pendente.test.ts`, `ia-responde-pendente-faixa.test.tsx` |
-| 13 | Jornada de assinatura | `jornada-de-assinatura.md` | 9070, 9071, 9072, 9110, 9169 | `jornada-tudo-desligado.test.ts`, `planos-mia-regras.test.ts` |
+| 13 | Jornada de assinatura | `jornada-de-assinatura.md` | 9070, 9071, 9072, 9110, 9169, 9174 | `jornada-tudo-desligado.test.ts`, `planos-mia-regras.test.ts` |
 | 14 | Leads da Meta | `leads-da-meta.md` | 9003, 9004, 9005, 9008, 9009 | `paginas-da-meta-por-empresa.test.ts` |
 | 15 | MCP de implantação | `mcp-de-implantacao.md` | 9022, 9045, 9030, 9031, 9040-9042 | `mcp-de-implantacao-espelhos.test.ts`, `mcp-de-implantacao-ferramentas.test.ts` |
 | 16 | MCP de migração | `mcp-de-migracao.md` | 9022 | `mcp-de-migracao-base.test.ts`, `mcp-de-migracao-importa-em-silencio.test.ts` |
@@ -1079,11 +1366,15 @@ teto de tempo das outras).
 | 21 | Raio-X do atendimento | `raio-x-do-atendimento.md` | 9150, 9151, 9152 | `raio-x-leitor-nao-envia.test.ts`, `raio-x-anonimizar.test.ts` |
 | 22 | Trava de robô | `trava-de-robo.md` | 9153, 9154, 9171 | `trava-de-robo.test.ts`, `lgpd-redact-unificado-alcanca-pelo-catalogo.test.ts` |
 | 23 | Coexistência do WhatsApp | `coexistencia.md` | 9162, 9164 | `coexistencia-historico-nao-dispara.test.ts`, `coexistencia-pedido-unico.test.ts`, `coexistencia-conexao-pelo-app.test.ts`, `coexistencia-historico-leitura.test.ts`, `historico-midia-so-guarda.test.ts`, `coexistencia-saida-e-volta.test.ts`, `meta-edicao-e-apagar.test.ts` |
-| 24 | Consumo de IA por mês e por agente | `consumo-de-ia.md` | 9165 (o preço da Meta com vigência); lê a 0241 | `consumo-de-ia-por-mes-e-por-agente.test.ts`, `consumo-de-ia-telas-este-mes-e-mes-passado.test.tsx`, `orcamento-uma-regua-de-gasto.test.ts`, `consumo-de-ia-as-duas-telas-dao-o-mesmo-numero.test.ts`, `preco-da-meta-com-vigencia.test.ts` |
+| 24 | Consumo de IA por mês e por agente | `consumo-de-ia.md` | 9165 (o preço da Meta com vigência), 9173 (só o servidor grava o custo), 9175 (a sessão não lê custo, tokens, provedor nem modelo); lê a 0241 | `consumo-de-ia-por-mes-e-por-agente.test.ts`, `consumo-de-ia-telas-este-mes-e-mes-passado.test.tsx`, `orcamento-uma-regua-de-gasto.test.ts`, `consumo-de-ia-as-duas-telas-dao-o-mesmo-numero.test.ts`, `preco-da-meta-com-vigencia.test.ts`, `custo-de-ia-fora-da-escrita-da-sessao.test.ts`, `tests/invariants/custo-de-ia-a-sessao-nao-grava.test.ts`, `colunas-de-custo-fora-da-sessao.test.ts`, `tests/invariants/custo-de-ia-a-sessao-nao-le.test.ts` |
 | 25 | O fuso da organização nos relatórios | `fuso-da-organizacao.md` | 9166 | `fuso-dos-relatorios-uma-regra.test.ts`, `tests/invariants/fuso-invalido-nos-relatorios.test.ts` |
 | 26 | O realtime do sistema com a semente desligada | `realtime-do-sistema.md` | nenhuma | nenhum (conferência pela leitura do tenant) |
 | 27 | O batimento do vigia dos canais | `vigia-dos-canais.md` | 9168 | `vigia-dos-canais-bate-o-ponto.test.ts`, `health-diz-se-o-vigia-dos-canais-passou.test.ts`, `tests/invariants/batimento-dos-crons.test.ts` |
-| 28 | A IA de toda empresa segue a da plataforma | `ia-da-plataforma.md` | 9172 | `tests/invariants/ia-segue-a-plataforma.test.ts`, `modo-suporte-escolhe-a-ia.test.ts`, `health-diz-se-ha-empresa-sem-ia.test.ts`, `mcp-de-implantacao-ia-das-empresas.test.ts` |
+| 28 | A IA de toda empresa segue a da plataforma | `ia-da-plataforma.md` | 9172 | `tests/invariants/ia-segue-a-plataforma.test.ts`, `modo-suporte-escolhe-a-ia.test.ts`, `health-diz-se-ha-empresa-sem-ia.test.ts`, `mcp-de-implantacao-ia-das-empresas.test.ts`, `ia-so-no-admin.test.ts`, `as-empresas-com-chave-propria-seguem-respondendo.test.ts`, `mcp-do-crm-sem-modelo-ao-cliente.test.ts`, `prospeccao-sem-modelo-ao-cliente.test.ts`, `agente-publicado-segue-a-plataforma.test.ts` (unidade e invariante), `prova-de-saldo-so-quem-configura-a-chave.test.tsx` |
+| 29 | Aviso da queda do número | `aviso-da-queda.md` | nenhuma | `aviso-da-queda.test.ts`, `mcp-de-implantacao-aviso-da-queda.test.ts` |
+| 30 | O observador de risco lê a lista de empresas inteira | `observador-de-risco.md` | nenhuma | `risco-lista-de-empresas-le-todas-as-paginas.test.ts` |
+| 31 | O agendador espalha as rotas no minuto | `agendador-espalhado.md` | nenhuma | `agendador-espalha-as-rotas.test.ts`, `tests/shell/scheduler-entrypoint.test.sh` |
+| 32 | As fatias dos invariantes na CI | `fatias-dos-invariantes.md` | nenhuma | `fatia-por-peso.test.ts`, `invariants-majors-em-fatias.test.ts` |
 
 Função nova do fork: crie `docs/fork/<nome>.md`, e **no mesmo PR** acrescente aqui a sua seção e a sua
 linha na tabela. A cerca acima reprova o PR que esquecer.

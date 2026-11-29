@@ -87,6 +87,8 @@ import { DICIONARIO_DA_COEXISTENCIA } from "./dicionario-mia-coexistencia";
 import { DICIONARIO_DO_PRODUTO_NO_NEGOCIO } from "./dicionario-mia-produto-no-negocio";
 // FORK MIA (MIA-218): a IA que segue a plataforma (o aviso da chave e o da trava), idem.
 import { DICIONARIO_DA_IA_DA_PLATAFORMA } from "./dicionario-mia-ia-da-plataforma";
+// FORK MIA (MIA-250 D): o limite de agentes de IA por plano, em inglês e espanhol.
+import { DICIONARIO_DO_LIMITE_DE_AGENTES } from "./dicionario-mia-limite-de-agentes";
 import { TEXTOS_AGENDA_CONFIGURACAO } from "./agenda-configuracao";
 import { TEXTOS_AGENDA_SERVICOS } from "./agenda-servicos";
 import { TEXTOS_PAINEL_GOOGLE_ADS } from "./painel-google-ads";
@@ -126,6 +128,7 @@ export const DICIONARIO: Traducoes = {
   ...DICIONARIO_DA_COEXISTENCIA,
   ...DICIONARIO_DO_PRODUTO_NO_NEGOCIO,
   ...DICIONARIO_DA_IA_DA_PLATAFORMA,
+  ...DICIONARIO_DO_LIMITE_DE_AGENTES,
   "Saldo insuficiente para o atendimento automático": { es: "Saldo insuficiente para la atención automática" },
   "Saldo insuficiente em uma etapa da IA": { es: "Saldo insuficiente en una etapa de la IA" },
   "Enquanto isso, responda pelo Inbox.": { es: "Mientras tanto, responde desde la bandeja de entrada." },

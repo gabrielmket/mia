@@ -20,30 +20,31 @@ import type { NextRequest } from "next/server";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { autorizaCron } from "@/lib/auth/cron-auth";
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
-/** O teto de linhas por resposta do PostgREST (`max_rows` em `supabase/config.toml`). */
-const PAGINA = 1000;
-// ponytail: 50 páginas = 50 mil moldes ativos; acima disso os que ficam fora da
-// leitura não geram no mês. Um agregado em SQL (RPC, com migration) é o passo
-// seguinte, quando alguma instalação chegar lá.
-const PAGINAS_MAX = 50;
+/**
+ * FORK MIA (MIA-383) — quantas páginas de 1000 os moldes ativos da instalação
+ * inteira podem ocupar. 50 mil é folga larga. Passou disso, a rodada falha
+ * FECHADA (500, nenhum lançamento gerado).
+ */
+const PAGINAS_DOS_MOLDES = 50;
 
-type MoldeRecorrente = {
+interface Molde {
   id: string;
   organization_id: string;
   account_id: string;
   account_plan_id: string | null;
-  direction: string;
+  direction: "in" | "out";
   amount_cents: number;
   currency: string;
   name: string;
   day_of_month: number;
   ends_on: string | null;
-};
+}
 
 /**
  * A data da competência deste mês para um molde.
@@ -85,36 +86,38 @@ async function handle(req: NextRequest): Promise<Response> {
   const ano = agora.getUTCFullYear();
   const mes = agora.getUTCMonth() + 1;
 
-  // ⚠️ UMA PÁGINA NÃO É A TABELA. O PostgREST devolve no máximo `max_rows`
-  // linhas por resposta (1.000 nesta instalação), então uma leitura só, sem
-  // `.range()`, deixava o molde devido de fora quando havia mais de 1.000
-  // ativos — e a rota respondia 200 com `gerados: 0` como se não houvesse nada
-  // a gerar. O laço é o mesmo desenho de `app/api/v1/ai/jev/route.ts`.
-  const moldes: MoldeRecorrente[] = [];
-  for (let pagina = 0; pagina < PAGINAS_MAX; pagina++) {
-    const { data, error } = await admin
-      .from("recurring_entries")
-      .select(
-        "id, organization_id, account_id, account_plan_id, direction, amount_cents, currency, name, day_of_month, ends_on",
-      )
-      .eq("is_active", true)
-      // Por `id`, a chave primária: ordem total e barata. Ela NÃO isola a
-      // leitura de quem muda no meio — o `id` é aleatório (`gen_random_uuid`),
-      // então um molde que nasce ou é desativado entre duas páginas desloca as
-      // seguintes em uma linha. Repetida, o índice único devolve `23505` ("já
-      // existia"); pulada, a competência que já chegou nasce na rodada
-      // seguinte, se ainda for o mesmo mês.
-      .order("id", { ascending: true })
-      .range(pagina * PAGINA, (pagina + 1) * PAGINA - 1);
+  // FORK MIA (MIA-383) — os moldes ativos INTEIROS, página a página, na ordem
+  // de `id`. Antes era uma leitura só, sem `range`: o PostgREST corta em 1000
+  // linhas sem avisar, e o molde depois da linha 1000 nunca gerava a conta do
+  // mês. Erro ou leitura cortada: 500 antes de qualquer lançamento, em vez de
+  // gerar os primeiros moldes como se fossem todos. O upstream fez o mesmo
+  // conserto na v1.128 (#5059, laço de páginas próprio que, passadas 50
+  // páginas, segue calado com as primeiras): fica uma leitura só, esta, que
+  // falha fechado como pede `tests/unit/leitura-sem-teto-em-worker-e-cron.test.ts`.
+  // O teste dele (`cron-recorrentes-paginacao.test.ts`) roda contra ela.
+  const lidos = await lerTodasAsPaginas<Molde>(
+    (de, ate, pedirContagem) =>
+      admin
+        .from("recurring_entries")
+        .select(
+          "id, organization_id, account_id, account_plan_id, direction, amount_cents, currency, name, day_of_month, ends_on",
+          pedirContagem ? { count: "exact" } : undefined,
+        )
+        .eq("is_active", true)
+        .order("id", { ascending: true })
+        .range(de, ate),
+    { paginasMaximas: PAGINAS_DOS_MOLDES },
+  );
 
-    if (error) {
-      logger.error("[recurring-entries] consulta falhou", { error: error.message, requestId });
-      return fail("internal_error", "Falha ao buscar recorrências.", 500, { requestId });
-    }
-
-    moldes.push(...((data ?? []) as MoldeRecorrente[]));
-    if ((data ?? []).length < PAGINA) break;
+  if (lidos.erro) {
+    logger.error("[recurring-entries] consulta falhou", { error: lidos.erro, requestId });
+    return fail("internal_error", "Falha ao buscar recorrências.", 500, { requestId });
   }
+  if (lidos.truncado) {
+    logger.error("[recurring-entries] leitura dos moldes cortada", { lidos: lidos.linhas.length, requestId });
+    return fail("internal_error", "Falha ao buscar recorrências.", 500, { requestId });
+  }
+  const moldes = lidos.linhas;
 
   let gerados = 0;
   let jaExistiam = 0;
@@ -129,7 +132,7 @@ async function handle(req: NextRequest): Promise<Response> {
     if (competencia > agora.toISOString().slice(0, 10)) continue;
     // O contrato acabou (`ends_on`, gravado pelo ganho do negócio a partir de
     // `recurring_months`): a competência depois do último mês não nasce.
-    if (!dentroDoPrazo(competencia, molde.ends_on as string | null)) continue;
+    if (!dentroDoPrazo(competencia, molde.ends_on)) continue;
 
     const { error: erroInsert } = await admin.from("financial_entries").insert({
       organization_id: molde.organization_id,

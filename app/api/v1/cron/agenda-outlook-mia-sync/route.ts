@@ -24,6 +24,7 @@ import { compromissoDoEventoMicrosoft, reconciliarCompromissoMicrosoft } from "@
 import { comIdDaRequisicao } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { autorizaCron } from "@/lib/auth/cron-auth";
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +34,12 @@ const TETO_DE_CATALOGOS = 5;
 const UM_DIA_MS = 86_400_000;
 /** O mesmo prazo que a leitura de agenda que falha recebe (`proxima_leitura_em` + 15 min). */
 const RECUO_DO_CATALOGO_MS = 15 * 60_000;
+/**
+ * FORK MIA (MIA-383) — quantas páginas de 1000 as conexões saudáveis da
+ * instalação inteira podem ocupar. Uma por usuário e empresa: 20 mil é folga
+ * larga. Passou disso, a rodada falha FECHADA (500, nenhuma agenda lida).
+ */
+const PAGINAS_DAS_CONEXOES = 20;
 
 interface CalendarioVencido {
   id: string;
@@ -60,17 +67,28 @@ async function executar(req: NextRequest) {
   const efeitos = new Map<string, number>();
   const somar = (org: string) => efeitos.set(org, (efeitos.get(org) ?? 0) + 1);
 
-  const { data: conexoesBrutas, error } = await db
-    .from("mia_agenda_microsoft_conexoes")
-    .select("id, organization_id, user_id, catalogo_tentar_apos")
-    .eq("status", "healthy");
-  if (error) {
+  // FORK MIA (MIA-383) — as conexões saudáveis INTEIRAS, página a página, na
+  // ordem de `id`. Antes era uma leitura só, sem `range`: o PostgREST corta em
+  // 1000 linhas sem avisar, e a conta que caísse depois da linha 1000 nunca
+  // tinha o catálogo relido nem as agendas lidas (fora de `ativas`). Erro ou
+  // leitura cortada: 500, e nada é lido nem gravado nesta rodada.
+  const conexoesBrutas = await lerTodasAsPaginas<ConexaoAtiva>(
+    (de, ate, pedirContagem) =>
+      db
+        .from("mia_agenda_microsoft_conexoes")
+        .select("id, organization_id, user_id, catalogo_tentar_apos", pedirContagem ? { count: "exact" } : undefined)
+        .eq("status", "healthy")
+        .order("id", { ascending: true })
+        .range(de, ate),
+    { paginasMaximas: PAGINAS_DAS_CONEXOES },
+  );
+  if (conexoesBrutas.erro || conexoesBrutas.truncado) {
     return comIdDaRequisicao(NextResponse.json(
       { error: { code: "internal_error", message: "Não foi possível ler as conexões do Outlook." } },
       { status: 500 },
     ), req);
   }
-  const conexoes = await apenasDeMembrosAtivos(db, (conexoesBrutas ?? []) as ConexaoAtiva[]);
+  const conexoes = await apenasDeMembrosAtivos(db, conexoesBrutas.linhas);
   const ativas = new Set(conexoes.map((c) => c.id));
 
   // 1. Catálogos velhos (mais de um dia), poucos por rodada.

@@ -44,18 +44,24 @@ const GRAFO = {
  */
 function fakeAdmin(tabelas: Record<string, unknown[]>) {
   const consultas = new Map<string, number>();
-  const chain = (tabela: string): unknown =>
+  // FORK MIA (MIA-383): `range(de, ate)` recorta, como o PostgREST. A lista de
+  // fluxos ativos passou a vir página a página, e um dublê que devolvesse a
+  // lista inteira em toda página nunca chegaria à página vazia que prova o fim.
+  const chain = (tabela: string, faixa: [number, number] | null = null): unknown =>
     new Proxy(
       {},
       {
         get(_target, prop) {
           if (prop === "then") {
-            return (resolve: (value: unknown) => unknown) => resolve({ data: tabelas[tabela] ?? [], error: null });
+            const todas = tabelas[tabela] ?? [];
+            const data = faixa ? todas.slice(faixa[0], faixa[1] + 1) : todas;
+            return (resolve: (value: unknown) => unknown) => resolve({ data, error: null });
           }
           if (prop === "single" || prop === "maybeSingle") {
             return async () => ({ data: (tabelas[tabela] ?? [])[0] ?? null, error: null });
           }
-          return () => chain(tabela);
+          if (prop === "range") return (de: number, ate: number) => chain(tabela, [de, ate]);
+          return () => chain(tabela, faixa);
         },
       },
     );

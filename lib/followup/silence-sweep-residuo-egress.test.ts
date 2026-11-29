@@ -47,14 +47,20 @@ function fakeAdmin(tabelas: Record<string, Linha[]>) {
   const linhas = (tabela: string, eq: Array<[string, unknown]>): Linha[] =>
     (tabelas[tabela] ?? []).filter((linha) => eq.every(([col, valor]) => !(col in linha) || linha[col] === valor));
 
-  const chain = (tabela: string, eq: Array<[string, unknown]> = []): unknown =>
+  // FORK MIA (MIA-383): `range(de, ate)` recorta, como o PostgREST. A lista de
+  // fluxos ativos passou a vir página a página, e um dublê que devolvesse a
+  // lista inteira em toda página nunca chegaria à página vazia que prova o fim.
+  const chain = (tabela: string, eq: Array<[string, unknown]> = [], faixa: [number, number] | null = null): unknown =>
     new Proxy(
       {},
       {
         get(_target, prop) {
           if (prop === "then") {
-            return (resolve: (value: unknown) => unknown) => resolve({ data: linhas(tabela, eq), error: null });
+            const todas = linhas(tabela, eq);
+            const data = faixa ? todas.slice(faixa[0], faixa[1] + 1) : todas;
+            return (resolve: (value: unknown) => unknown) => resolve({ data, error: null });
           }
+          if (prop === "range") return (de: number, ate: number) => chain(tabela, eq, [de, ate]);
           if (prop === "single" || prop === "maybeSingle") {
             return async () => ({ data: linhas(tabela, eq)[0] ?? null, error: null });
           }
@@ -63,13 +69,13 @@ function fakeAdmin(tabelas: Record<string, Linha[]>) {
               if (typeof cols === "string") {
                 selects.set(tabela, [...(selects.get(tabela) ?? []), cols]);
               }
-              return chain(tabela, eq);
+              return chain(tabela, eq, faixa);
             };
           }
           if (prop === "eq") {
-            return (col: string, valor: unknown) => chain(tabela, [...eq, [col, valor]]);
+            return (col: string, valor: unknown) => chain(tabela, [...eq, [col, valor]], faixa);
           }
-          return () => chain(tabela, eq);
+          return () => chain(tabela, eq, faixa);
         },
       },
     );
