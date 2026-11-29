@@ -18,6 +18,7 @@ import type { NextRequest } from "next/server";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { ingestConversationsBatch } from "@/lib/ai/rag/ingest/conversations";
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { STATUS_OPERANTE, ehOperante, statusDaOrgEmbutida } from "@/lib/organizacao/operante";
@@ -25,6 +26,13 @@ import { STATUS_OPERANTE, ehOperante, statusDaOrgEmbutida } from "@/lib/organiza
 export const dynamic = "force-dynamic";
 
 const LOOKBACK_HOURS = 24;
+
+/**
+ * FORK MIA (MIA-383) — quantas páginas de 1000 os agentes ativos da instalação
+ * inteira podem ocupar. 20 mil é folga larga. Passou disso, a rodada falha
+ * FECHADA (500, nenhuma empresa ingerida).
+ */
+const PAGINAS_DOS_AGENTES = 20;
 
 interface AgentRow {
   id: string;
@@ -43,15 +51,35 @@ export async function GET(req: NextRequest): Promise<Response> {
   const admin = createAdminClient();
   const sinceTs = new Date(Date.now() - LOOKBACK_HOURS * 60 * 60 * 1000);
 
-  const { data: agentRows, error: agentErr } = await admin
-    .from("ai_agents")
-    .select("id, organization_id, organizations:organization_id!inner(status)")
-    .eq("is_active", true)
-    .eq("organizations.status", STATUS_OPERANTE);
+  // FORK MIA (MIA-383) — os agentes ativos INTEIROS, página a página. Antes era
+  // uma leitura só, sem `range`: o PostgREST corta em 1000 linhas sem avisar, e a
+  // empresa cujos agentes caíssem depois da linha 1000 nunca era ingerida. A
+  // ordem é `created_at` com desempate por `id`: o "primeiro ativo" de cada
+  // empresa (abaixo) é o mais antigo, e não o que a ordem física desse. Erro ou
+  // leitura cortada: 500 antes de qualquer ingestão.
+  const lidos = await lerTodasAsPaginas<AgentRow>(
+    (de, ate, pedirContagem) =>
+      admin
+        .from("ai_agents")
+        .select(
+          "id, organization_id, organizations:organization_id!inner(status)",
+          pedirContagem ? { count: "exact" } : undefined,
+        )
+        .eq("is_active", true)
+        .eq("organizations.status", STATUS_OPERANTE)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(de, ate),
+    { paginasMaximas: PAGINAS_DOS_AGENTES },
+  );
 
-  if (agentErr) {
-    console.error("[kb-conversations-cron] agent list failed", agentErr.message);
-    return fail("internal_error", agentErr.message, 500, { requestId });
+  if (lidos.erro) {
+    console.error("[kb-conversations-cron] agent list failed", lidos.erro);
+    return fail("internal_error", lidos.erro, 500, { requestId });
+  }
+  if (lidos.truncado) {
+    console.error("[kb-conversations-cron] agent list truncated", lidos.linhas.length);
+    return fail("internal_error", "Failed to list agents.", 500, { requestId });
   }
 
   // Organização parada (suspensa, redigida, arquivada) não gasta embedding: o
@@ -59,7 +87,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   // banco (o embed `!inner` + o filtro de status); o `ehOperante` abaixo é
   // cinto. Nunca uma lista de ids de paradas negada na URL.
 
-  const agents = (agentRows ?? []) as AgentRow[];
+  const agents = lidos.linhas;
   // Pick one agent per org (first active wins) to avoid double-ingesting.
   const seenOrgs = new Set<string>();
   const unique: AgentRow[] = [];

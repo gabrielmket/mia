@@ -48,6 +48,9 @@ function cadeia(tabela: string) {
   for (const verbo of ["select", "insert", "update", "delete", "upsert", "order", "in", "is", "not", "neq", "limit"]) {
     passo[verbo] = registrar(verbo);
   }
+  // FORK MIA (MIA-376): a leitura do catálogo pagina; a página é a fatia pedida.
+  let fatia: [number, number] | null = null;
+  passo.range = (de: number, ate: number) => ((fatia = [de, ate]), passo);
   passo.eq = () => passo;
   passo.single = async () => ({ data: null, error: null });
   passo.maybeSingle = async () => ({ data: null, error: null });
@@ -56,7 +59,8 @@ function cadeia(tabela: string) {
     // A régua da organização operante lê `organizations` numa rodada com fonte:
     // nenhuma org parada neste duplo, e a lista vazia é o que ela devolve.
     if (tabela === "organizations") return Promise.resolve({ data: [], error: null }).then(resolve);
-    return Promise.resolve({ data: estado.produtos, error: null }).then(resolve);
+    const produtos = fatia ? estado.produtos.slice(fatia[0], fatia[1] + 1) : estado.produtos;
+    return Promise.resolve({ data: produtos, error: null }).then(resolve);
   };
   return passo;
 }

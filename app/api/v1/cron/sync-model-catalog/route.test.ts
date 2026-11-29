@@ -17,7 +17,15 @@ vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: () => ({
-      select: () => ({ eq: async () => ({ data: [], error: null }) }),
+      // FORK MIA (MIA-376): a leitura do catálogo pagina (`order` + `range`).
+      select: () => {
+        const cadeia = {
+          eq: () => cadeia,
+          order: () => cadeia,
+          range: async () => ({ data: [], error: null, count: 0 }),
+        };
+        return cadeia;
+      },
       upsert: mocks.upsert,
     }),
   }),

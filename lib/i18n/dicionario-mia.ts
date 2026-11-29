@@ -73,6 +73,8 @@ import { DICIONARIO_DA_COEXISTENCIA } from "./dicionario-mia-coexistencia";
 import { DICIONARIO_DO_PRODUTO_NO_NEGOCIO } from "./dicionario-mia-produto-no-negocio";
 // (MIA-218): a IA que segue a plataforma (o aviso da chave e o da trava), idem.
 import { DICIONARIO_DA_IA_DA_PLATAFORMA } from "./dicionario-mia-ia-da-plataforma";
+// (MIA-250 D): o limite de agentes de IA por plano, em inglês e espanhol.
+import { DICIONARIO_DO_LIMITE_DE_AGENTES } from "./dicionario-mia-limite-de-agentes";
 import { DICIONARIO_AVULSO_MIA } from "./dicionario-mia-avulsas";
 import { DICIONARIO_SOBREPOSICOES_MIA } from "./dicionario-mia-sobreposicoes";
 
@@ -106,6 +108,7 @@ export const FRASES_DA_MIA: Traducoes = {
   ...DICIONARIO_DA_COEXISTENCIA,
   ...DICIONARIO_DO_PRODUTO_NO_NEGOCIO,
   ...DICIONARIO_DA_IA_DA_PLATAFORMA,
+  ...DICIONARIO_DO_LIMITE_DE_AGENTES,
   // As frases que moravam soltas no meio do dicionário do upstream.
   ...DICIONARIO_AVULSO_MIA,
   // Cartões e fichas, obrigações, equipe, relatórios e empresas: entravam

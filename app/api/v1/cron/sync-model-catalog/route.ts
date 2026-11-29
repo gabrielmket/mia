@@ -51,6 +51,7 @@ import {
   planejarSincronizacao,
   type ModeloExistente,
 } from "@/lib/ai/catalogo/sincronizar";
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -58,6 +59,15 @@ export const dynamic = "force-dynamic";
 
 const ENDPOINT_DO_CATALOGO = "https://openrouter.ai/api/v1/models";
 const TIMEOUT_MS = 20_000;
+
+/**
+ * FORK MIA (MIA-376) — quantas páginas de 1000 o catálogo da OpenRouter pode
+ * ocupar. Em 28/11/2026 a produção tinha 660 linhas em `ai_models`, e a tabela
+ * só cresce (o aposentado fica marcado): 20 mil é folga larga. Passou disso, a
+ * rodada falha FECHADA (500, nada gravado) em vez de tratar as primeiras como
+ * todas.
+ */
+const PAGINAS_DO_CATALOGO_DE_MODELOS = 20;
 
 export interface ResultadoDaSincronizacao {
   fonte: string;
@@ -77,13 +87,28 @@ export async function sincronizarCatalogo(
 ): Promise<ResultadoDaSincronizacao> {
   const daOrigem = traduzirCatalogo(await buscar());
 
-  const { data: existentes, error: erroLeitura } = await admin
-    .from("ai_models")
-    .select("model_id, deprecated_at")
-    .eq("source", FONTE_OPENROUTER);
-  if (erroLeitura) throw new Error(`catalogo_leitura_falhou: ${erroLeitura.message}`);
+  // FORK MIA (MIA-376) — o catálogo conhecido INTEIRO, página a página, na
+  // ordem de `id`. Antes era uma leitura só, sem `range`: o PostgREST corta em
+  // 1000 linhas sem avisar, e o modelo fora da página pareceria novo (gravado de
+  // novo, e o aposentado ressuscitado) e ficaria fora do piso de sanidade.
+  // Erro ou leitura cortada lança ANTES de qualquer escrita: a rota responde 500
+  // e nada é gravado nem depreciado.
+  const existentes = await lerTodasAsPaginas<ModeloExistente>(
+    (de, ate, pedirContagem) =>
+      admin
+        .from("ai_models")
+        .select("id, model_id, deprecated_at", pedirContagem ? { count: "exact" } : undefined)
+        .eq("source", FONTE_OPENROUTER)
+        .order("id", { ascending: true })
+        .range(de, ate),
+    { paginasMaximas: PAGINAS_DO_CATALOGO_DE_MODELOS },
+  );
+  if (existentes.erro) throw new Error(`catalogo_leitura_falhou: ${existentes.erro}`);
+  if (existentes.truncado) {
+    throw new Error(`catalogo_leitura_cortada: ${existentes.linhas.length} linhas lidas, nada gravado`);
+  }
 
-  const plano = planejarSincronizacao(daOrigem, (existentes ?? []) as ModeloExistente[]);
+  const plano = planejarSincronizacao(daOrigem, existentes.linhas);
 
   const agora = new Date().toISOString();
 

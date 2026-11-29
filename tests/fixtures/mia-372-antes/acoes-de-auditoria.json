@@ -182,6 +182,7 @@
 "platform.precos_da_meta_alterados",
 "empresas.mescladas",
 "platform.grupo_de_avisos_alterado",
+"platform.aviso_da_queda_alterado",
 "broadcast.criado",
 "broadcast.editado",
 "broadcast.excluido",

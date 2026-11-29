@@ -4,7 +4,7 @@
  * nem o que a auditoria grava.
  *
  * A foto em `tests/fixtures/mia-372-antes/` foi tirada na cabeça da
- * `time/fusao-v1.126-v1.127` (e07768af0f), ANTES da troca: o `DICIONARIO`
+ * `time/fusao-v1.126-v1.127` (d7b6d3c878, já com a .120 da `main`), ANTES da troca: o `DICIONARIO`
  * montado, um arquivo por idioma (chave em português → texto), e o
  * `AUDIT_ACTIONS` na ordem de então. O gerador não ficou no repositório: era
  * importar os dois e gravar o JSON, com as chaves em ordem.
