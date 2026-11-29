@@ -96,7 +96,7 @@ describe("o sequenciador da suíte de banco", () => {
 
   it("vitest.db.config.ts usa o sequenciador (sem ele o corte volta ao hash)", () => {
     const config = readFileSync(path.join(RAIZ, "vitest.db.config.ts"), "utf8");
-    expect(config).toMatch(/import \{ SequenciadorDosInvariantes \} from "\.\/vitest\.fatias"/);
+    expect(config).toMatch(/import \{[^}]*\bSequenciadorDosInvariantes\b[^}]*\} from "\.\/vitest\.fatias"/);
     expect(config).toMatch(/sequence: \{ sequencer: SequenciadorDosInvariantes \}/);
   });
 
