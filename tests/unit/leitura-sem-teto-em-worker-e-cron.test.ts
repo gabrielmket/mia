@@ -21,7 +21,9 @@ import { arquivosDeCodigo, caminhoRelativo } from "./helpers/varrer-codigo";
  *
  * ## A régua
  *
- * Em `lib/**\/*worker*`, `lib/**\/*sweep*` e `app/api/v1/cron/**`, toda cadeia
+ * Em `lib/**\/*worker*`, `lib/**\/*sweep*`, `app/api/v1/cron/**`, nos arquivos
+ * de público de campanha (MIA-394) e em `lib/email-marketing/` inteira
+ * (MIA-416), toda cadeia
  * que começa em `.from(...).select(...)` tem de ter teto ou paginar:
  * `.range()`, `.limit()`, `.single()`, `.maybeSingle()` ou `head: true` no
  * `select`. Contam também, por serem a mesma cadeia escrita em dois passos:
@@ -209,6 +211,83 @@ const CONHECIDAS: readonly Conhecida[] = [
     quantas: 1,
     classe: "teto natural",
     motivo: "`lerContatosDoEmail`: lotes de `LOTE` (150) ids de contato, uma linha por id.",
+  },
+  // ── MIA-416: o resto de lib/email-marketing (29/11/2026) ──────────────────
+  {
+    arquivo: "lib/email-marketing/banco.ts",
+    tabela: "mia_email_remetentes",
+    quantas: 1,
+    classe: "teto natural",
+    motivo:
+      "`lerRemetentes`: os remetentes ativos de UMA empresa, cadastrados à mão, um por parte local do único domínio (`uq_mia_email_remetentes_local`).",
+  },
+  {
+    arquivo: "lib/email-marketing/configuracao.ts",
+    tabela: "mia_email_remetentes",
+    quantas: 1,
+    classe: "teto natural",
+    motivo:
+      "`garantirRemetente`: os remetentes ativos de UMA empresa, cadastrados à mão, um por parte local do único domínio.",
+  },
+  {
+    arquivo: "lib/email-marketing/campanhas.ts",
+    tabela: "companies",
+    quantas: 1,
+    classe: "teto natural",
+    motivo: "`nomesDasEmpresas`: lotes de 150 ids de empresa, uma linha por id.",
+  },
+  {
+    arquivo: "lib/email-marketing/consentimentos.ts",
+    tabela: "mia_email_textos_de_consentimento",
+    quantas: 1,
+    classe: "teto natural",
+    motivo:
+      "`versoesDoTexto`: as versões do texto de consentimento de UMA empresa, uma por versão (`unique (organization_id, versao)`), escritas à mão.",
+  },
+  {
+    arquivo: "lib/email-marketing/motor.ts",
+    tabela: "mia_email_links",
+    quantas: 1,
+    classe: "teto natural",
+    motivo: "Os links de UMA campanha: um por botão, e o e-mail tem no máximo 40 blocos (`blocosSchema`).",
+  },
+  {
+    arquivo: "lib/email-marketing/resultados.ts",
+    tabela: "mia_email_links",
+    quantas: 2,
+    classe: "teto natural",
+    motivo:
+      "Os links de UMA campanha (`resultadosDaCampanha`, `tarefasParaQuemClicou`): um por botão, no máximo 40 blocos (`blocosSchema`).",
+  },
+  {
+    arquivo: "lib/email-marketing/resultados.ts",
+    tabela: "mia_email_cliques",
+    quantas: 1,
+    classe: "teto natural",
+    motivo:
+      "`registrarClique`: os cliques de UM destinatário num e-mail, para a regra do robô do primeiro minuto. (Os cliques por link e por lote de quem clicou leem tudo, MIA-416.)",
+  },
+  {
+    arquivo: "lib/email-marketing/resultados.ts",
+    tabela: "contacts",
+    quantas: 1,
+    classe: "teto natural",
+    motivo: "`quemClicou`: lotes de 150 ids de contato, uma linha por id.",
+  },
+  {
+    arquivo: "lib/email-marketing/segmentos-e-modelos.ts",
+    tabela: "mia_segmentos",
+    quantas: 1,
+    classe: "teto natural",
+    motivo: "`listarSegmentos`: os segmentos salvos de UMA empresa, criados à mão, um por nome (`uq_mia_segmentos_nome`).",
+  },
+  {
+    arquivo: "lib/email-marketing/segmentos-e-modelos.ts",
+    tabela: "mia_email_modelos",
+    quantas: 2,
+    classe: "teto natural",
+    motivo:
+      "Os modelos de e-mail de UMA empresa: os do catálogo e os escritos à mão, um por chave (`mia_email_modelos_unico`).",
   },
 ];
 
@@ -417,9 +496,18 @@ const ARQUIVOS_DE_PUBLICO = new Set([
   "lib/email-marketing/publico.ts",
 ]);
 
+/**
+ * FORK MIA (MIA-416) — o e-mail marketing INTEIRO: o motor roda no cron e lê a
+ * supressão e o público de quem vai receber, e os resultados contam o que a
+ * campanha fez e o que foi cobrado. Leitura cortada aqui é e-mail para quem
+ * saiu da lista ou número errado na tela e no MCP.
+ */
+const PASTAS_NO_ESCOPO = ["lib/email-marketing/"];
+
 function noEscopo(relativo: string): boolean {
   if (relativo.startsWith(`${CRON}/`)) return true;
   if (ARQUIVOS_DE_PUBLICO.has(relativo)) return true;
+  if (PASTAS_NO_ESCOPO.some((pasta) => relativo.startsWith(pasta))) return true;
   if (!relativo.startsWith("lib/")) return false;
   const nome = relativo.slice(relativo.lastIndexOf("/") + 1);
   return /worker|sweep/.test(nome);
@@ -441,6 +529,10 @@ describe("worker e cron não leem sem teto (MIA-340)", () => {
     expect(relativos).toContain(`${CRON}/risk-watcher/route.ts`);
     // MIA-394: e os públicos de campanha.
     for (const arquivo of ARQUIVOS_DE_PUBLICO) expect(relativos).toContain(arquivo);
+    // MIA-416: e o e-mail marketing inteiro.
+    expect(relativos).toContain("lib/email-marketing/banco.ts");
+    expect(relativos).toContain("lib/email-marketing/resultados.ts");
+    expect(relativos).toContain("lib/email-marketing/motor.ts");
     expect(relativos.filter((r) => r.startsWith(`${CRON}/`)).length).toBeGreaterThan(40);
     // E ACHA alguma coisa: zero achados seria indistinguível de varredura quebrada.
     expect(ACHADAS.length).toBeGreaterThan(10);
