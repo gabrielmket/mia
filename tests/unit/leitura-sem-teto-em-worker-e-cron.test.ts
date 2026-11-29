@@ -1054,8 +1054,9 @@ function rpcsSemTeto(texto: string, arquivo: string): RpcSemTeto[] {
         entregueAoPaginador(topo) ||
         (nome !== null && tetoPeloNome(topo, nome)) ||
         (nome !== null && tetoPelaFuncao(topo, nome));
-      if (!temTeto) {
-        const arg = semTipo(no.arguments[0]);
+      const primeiroArg = no.arguments[0];
+      if (!temTeto && primeiroArg !== undefined) {
+        const arg = semTipo(primeiroArg);
         const literal = ts.isStringLiteralLike(arg);
         achadas.push({
           arquivo,
@@ -1093,9 +1094,10 @@ function definicaoVigente(funcao: string, schemas: readonly string[] = SCHEMAS):
     if (retorno === null) return null;
     const depois = resto.slice(retorno.index);
     const abre = /\bas\s+(\$[A-Za-z_]*\$)/i.exec(depois);
-    if (abre === null) return null;
+    const delimitador = abre?.[1];
+    if (abre === null || delimitador === undefined) return null;
     const corpoComeca = abre.index + abre[0].length;
-    const corpoAcaba = depois.indexOf(abre[1], corpoComeca);
+    const corpoAcaba = depois.indexOf(delimitador, corpoComeca);
     return {
       conjunto: retorno[1] !== undefined,
       corpo: soUmEspaco(depois.slice(corpoComeca, corpoAcaba < 0 ? undefined : corpoAcaba)),
