@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import path from "node:path";
 
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -796,8 +797,20 @@ describe("worker e cron não leem sem teto (MIA-340)", () => {
  * outra sem o teto, a CI cai aqui, e não na empresa que cresceu.
  *
  * Quando o nome da função vem numa variável (`db.rpc(nome, …)`), a régua lê as
- * funções possíveis no tipo do parâmetro (`nome: "fn_a" | "fn_b"`) e confere
- * cada uma. Sem tipo literal, fica só o motivo.
+ * funções possíveis e confere cada uma, nesta ordem:
+ *
+ *   · no tipo do parâmetro (`nome: "fn_a" | "fn_b"`);
+ *   · no método da interface, quando o parâmetro é de um método de objeto
+ *     tipado (`const db: PodaDb = { async rpc(nome) { … } }`);
+ *   · nos chamadores do envoltório (`googleRpc(db, name, …)`): no próprio
+ *     arquivo e em todo arquivo de `lib/` e `app/` que o importa, seguindo um
+ *     envoltório que chama outro (`rpcDoServico` → `googleRpc`). De cada
+ *     chamada vale o literal ou os dois ramos de um ternário.
+ *
+ * Chamada que a régua não consegue ler (nome montado, envoltório passado como
+ * valor, reexportado ou importado com `* as`) derruba a CI: a lista não aceita
+ * "fica só o motivo". A classe vale para todas as funções que a chamada
+ * alcança; a que for diferente vai em `porFuncao`.
  *
  * Função de conjunto que cresce com a empresa não entra como `teto natural`:
  * lê paginada, com ordem estável numa chave única, e falha fechado quando vem
@@ -805,13 +818,19 @@ describe("worker e cron não leem sem teto (MIA-340)", () => {
  * com defeito de verdade não vira código nosso: vira uma linha para a lista de
  * contribuições do Vigia (MIA-2).
  *
- * Em 29/11/2026 eram 24 chamadas: 4 no código nosso (o motor e a supressão do
- * e-mail marketing, o estado do backup no relatório da plataforma) e 20 no
- * código do upstream. Nenhuma devolvia conjunto que cresce sem teto.
+ * Em 29/11/2026, já com a .121 (que trouxe a agenda do Google e do Outlook, a
+ * coexistência e a rodada do histórico para o escopo), eram 34 chamadas: 8 no
+ * código nosso (o motor e a supressão do e-mail marketing, o estado do backup
+ * no relatório da plataforma, a agenda do Outlook e a coexistência) e 26 no
+ * código do upstream. Os três envoltórios alcançam 30 funções. Nenhuma devolvia
+ * conjunto que cresce sem teto.
  *
  * ## O que esta régua NÃO vê (declarado)
  *
  *   · `rpc` chamada fora de `objeto.rpc(...)` (desestruturada, por `call`);
+ *   · o chamador do envoltório fora de `lib/` e `app/`, por `import()` dinâmico
+ *     ou por `export *`; e o nome sombreado por outra variável de mesmo nome
+ *     (esse acusa a mais, não a menos);
  *   · a função que o banco chama por dentro: a régua olha a que o código chama;
  *   · o `jsonb` agregado grande: o PostgREST não corta, mas a memória do worker
  *     sente. Isso é matéria de revisão.
@@ -828,6 +847,11 @@ interface RpcConhecida {
   motivo: string;
   /** `uma linha` e `teto natural`: o trecho da função que garante o teto. */
   prova?: string;
+  /**
+   * Nome em variável que alcança funções de classes diferentes: a função cuja
+   * classe não é a de cima, com o motivo e a prova dela.
+   */
+  porFuncao?: Readonly<Record<string, { classe: ClasseDaRpc; motivo: string; prova?: string }>>;
 }
 
 /** As chamadas `rpc` de 29/11/2026. Só encolhe. */
@@ -937,6 +961,37 @@ const RPC_CONHECIDAS: readonly RpcConhecida[] = [
     motivo: "Pede o rodízio de UMA conversa e não devolve nada (`returns void`).",
   },
   {
+    arquivo: "lib/agenda/google/mudanca-vinda-do-google.ts",
+    funcao: "emit_event",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Grava UM evento do agendamento que mudou no Google e devolve o id dele (`returns uuid`).",
+  },
+  {
+    arquivo: "lib/agenda/google/sync-store.ts",
+    funcao: "name",
+    quantas: 1,
+    classe: "escalar",
+    motivo:
+      "O `googleRpc` e o `rpcDoServico` por cima dele alcançam 20 funções da agenda do Google e dos serviços, e todas devolvem UM valor: `jsonb` (o compromisso, o calendário, o catálogo e as fontes a atualizar num `jsonb` só), `boolean` ou `void`.",
+  },
+  {
+    arquivo: "lib/agenda/microsoft/calendar-executor.ts",
+    funcao: "nome",
+    quantas: 1,
+    classe: "escalar",
+    motivo:
+      "O `rpcMicrosoft` alcança 6 funções da agenda do Outlook. Cinco devolvem UM valor (`jsonb`, `integer` ou `void`); a fila do cron é a exceção abaixo.",
+    porFuncao: {
+      fn_mia_agenda_microsoft_a_publicar: {
+        classe: "teto natural",
+        motivo:
+          "Os compromissos a publicar no Outlook: o cron pede 50 (`p_limite`) e a função corta em 200 no máximo, abaixo do `max_rows`.",
+        prova: "limit greatest(1, least(coalesce(p_limite, 50), 200))",
+      },
+    },
+  },
+  {
     arquivo: "lib/cadencias/worker.ts",
     funcao: "fn_cadencia_reservar_destinatario",
     quantas: 1,
@@ -957,6 +1012,56 @@ const RPC_CONHECIDAS: readonly RpcConhecida[] = [
     classe: "escalar",
     motivo:
       "Devolve o lote reivindicado num `jsonb` só (`jsonb_agg`), que o `max_rows` não corta; o lote é de 50 inscrições (`limit 50`).",
+  },
+  {
+    arquivo: "lib/channels/historico/rodada.ts",
+    funcao: "fn_titular_apagado_a_pedido",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Diz se UM telefone ou lid foi apagado a pedido do titular (`returns boolean`).",
+  },
+  {
+    arquivo: "lib/channels/historico/rodada.ts",
+    funcao: "fn_upsert_wa_contact",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Grava UM contato do histórico e devolve o id dele (`returns uuid`).",
+  },
+  {
+    arquivo: "lib/channels/historico/rodada.ts",
+    funcao: "fn_upsert_wa_conversation_importada",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Grava UMA conversa importada do contato e devolve o id dela (`returns uuid`).",
+  },
+  {
+    arquivo: "lib/channels/historico/rodada.ts",
+    funcao: "emit_event",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Pede a mídia de UMA mensagem importada e devolve o id do evento (`returns uuid`).",
+  },
+  {
+    arquivo: "lib/channels/meta/coexistencia/gravar-lote.ts",
+    funcao: "nome",
+    quantas: 1,
+    classe: "escalar",
+    motivo:
+      "O `rpc` local do lote alcança 4 funções e todas devolvem UM valor: o contato e a conversa (`returns uuid`), o evento (`returns uuid`) e a recontagem do pedido (`returns text`).",
+  },
+  {
+    arquivo: "lib/channels/meta/coexistencia/varredura.ts",
+    funcao: "emit_event",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Retoma UM lote esquecido e devolve o id do evento (`returns uuid`); os lotes vêm de leitura com `.limit(LIMITE)`.",
+  },
+  {
+    arquivo: "lib/channels/meta/coexistencia/varredura.ts",
+    funcao: "fn_mia_coexistencia_recontar",
+    quantas: 1,
+    classe: "escalar",
+    motivo: "Reconta UM pedido de sincronização e devolve o estado dele (`returns text`).",
   },
   {
     arquivo: "lib/email-marketing/motor.ts",
@@ -1001,8 +1106,211 @@ interface RpcSemTeto {
   arquivo: string;
   linha: number;
   funcao: string;
-  /** As funções que a chamada pode alcançar: o literal, ou o tipo do parâmetro. */
+  /** As funções que a chamada pode alcançar: o literal, o tipo ou os chamadores. */
   possiveis: string[];
+  /** Onde o nome não deu para ler (`arquivo:linha o que estava lá`). */
+  abertas: string[];
+}
+
+/** O código onde mora quem chama o envoltório, lido sob demanda. */
+interface Projeto {
+  arquivos: readonly string[];
+  texto(relativo: string): string;
+  fonte(relativo: string): ts.SourceFile;
+}
+
+function projetoDeTextos(textos: Readonly<Record<string, string>>): Projeto {
+  const fontes = new Map<string, ts.SourceFile>();
+  const texto = (relativo: string) => textos[relativo] ?? "";
+  return {
+    arquivos: Object.keys(textos),
+    texto,
+    fonte(relativo) {
+      let f = fontes.get(relativo);
+      if (f === undefined) {
+        f = ts.createSourceFile(relativo, texto(relativo), ts.ScriptTarget.Latest, true);
+        fontes.set(relativo, f);
+      }
+      return f;
+    },
+  };
+}
+
+/** O código de produção de `lib/` e `app/`. */
+function projetoDoRepo(): Projeto {
+  const textos: Record<string, string> = {};
+  for (const abs of arquivosDeCodigo(["lib", "app"])) textos[caminhoRelativo(abs)] = readFileSync(abs, "utf8");
+  return projetoDeTextos(textos);
+}
+
+interface Alcance {
+  funcoes: string[];
+  abertas: string[];
+}
+
+const juntar = (alcances: readonly Alcance[]): Alcance => ({
+  funcoes: [...new Set(alcances.flatMap((a) => a.funcoes))].sort(),
+  abertas: alcances.flatMap((a) => a.abertas),
+});
+
+const ondeEsta = (no: ts.Node, fonte: ts.SourceFile, arquivo: string, oQue = no.getText(fonte)) =>
+  `${arquivo}:${fonte.getLineAndCharacterOfPosition(no.getStart(fonte)).line + 1} ${oQue}`;
+
+/** `"fn_a" | "fn_b"`: os nomes, ou `null` quando o tipo não é só de literais. */
+function literaisDoTipo(tipo: ts.TypeNode | undefined): string[] | null {
+  if (tipo === undefined) return null;
+  const membros = ts.isUnionTypeNode(tipo) ? tipo.types : [tipo];
+  const nomes = membros.flatMap((m) => (ts.isLiteralTypeNode(m) && ts.isStringLiteral(m.literal) ? [m.literal.text] : []));
+  return nomes.length === membros.length ? nomes : null;
+}
+
+/** `const db: PodaDb = { async rpc(nome) {…} }`: o tipo do parâmetro no método da interface. */
+function literaisDaInterface(funcao: ts.SignatureDeclaration, indice: number, fonte: ts.SourceFile): string[] | null {
+  if (!ts.isMethodDeclaration(funcao) || !ts.isIdentifier(funcao.name) || !ts.isObjectLiteralExpression(funcao.parent)) return null;
+  const declaracao = funcao.parent.parent;
+  if (!ts.isVariableDeclaration(declaracao) || declaracao.type === undefined) return null;
+  if (!ts.isTypeReferenceNode(declaracao.type) || !ts.isIdentifier(declaracao.type.typeName)) return null;
+  const tipo = declaracao.type.typeName.text;
+  const metodo = funcao.name.text;
+  for (const st of fonte.statements) {
+    if (!ts.isInterfaceDeclaration(st) || st.name.text !== tipo) continue;
+    for (const m of st.members) {
+      if (ts.isMethodSignature(m) && ts.isIdentifier(m.name) && m.name.text === metodo) {
+        return literaisDoTipo(m.parameters[indice]?.type);
+      }
+    }
+  }
+  return null;
+}
+
+/** O nome com que a função é chamada: `function f`, `const f = () =>`. */
+function nomeDaFuncao(funcao: ts.SignatureDeclaration): string | null {
+  if (ts.isFunctionDeclaration(funcao)) return funcao.name?.text ?? null;
+  if ((ts.isArrowFunction(funcao) || ts.isFunctionExpression(funcao)) && ts.isVariableDeclaration(funcao.parent)) {
+    return ts.isIdentifier(funcao.parent.name) ? funcao.parent.name.text : null;
+  }
+  return null;
+}
+
+/** O arquivo para onde aponta o import (`@/lib/x`, `../x`), sem extensão. */
+function alvoDoImport(importador: string, especificador: string): string | null {
+  if (especificador.startsWith("@/")) return especificador.slice(2);
+  if (especificador.startsWith(".")) return path.posix.normalize(path.posix.join(path.posix.dirname(importador), especificador));
+  return null;
+}
+
+const apontaPara = (importador: string, especificador: ts.Expression | undefined, alvo: string): boolean => {
+  if (especificador === undefined || !ts.isStringLiteral(especificador)) return false;
+  const destino = alvoDoImport(importador, especificador.text);
+  const semExtensao = alvo.replace(/\.tsx?$/, "");
+  return destino === semExtensao || `${destino}/index` === semExtensao;
+};
+
+/** Os nomes locais com que `arquivo` importa `nome` de `alvo`; o que não dá para seguir vai para `abertas`. */
+function nomesImportados(fonte: ts.SourceFile, arquivo: string, alvo: string, nome: string, abertas: string[]): string[] {
+  const locais: string[] = [];
+  for (const st of fonte.statements) {
+    if (ts.isImportDeclaration(st) && apontaPara(arquivo, st.moduleSpecifier, alvo)) {
+      const ligacoes = st.importClause?.namedBindings;
+      if (ligacoes !== undefined && ts.isNamespaceImport(ligacoes)) {
+        abertas.push(ondeEsta(st, fonte, arquivo, `importa o envoltório ${nome} com \`* as\``));
+      } else if (ligacoes !== undefined) {
+        for (const e of ligacoes.elements) if ((e.propertyName ?? e.name).text === nome) locais.push(e.name.text);
+      }
+    }
+    if (ts.isExportDeclaration(st) && apontaPara(arquivo, st.moduleSpecifier, alvo)) {
+      const reexporta =
+        st.exportClause === undefined ||
+        (ts.isNamedExports(st.exportClause) && st.exportClause.elements.some((e) => (e.propertyName ?? e.name).text === nome));
+      if (reexporta) abertas.push(ondeEsta(st, fonte, arquivo, `reexporta o envoltório ${nome}`));
+    }
+  }
+  return locais;
+}
+
+/** O identificador é o nome sendo declarado, ou o nome de uma propriedade: não é uso da função. */
+function naoEUso(id: ts.Identifier): boolean {
+  const pai = id.parent;
+  if (ts.isPropertyAccessExpression(pai) && pai.name === id) return true;
+  if (ts.isQualifiedName(pai) && pai.right === id) return true;
+  if (
+    (ts.isFunctionDeclaration(pai) ||
+      ts.isVariableDeclaration(pai) ||
+      ts.isParameter(pai) ||
+      ts.isPropertyAssignment(pai) ||
+      ts.isMethodDeclaration(pai) ||
+      ts.isMethodSignature(pai) ||
+      ts.isPropertySignature(pai) ||
+      ts.isPropertyDeclaration(pai)) &&
+    pai.name === id
+  ) {
+    return true;
+  }
+  if (ts.isBindingElement(pai) && pai.propertyName === id) return true;
+  if (ts.isImportSpecifier(pai) || ts.isImportClause(pai) || ts.isExportSpecifier(pai) || ts.isTypeQueryNode(pai)) return true;
+  return false;
+}
+
+/** As funções que as chamadas de `nome` (declarada em `alvo`) passam na posição `indice`. */
+function alcanceDosChamadores(alvo: string, nome: string, indice: number, projeto: Projeto, vistos: Set<string>): Alcance {
+  const chaveDoEnvoltorio = `${alvo}#${nome}#${indice}`;
+  if (vistos.has(chaveDoEnvoltorio)) return { funcoes: [], abertas: [] };
+  vistos.add(chaveDoEnvoltorio);
+  const alcances: Alcance[] = [];
+  const abertas: string[] = [];
+  for (const arquivo of projeto.arquivos) {
+    if (!projeto.texto(arquivo).includes(nome)) continue;
+    const fonte = projeto.fonte(arquivo);
+    const locais = arquivo === alvo ? [nome] : nomesImportados(fonte, arquivo, alvo, nome, abertas);
+    if (locais.length === 0) continue;
+    const visitar = (no: ts.Node): void => {
+      if (ts.isIdentifier(no) && locais.includes(no.text) && !naoEUso(no)) {
+        const pai = no.parent;
+        if (ts.isCallExpression(pai) && pai.expression === no) {
+          const arg = pai.arguments[indice];
+          alcances.push(
+            arg === undefined
+              ? { funcoes: [], abertas: [ondeEsta(pai, fonte, arquivo, `chama ${nome} sem o nome da função`)] }
+              : alcanceDoArgumento(arg, fonte, arquivo, projeto, vistos),
+          );
+        } else {
+          abertas.push(ondeEsta(no, fonte, arquivo, `passa o envoltório ${nome} como valor`));
+        }
+      }
+      ts.forEachChild(no, visitar);
+    };
+    visitar(fonte);
+  }
+  return juntar([...alcances, { funcoes: [], abertas }]);
+}
+
+/** O identificador é parâmetro de uma função: o tipo dele, a interface ou quem chama a função. */
+function alcanceDoParametro(id: ts.Identifier, fonte: ts.SourceFile, arquivo: string, projeto: Projeto, vistos: Set<string>): Alcance {
+  for (let no: ts.Node = id; !ts.isSourceFile(no); no = no.parent) {
+    if (!ts.isFunctionLike(no)) continue;
+    const indice = no.parameters.findIndex((p) => ts.isIdentifier(p.name) && p.name.text === id.text);
+    if (indice < 0) continue;
+    const literais = literaisDoTipo(no.parameters[indice]?.type) ?? literaisDaInterface(no, indice, fonte);
+    if (literais !== null) return { funcoes: literais, abertas: [] };
+    const nome = nomeDaFuncao(no);
+    if (nome === null) return { funcoes: [], abertas: [ondeEsta(id, fonte, arquivo, `${id.text}: parâmetro de função sem nome`)] };
+    return alcanceDosChamadores(arquivo, nome, indice, projeto, vistos);
+  }
+  return { funcoes: [], abertas: [ondeEsta(id, fonte, arquivo, `${id.text}: não é parâmetro`)] };
+}
+
+/** O literal, os dois ramos do ternário, ou o parâmetro de que o nome vem. */
+function alcanceDoArgumento(expr: ts.Expression, fonte: ts.SourceFile, arquivo: string, projeto: Projeto, vistos: Set<string>): Alcance {
+  const arg = semTipo(expr);
+  if (ts.isStringLiteralLike(arg)) return { funcoes: [arg.text], abertas: [] };
+  if (ts.isConditionalExpression(arg)) {
+    return juntar([
+      alcanceDoArgumento(arg.whenTrue, fonte, arquivo, projeto, vistos),
+      alcanceDoArgumento(arg.whenFalse, fonte, arquivo, projeto, vistos),
+    ]);
+  }
+  if (ts.isIdentifier(arg)) return alcanceDoParametro(arg, fonte, arquivo, projeto, vistos);
+  return { funcoes: [], abertas: [ondeEsta(arg, fonte, arquivo)] };
 }
 
 /** Tira `as`, `!`, `satisfies` e parênteses do argumento (`"emit_event" as never`). */
@@ -1019,25 +1327,11 @@ function semTipo(expr: ts.Expression): ts.Expression {
   return atual;
 }
 
-/** `nome: "fn_a" | "fn_b"` no parâmetro da função que contém a chamada. */
-function funcoesDoParametro(arg: ts.Identifier): string[] {
-  for (let no: ts.Node = arg; !ts.isSourceFile(no); no = no.parent) {
-    if (!ts.isFunctionLike(no)) continue;
-    const parametro = no.parameters.find((p) => ts.isIdentifier(p.name) && p.name.text === arg.text);
-    if (parametro === undefined) continue;
-    const tipo = parametro.type;
-    if (tipo === undefined) return [];
-    const membros = ts.isUnionTypeNode(tipo) ? tipo.types : [tipo];
-    const nomes = membros.flatMap((m) =>
-      ts.isLiteralTypeNode(m) && ts.isStringLiteral(m.literal) ? [m.literal.text] : [],
-    );
-    return nomes.length === membros.length ? nomes : [];
-  }
-  return [];
-}
-
-/** As chamadas `.rpc(...)` sem teto de um texto de código. */
-function rpcsSemTeto(texto: string, arquivo: string): RpcSemTeto[] {
+/**
+ * As chamadas `.rpc(...)` sem teto de um texto de código. `projeto` é onde
+ * procurar quem chama o envoltório; sem ele, só o próprio texto.
+ */
+function rpcsSemTeto(texto: string, arquivo: string, projeto: Projeto = projetoDeTextos({ [arquivo]: texto })): RpcSemTeto[] {
   const fonte = ts.createSourceFile(arquivo, texto, ts.ScriptTarget.Latest, true);
   const achadas: RpcSemTeto[] = [];
   const visitar = (no: ts.Node): void => {
@@ -1057,12 +1351,13 @@ function rpcsSemTeto(texto: string, arquivo: string): RpcSemTeto[] {
       const primeiroArg = no.arguments[0];
       if (!temTeto && primeiroArg !== undefined) {
         const arg = semTipo(primeiroArg);
-        const literal = ts.isStringLiteralLike(arg);
+        const alcance = alcanceDoArgumento(arg, fonte, arquivo, projeto, new Set());
         achadas.push({
           arquivo,
           linha: fonte.getLineAndCharacterOfPosition(no.getStart(fonte)).line + 1,
-          funcao: literal ? arg.text : arg.getText(fonte),
-          possiveis: literal ? [arg.text] : ts.isIdentifier(arg) ? funcoesDoParametro(arg) : [],
+          funcao: ts.isStringLiteralLike(arg) ? arg.text : arg.getText(fonte),
+          possiveis: alcance.funcoes,
+          abertas: alcance.abertas,
         });
       }
     }
@@ -1106,7 +1401,9 @@ function definicaoVigente(funcao: string, schemas: readonly string[] = SCHEMAS):
   return null;
 }
 
-const RPCS = ARQUIVOS.flatMap(({ abs, relativo }) => rpcsSemTeto(readFileSync(abs, "utf8"), relativo));
+const PROJETO = projetoDoRepo();
+
+const RPCS = ARQUIVOS.flatMap(({ relativo }) => rpcsSemTeto(PROJETO.texto(relativo), relativo, PROJETO));
 
 const chaveDaRpc = (arquivo: string, funcao: string) => `${arquivo} :: ${funcao}`;
 
@@ -1122,7 +1419,19 @@ describe("a função do banco (rpc) em worker e cron também tem teto (MIA-422)"
     // O `nome` da poda é lido pelo tipo do parâmetro.
     const poda = RPCS.find((r) => r.arquivo === `${CRON}/data-retention/route.ts` && r.funcao === "nome" && r.possiveis.length > 0);
     expect(poda?.possiveis).toContain("fn_podar_fila_de_jobs");
-    expect(RPCS.length).toBeGreaterThan(15);
+    // O adaptador da poda (`async rpc(nome)` num objeto `PodaDb`) é lido pela interface.
+    const adaptador = RPCS.filter((r) => r.arquivo === `${CRON}/data-retention/route.ts` && r.funcao === "nome");
+    expect(adaptador).toHaveLength(2);
+    for (const r of adaptador) expect(r.possiveis).toContain("fn_podar_fila_de_jobs");
+    // Os envoltórios são lidos pelos chamadores: o `googleRpc` alcança o que o
+    // `rpcDoServico` recebe (com o ternário), e o `rpcMicrosoft` alcança o cron.
+    const google = RPCS.find((r) => r.arquivo === "lib/agenda/google/sync-store.ts" && r.funcao === "name");
+    expect(google?.possiveis).toEqual(expect.arrayContaining(["fn_google_calendar", "fn_appointment_change", "fn_calendar_service_book_group", "fn_calendar_service_book"]));
+    const microsoft = RPCS.find((r) => r.arquivo === "lib/agenda/microsoft/calendar-executor.ts" && r.funcao === "nome");
+    expect(microsoft?.possiveis).toContain("fn_mia_agenda_microsoft_a_publicar");
+    const coexistencia = RPCS.find((r) => r.arquivo === "lib/channels/meta/coexistencia/gravar-lote.ts" && r.funcao === "nome");
+    expect(coexistencia?.possiveis).toEqual(["emit_event", "fn_mia_coexistencia_recontar", "fn_upsert_wa_contact", "fn_upsert_wa_conversation_importada"]);
+    expect(RPCS.length).toBeGreaterThan(30);
     // O schema foi lido: uma escalar, uma de conjunto, uma nossa.
     expect(definicaoVigente("emit_event")?.conjunto).toBe(false);
     expect(definicaoVigente("fn_conversation_assign")?.conjunto).toBe(true);
@@ -1141,6 +1450,46 @@ describe("a função do banco (rpc) em worker e cron também tem teto (MIA-422)"
       rpcsSemTeto(`async function f(db, nome: "fn_a" | "fn_b") { await db.rpc(nome); }`, "x.ts").map((r) => r.possiveis),
     ).toEqual([["fn_a", "fn_b"]]);
     expect(rpcsSemTeto(`async function f(db, nome: string) { await db.rpc(nome); }`, "x.ts")[0]?.possiveis).toEqual([]);
+
+    // Nome em variável: o envoltório é lido pelos chamadores.
+    const alcance = (textos: Record<string, string>, arquivo = "lib/x.ts") => {
+      const r = rpcsSemTeto(textos[arquivo] ?? "", arquivo, projetoDeTextos(textos));
+      return { possiveis: r[0]?.possiveis, abertas: r[0]?.abertas.length };
+    };
+    const envoltorio = `export async function chamar(db, nome: string) { return db.rpc(nome); }`;
+    // No mesmo arquivo, com ternário.
+    expect(alcance({ "lib/x.ts": `${envoltorio} chamar(db, "fn_b"); chamar(db, ok ? "fn_a" : "fn_c");` })).toEqual({
+      possiveis: ["fn_a", "fn_b", "fn_c"],
+      abertas: 0,
+    });
+    // Em outro arquivo, por `@/`, por caminho relativo e com outro nome local.
+    expect(
+      alcance({
+        "lib/x.ts": envoltorio,
+        "app/r.ts": `import { chamar } from "@/lib/x"; chamar(db, "fn_a");`,
+        "lib/y/z.ts": `import { chamar as c } from "../x"; c(db, "fn_b");`,
+        "lib/w.ts": `import { chamar } from "./outro"; chamar(db, "fn_nao_conta");`,
+      }),
+    ).toEqual({ possiveis: ["fn_a", "fn_b"], abertas: 0 });
+    // Um envoltório por cima do outro.
+    expect(
+      alcance({
+        "lib/x.ts": envoltorio,
+        "lib/y.ts": `import { chamar } from "./x"; export const servico = (db, n: string) => chamar(db, n); servico(db, "fn_d");`,
+      }),
+    ).toEqual({ possiveis: ["fn_d"], abertas: 0 });
+    // O método de objeto tipado pela interface.
+    expect(
+      alcance({
+        "lib/x.ts": `interface D { rpc(nome: "fn_a" | "fn_b"): Promise<number>; } const d: D = { async rpc(nome) { return db.rpc(nome); } };`,
+      }),
+    ).toEqual({ possiveis: ["fn_a", "fn_b"], abertas: 0 });
+    // O que não dá para ler fica aberto: nome montado, envoltório como valor, `* as`, reexportado.
+    expect(alcance({ "lib/x.ts": `${envoltorio} chamar(db, "fn_" + tipo);` }).abertas).toBe(1);
+    expect(alcance({ "lib/x.ts": `${envoltorio} const f = chamar;` }).abertas).toBe(1);
+    expect(alcance({ "lib/x.ts": envoltorio, "app/r.ts": `import * as x from "@/lib/x"; x.chamar(db, "fn_a");` }).abertas).toBe(1);
+    expect(alcance({ "lib/x.ts": envoltorio, "lib/i.ts": `export { chamar } from "./x";` }).abertas).toBe(1);
+    expect(alcance({ "lib/x.ts": `async function f(db) { const nome = pegar(); await db.rpc(nome); }` }).abertas).toBe(1);
 
     // Paginada: passa.
     expect(achar(`async function f(db) { await db.rpc("fn_a").order("id").range(0, 999); }`)).toEqual([]);
@@ -1193,6 +1542,17 @@ describe("a função do banco (rpc) em worker e cron também tem teto (MIA-422)"
     ).toEqual([]);
   });
 
+  it("o nome em variável chega a funções conhecidas, sem chamada que a régua não lê", () => {
+    const semAlcance = RPCS.filter((r) => r.abertas.length > 0 || r.possiveis.length === 0).map(
+      (r) => `${r.arquivo}:${r.linha} (${r.funcao}): ${r.abertas.length > 0 ? r.abertas.join("; ") : "nenhum chamador"}`,
+    );
+    expect(
+      semAlcance,
+      "A régua não sabe que funções esta `rpc` alcança. Passe o nome como literal (ou ternário de literais), " +
+        "tipe o parâmetro com a união dos nomes (`nome: \"fn_a\" | \"fn_b\"`), ou apague o envoltório sem chamador.",
+    ).toEqual([]);
+  });
+
   it("a lista só encolhe: chamada trocada baixa o número ou sai", () => {
     const contagem = new Map<string, number>();
     for (const r of RPCS) contagem.set(chaveDaRpc(r.arquivo, r.funcao), (contagem.get(chaveDaRpc(r.arquivo, r.funcao)) ?? 0) + 1);
@@ -1212,6 +1572,16 @@ describe("a função do banco (rpc) em worker e cron também tem teto (MIA-422)"
       expect(c.quantas, k).toBeGreaterThan(0);
       if (c.classe === "escalar") expect(c.prova, k).toBeUndefined();
       else expect(c.prova?.length ?? 0, k).toBeGreaterThan(5);
+      // `porFuncao` só para função que a chamada alcança, e com classe diferente da de cima.
+      const alcancadas = new Set(RPCS.filter((r) => chaveDaRpc(r.arquivo, r.funcao) === k).flatMap((r) => r.possiveis));
+      for (const [funcao, p] of Object.entries(c.porFuncao ?? {})) {
+        const kf = `${k} → ${funcao}`;
+        expect(alcancadas.has(funcao), `${kf}: a chamada não alcança esta função`).toBe(true);
+        expect(p.classe, kf).not.toBe(c.classe);
+        expect(p.motivo.length, kf).toBeGreaterThan(20);
+        if (p.classe === "escalar") expect(p.prova, kf).toBeUndefined();
+        else expect(p.prova?.length ?? 0, kf).toBeGreaterThan(5);
+      }
     }
   });
 
@@ -1222,16 +1592,17 @@ describe("a função do banco (rpc) em worker e cron também tem teto (MIA-422)"
       const c = porChave.get(chaveDaRpc(r.arquivo, r.funcao));
       if (c === undefined) continue; // a régua de cima já acusa
       for (const funcao of r.possiveis) {
+        const { classe, prova } = c.porFuncao?.[funcao] ?? c;
         const def = definicaoVigente(funcao);
         const onde = `${r.arquivo}:${r.linha} ${funcao}`;
         if (def === null) {
           erradas.push(`${onde}: a função não está em supabase/baseline-mia.sql nem em supabase/baseline.sql`);
-        } else if (c.classe === "escalar" && def.conjunto) {
+        } else if (classe === "escalar" && def.conjunto) {
           erradas.push(`${onde}: está como "escalar", mas a função devolve conjunto (setof ou table)`);
-        } else if (c.classe !== "escalar" && !def.conjunto) {
-          erradas.push(`${onde}: está como "${c.classe}", mas a função devolve um valor só: é "escalar"`);
-        } else if (c.prova !== undefined && !def.corpo.includes(soUmEspaco(c.prova))) {
-          erradas.push(`${onde}: a prova do teto ("${c.prova}") não está mais na função`);
+        } else if (classe !== "escalar" && !def.conjunto) {
+          erradas.push(`${onde}: está como "${classe}", mas a função devolve um valor só: é "escalar"`);
+        } else if (prova !== undefined && !def.corpo.includes(soUmEspaco(prova))) {
+          erradas.push(`${onde}: a prova do teto ("${prova}") não está mais na função`);
         }
       }
     }
