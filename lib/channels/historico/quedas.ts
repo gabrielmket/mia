@@ -31,6 +31,7 @@ import { CHANNEL_PROVIDER_WAHA } from "@/lib/channels/capabilities";
 import { avisarResumoDaRecuperacao, type MotivoDoResumo } from "@/lib/channels/historico/avisos-da-queda";
 import { numeroObservadoDaSessao } from "@/lib/channels/numero-observado";
 import { canonicalPhoneBR } from "@/lib/channels/phone-variants";
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
 import { logger } from "@/lib/logger";
 import { STATUS_OPERANTE } from "@/lib/organizacao/operante";
 import { getWahaClient } from "@/lib/waha/client";
@@ -58,6 +59,8 @@ const JANELA_DO_AVISO_DO_ACERVO_MS = 10 * 60_000;
 const TABELA = "importacoes_de_historico";
 const PAGINA_DE_EVENTOS = 1000;
 const LOTE_DE_PREPARO = 50;
+/** FORK MIA (MIA-385): 20 páginas de 1000 = 20 mil empresas antes de sair cortada. */
+const PAGINAS_DAS_EMPRESAS = 20;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface Evento {
@@ -107,9 +110,24 @@ export function quedasDosEventos(
  * Quem chama faz um laço por organização, e cada uma é filtrada à mão.
  */
 export async function organizacoesOperantes(admin: SupabaseClient): Promise<string[]> {
-  const { data, error } = await admin.from("organizations").select("id").eq("status", STATUS_OPERANTE);
-  if (error) throw new Error(`organizations: ${error.message}`);
-  return ((data ?? []) as Array<{ id: string }>).map((o) => o.id);
+  // FORK MIA (MIA-385) — TODAS as empresas que operam, página a página, na
+  // ordem de `id`. Antes era uma leitura só, sem `range`: o PostgREST corta em
+  // 1000 linhas sem avisar, e a empresa depois da linha 1000 nunca tinha os
+  // avisos de "cliente respondido" fechados. Erro ou leitura cortada lança, como
+  // o erro já lançava: o passo do cron registra a falha e segue.
+  const lidas = await lerTodasAsPaginas<{ id: string }>(
+    (de, ate, pedirContagem) =>
+      admin
+        .from("organizations")
+        .select("id", pedirContagem ? { count: "exact" } : undefined)
+        .eq("status", STATUS_OPERANTE)
+        .order("id", { ascending: true })
+        .range(de, ate),
+    { paginasMaximas: PAGINAS_DAS_EMPRESAS },
+  );
+  if (lidas.erro) throw new Error(`organizations: ${lidas.erro}`);
+  if (lidas.truncado) throw new Error("organizations: leitura cortada no teto de páginas");
+  return lidas.linhas.map((o) => o.id);
 }
 
 /** Todos os eventos de status de UMA organização desde `desde`, paginados. */
