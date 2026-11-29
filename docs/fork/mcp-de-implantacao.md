@@ -324,7 +324,7 @@ traz as contagens. Sem `SUPABASE_DB_URL` no app, a recusa ensina o caminho do te
 | `plataforma_garantir_respostas_prontas` | respostas prontas compartilhadas da equipe; desde a .81, até 5 imagens por resposta, por endereço https público (a lista inteira; a imagem entra pelo conteúdo e repetir não empilha) | título da resposta | 50 respostas |
 | `plataforma_garantir_conversoes_da_meta` | o que cada etapa aberta de um funil informa à Meta (a régua do upstream, 0524): o evento padrão; com `usar_recomendado: true`, o sistema escolhe o evento pelo nome da etapa. A regra nasce **desligada** | a etapa do funil | 20 regras |
 | `plataforma_garantir_relatorios` | o MONTADOR DE RELATÓRIOS pronto (.80, item 9): liga os doze prontos ao funil do cliente (o principal ou `funil_id`, em `mia_relatorios_da_empresa`), cria os relatórios a mais do segmento (`clinica`, `construtora`, `industria`, `academia` ou `geral`: três do segmento e a conversão por origem) e monta o painel do segmento com oito relatórios, compartilhados com a equipe (`lib/relatorios/segmentos.ts`, a mesma receita da demonstração). Aceita `meta_do_mes` (a mesma de `plataforma_configurar_empresa`) e devolve o link para o dono SUGERIDO (para quem e quais prontos), sem criá-lo | o relatório pela chave natural (`mia_relatorios.chave`); o painel pela dele; no painel só COMPLETA o que faltar: o que o cliente pôs, o tamanho e a ordem que mudou ficam | um segmento |
-| `plataforma_garantir_conversoes_do_google` | o que cada etapa aberta informa ao Google Ads: o nome da conversão e o id da ação de conversão (que já tem de existir na conta do Google). A regra nasce **desligada** | a etapa do funil | 20 regras |
+| `plataforma_garantir_conversoes_do_google` | o que cada etapa aberta informa ao Google Ads: o nome da conversão e o id da ação de conversão (que já tem de existir na conta do Google); desde a MIA-419, a conta de destino de cada regra (`conta_de_destino`, `conta_gerente`). A regra nasce **desligada** | a etapa do funil e a conta de destino | 20 regras |
 | `plataforma_garantir_conversoes_do_site` | (MIA-169) as CONVERSÕES DO SITE, só na empresa dona da fonte `CADASTRO_FONTE_DO_CRM`: por etapa aberta, o evento de site da Meta (CompleteRegistration, StartTrial, Subscribe, Purchase) e a ação do Google Ads; várias regras por etapa, Purchase e Subscribe sempre com valor. A regra nasce **desligada**; a demonstração e as outras empresas recusam | (etapa, evento) e (etapa, ação) | 20 regras |
 
 Todas respondem `criou`, `atualizou` ou `ja_estava`, item a item quando a chamada
@@ -340,7 +340,7 @@ Todas respondem `criou`, `atualizou` ou `ja_estava`, item a item quando a chamad
 | `plataforma_publicar_followup` | publica (ou desliga) um fluxo de follow-up; desde a .84, recusa o passo cujo modelo de mensagem não existe na empresa e devolve os avisos do gatilho de silêncio (sem teto, sem limite de repetições, alcançando quem a equipe não respondeu), com o campo que resolve cada um | sem mudança no rascunho, `ja_estava` |
 | `plataforma_ligar_automacao` | liga ou desliga uma regra | mesmo estado, `ja_estava` |
 | `plataforma_ligar_roteador` | liga ou desliga o roteador de intenção: ligado, ele escolhe o agente a cada mensagem do número e as intenções com destino movem o negócio. Roteador sem intenção não liga, e só um fica ligado por número | mesmo estado, `ja_estava` |
-| `plataforma_ligar_lembrete` | liga o lembrete de um tipo de agendamento, com antecedência e texto | mesmo pedido, `ja_estava` |
+| `plataforma_ligar_lembrete` | liga o lembrete de um tipo de agendamento, com antecedência e texto; desde a MIA-419, quais degraus saem sem o link da reunião (`sem_link_minutos`) | mesmo pedido, `ja_estava` |
 | `plataforma_configurar_lista_de_espera` | liga ou desliga a lista de espera da agenda da empresa e escolhe os três prazos da oferta (upstream 9235, módulo opcional): ligada, a vaga que abre é oferecida pelo WhatsApp a uma pessoa da fila por vez. Sem o módulo instalado, recusa com "módulo não instalado" e não instala | mesmo pedido, `ja_estava` |
 | `plataforma_submeter_modelo_whatsapp` | submete à Meta um modelo oficial de mensagem (só texto) | modelo que já existe na conta não é reenviado |
 | `plataforma_ligar_conversoes` | liga ou desliga as regras de conversão por etapa de um funil, na Meta ou no Google: o sistema passa a mandar evento de cliente para a plataforma de anúncio. Ligar não envia o passado . Com `plataforma: "site"` (MIA-169), as regras do site, e a resposta avisa se falta variável no servidor ou se o código de teste ainda está lá | mesmo pedido, `ja_estava` |
@@ -868,9 +868,10 @@ oficial (9328) é gravada pelo próprio cadastro.
 A fusão entra sem ferramenta nova. Uma gravação espelhada mudou de regra: as regras de conversão
 do Google por etapa (`lib/conversoes/gravar-regras-google.ts`, usada pela tela e por
 `plataforma_garantir_conversoes_do_google` e `plataforma_ligar_conversoes`) passaram a ter uma regra
-por conta de destino (#5286, migration 9509, chave etapa + `google_customer_id`). O MCP continua
-mexendo só na regra da conta PADRÃO de cada etapa (destino nulo) e leva as de destino explícito
-inteiras na lista, para a gravação não desligá-las. O `dispatch_mode` de
+por conta de destino (#5286, migration 9509, chave etapa + `google_customer_id`). Na fusão o MCP
+mexia só na regra da conta PADRÃO de cada etapa (destino nulo) e levava as de destino explícito
+inteiras na lista, para a gravação não desligá-las. Desde a MIA-419 ele grava também o destino de
+cada regra (linha da tabela abaixo). O `dispatch_mode` de
 `crm_send_whatsapp_message`, o `channel_session_id` no envio por telefone e as pré-condições de
 `crm_close_conversation` são do MCP da EMPRESA e vêm prontos do upstream.
 
@@ -884,6 +885,7 @@ inteiras na lista, para a gravação não desligá-las. O `dispatch_mode` de
 | Webhook de saída com o bloco `attribution` | 1.129 | nada a configurar: o webhook leva sozinho | |
 | Aviso de IA sem saldo (#5312) | 1.128 | nada a configurar: aviso na tela | |
 | Módulos conectados: áreas de tarefas e financeiro (9508) | 1.128 | nada a configurar: vocabulário, sem tela | |
+| O destino Google por regra (#5286, 9509, `google_customer_id` e `google_login_customer_id` em `google_ads_conversion_rules`) | 1.129 | desde a MIA-419, campos `conta_de_destino` e `conta_gerente` em cada regra de `plataforma_garantir_conversoes_do_google`, e `conta_de_destino` em `plataforma_ligar_conversoes`. A régua é a da tela (`salvarRegrasDeConversaoGoogle`): o id pelo `idDaContaGoogle` do upstream (10 dígitos, com ou sem hífens, gravado só com os dígitos), a conta gerente só com destino explícito, um destino por etapa no pedido, e a conta padrão e um destino que são a mesma conta não ficam ligados juntos na etapa (recusa da gravação compartilhada `gravarRegrasDeConversaoGoogle`). A chave da regra passa a ser etapa + conta; todas as regras da etapa levam o mesmo `event_name`. A regra nova nasce desligada, como a da conta padrão; regra ligada não é editada (nem a conta gerente). Sem os campos, nada muda: a regra é a da conta padrão e `plataforma_ligar_conversoes` liga e desliga só ela. `plataforma_ver_conversoes` devolve, em cada etapa, `google` (a da conta padrão) e `google_por_conta_de_destino` (as outras, com a conta e a conta gerente). Prova: `tests/unit/mcp-de-implantacao-campos-1127-1129.test.ts`, com a regra da Academia Beta, na mesma conta de destino, que a Academia Alfa não enxerga nem liga | `implantar_configuracao`; ligar, `colocar_no_ar` |
 
 Falta no MCP (cada item com o motivo):
 
@@ -895,9 +897,6 @@ Falta no MCP (cada item com o motivo):
   #5284 e #5362): só um token com o escopo novo envia. O MCP de plataforma não cria token de API de
   empresa com esse escopo e não deve: é acesso. Quando a implantação passar a entregar integração
   que manda aviso operacional, o escopo entra no roteiro de criação do token, à mão;
-- **o destino Google por regra** (9509, `google_customer_id` e `google_login_customer_id` por
-  regra): `plataforma_garantir_conversoes_do_google` grava só a regra da conta padrão. Campo novo numa
-  ferramenta que já existe (o destino de cada regra), para a próxima tarefa do MCP;
 - **o setor de entrada por número** (9513, fila de entrada do canal, só com o módulo Setores): a
   implantação que usa Setores escolheria a fila de cada número. Hoje o MCP não configura Setores;
   entra junto quando Setores entrar;
@@ -908,8 +907,9 @@ Falta no MCP (cada item com o motivo):
 
 ### O que chegou do upstream 1.127 (fusão de 27/11, MIA-339)
 
-A fusão entra sem ferramenta nova e sem campo novo no MCP de plataforma. Uma rota espelhada mudou:
-o cadastro do servidor MCP do agente (`app/actions/agents/servidoresMcpDoAgente.ts`, espelhado em
+A fusão entrou sem ferramenta nova e sem campo novo no MCP de plataforma; os dois campos vieram em
+seguida, na MIA-419 (linhas da tabela abaixo). Uma rota espelhada mudou: o cadastro do servidor MCP
+do agente (`app/actions/agents/servidoresMcpDoAgente.ts`, espelhado em
 `lib/implantacao/servidores-mcp-do-agente.ts`) passou a guardar o prazo do link de autorização em
 `oauth_metadados.prazo_do_link_minutos`. O espelho acompanha a conta da tela: o prazo gravado
 continua quando o endereço muda e a descoberta é refeita, e sem prazo vale o padrão (10). O
@@ -925,17 +925,11 @@ automática de sala em `crm_book_appointment` são do MCP da EMPRESA e vêm pron
 | Login com bloqueio crescente por conta, contado no dia | 1.127 | nada a configurar: régua do login, com o mesmo contador (Upstash ou memória) | |
 | Aviso de caso respondido por citação (`?` ou `PERGUNTAR`) | 1.127 | nada a configurar: só nas conexões por QR Code | |
 | `llm_calls.cache_write_1h_tokens` (9481) | 1.127 | nada a fazer: só o servidor grava, e a 9175 (MIA-334) fecha a leitura de toda coluna com `tokens` no nome | |
+| O lembrete sem o link da reunião por degrau (#5154, 9479, `calendar_event_types.reminder_sem_link_offsets_minutes`) | 1.127 | desde a MIA-419, campo `sem_link_minutos` em `plataforma_ligar_lembrete`: os minutos dos degraus que saem sem a linha automática do link. A régua é a do `alterarSchema` do upstream (cada item de 15 a 10080, sem repetição, gravado em ordem decrescente, como a tela); a mais, o degrau que não é do tipo (o principal e os extras DEPOIS do pedido) é recusado com a lista dos que existem. `[]` faz todos levarem o link, o padrão. Sem o campo, a escolha gravada fica; só quando o pedido tira um degrau, a entrada dele sai junto (como a tela, que grava a lista inteira), para um degrau futuro com os mesmos minutos não nascer sem o link. A mesma escolha responde `ja_estava`. A seção `agenda` de `plataforma_ver_configuracao` devolve `lembrete_extras_minutos` e `lembrete_sem_link_minutos` de cada tipo (`lerDegrausSemLink`, a leitura do cron). Prova: `tests/unit/mcp-de-implantacao-campos-1127-1129.test.ts`, com o tipo da Academia Beta que a Academia Alfa não acha nem grava | `colocar_no_ar` |
+| O prazo do link de autorização do servidor MCP do agente (#5126, sem migration, `oauth_metadados.prazo_do_link_minutos`) | 1.127 | desde a MIA-419, campo `prazo_do_link_minutos` em cada item de `servidores_mcp` de `plataforma_garantir_agente`, só com `oauth_por_contato`. A conta é a de `salvarServidorMcpDoAgente`: o pedido, senão o gravado (a descoberta refeita por endereço novo não o apaga), senão 10. Diferente da tela, que encosta o número na faixa (`prazoDoLinkEmMinutos`), o pedido fora de 10 a 1440 é recusado com a faixa. O mesmo prazo responde `ja_estava`; sem o campo, nada muda. O retrato do servidor (resposta e `plataforma_ver_agentes`) devolve `oauth.prazo_do_link_minutos`, e o passo do contato diz por quantos minutos o link pode ser aberto. Prova: `tests/unit/mcp-de-implantacao-campos-1127-1129.test.ts`, com o servidor da Academia Beta, de mesmo nome, que a Academia Alfa não muda nem lê | `implantar_configuracao` |
 
 Falta no MCP (cada item com o motivo):
 
-- o lembrete sem o link da reunião por degrau (9479,
-  `calendar_event_types.reminder_sem_link_offsets_minutes`): `plataforma_ligar_lembrete` liga os
-  degraus, mas não escolhe quais saem sem o link. Vazio, o padrão, é o comportamento de antes (todos
-  levam o link). Campo novo numa ferramenta que já existe, para a próxima tarefa do MCP;
-- o prazo do link de autorização do servidor MCP do agente (10 a 1440 minutos, sem migration,
-  `oauth_metadados.prazo_do_link_minutos`): `plataforma_garantir_agente` cadastra o servidor, mas
-  ainda não recebe o prazo. O espelho já preserva o que a tela gravou. Campo novo numa ferramenta que
-  já existe;
 - os responsáveis adicionais da consulta (9494, 9498, 9500, `calendar_appointment_responsibles`):
   só a API de agendamentos define a lista, e o upstream ainda não tem tela. Não é configuração da
   implantação (é registro de cada consulta); entra no MCP da empresa se o agente passar a escolher

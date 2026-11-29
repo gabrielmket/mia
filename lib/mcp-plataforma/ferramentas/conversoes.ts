@@ -45,6 +45,7 @@ import {
   type PedidoDeTesteDoSite,
 } from "@/lib/implantacao/conversoes-do-site";
 
+import { Recusa } from "../recusa";
 import type { FerramentaDePlataforma } from "../tipos";
 import { alvo, ORGANIZACAO, ORG_DE_EXEMPLO } from "./comum";
 
@@ -134,9 +135,10 @@ export const FERRAMENTAS_DE_CONVERSOES: readonly FerramentaDePlataforma[] = [
       "Grava O QUE CADA ETAPA DO FUNIL INFORMA AO GOOGLE ADS: quando um negócio que veio de anúncio do Google entra numa etapa aberta, o Google recebe a AÇÃO DE CONVERSÃO daquela etapa, uma vez por negócio. " +
       "Cada regra precisa do nome da conversão e do id numérico da ação de conversão, que já tem de existir na conta do Google Ads do cliente (ela é criada no Google Ads, ou pelo botão \"Criar no Google\" da tela Configurações › Conversões). " +
       "A regra NASCE DESLIGADA e esta ferramenta nunca liga nem desliga: para o Google passar a receber, plataforma_ligar_conversoes com `plataforma: \"google\"`. " +
-      "GARANTIR quer dizer: pode ser chamada de novo sem duplicar. A chave é a etapa; cada uma responde `criou`, `atualizou` ou `ja_estava`. Etapa que o pedido não cita fica como está. " +
+      "GARANTIR quer dizer: pode ser chamada de novo sem duplicar. A chave é a etapa mais a conta de destino; cada uma responde `criou`, `atualizou` ou `ja_estava`. Etapa que o pedido não cita fica como está. " +
+      "CONTA DE DESTINO: sem `conta_de_destino`, a regra vai para a conta padrão da conexão (como sempre). Com ela, a etapa ganha uma regra própria para aquela conta do Google Ads (quem anuncia em mais de uma conta), ao lado da padrão; `conta_gerente` é a MCC que acessa essa conta, quando houver. " +
       "Regra LIGADA não é editada por aqui (a mudança valeria no próximo negócio): desligue, ajuste e religue. " +
-      "As categorias aceitas estão em plataforma_ver_conversoes (`categorias_do_google`). " +
+      "As categorias aceitas estão em plataforma_ver_conversoes (`categorias_do_google`); as regras de cada conta de destino aparecem lá em `google_por_conta_de_destino`. " +
       "O QUE NÃO FAZ: não cria a ação de conversão na conta do Google, não liga a regra, não envia nada, não mexe na ação da compra (a do negócio ganho, que é da conexão) e não conecta a conta do Google, que é login de uma pessoa na tela.",
     inputSchema: {
       organization_id: ORGANIZACAO,
@@ -164,12 +166,30 @@ export const FERRAMENTAS_DE_CONVERSOES: readonly FerramentaDePlataforma[] = [
                 .boolean()
                 .optional()
                 .describe("true (padrão): entra na coluna Conversões do Google, e os lances otimizam por ela."),
+              // Upstream 1.129 (#5286, 9509): o destino por regra.
+              conta_de_destino: z
+                .string()
+                .trim()
+                .max(20)
+                .nullable()
+                .optional()
+                .describe(
+                  "O id da conta do Google Ads que recebe ESTA regra: 10 dígitos, com ou sem hífens (ex.: 123-456-7890). Sem isto (ou null), a conta padrão da conexão. " +
+                    "A ação de conversão tem de existir NESSA conta.",
+                ),
+              conta_gerente: z
+                .string()
+                .trim()
+                .max(20)
+                .nullable()
+                .optional()
+                .describe("Só com `conta_de_destino`: o id da conta gerente (MCC) pela qual a conexão acessa a conta de destino. Sem isto, acesso direto."),
             })
             .strict(),
         )
         .min(1)
         .max(20)
-        .describe("As regras, uma por etapa."),
+        .describe("As regras, uma por etapa e conta de destino."),
     },
     exemplo: {
       organization_id: ORG_DE_EXEMPLO,
@@ -207,12 +227,26 @@ export const FERRAMENTAS_DE_CONVERSOES: readonly FerramentaDePlataforma[] = [
         .optional()
         .describe("As etapas a ligar ou desligar. Sem isto, todas as etapas do funil que têm regra nesta plataforma."),
       ligada: z.boolean().describe("true liga, false desliga."),
+      // Upstream 1.129 (#5286, 9509): a regra de uma conta de destino explícita.
+      conta_de_destino: z
+        .string()
+        .trim()
+        .max(20)
+        .nullable()
+        .optional()
+        .describe(
+          'Só com `plataforma: "google"`: liga ou desliga as regras DESTA conta de destino (10 dígitos, com ou sem hífens). Sem isto, as da conta padrão da conexão. ' +
+            "A conta padrão e uma conta de destino que são a mesma conta não ficam ligadas juntas na mesma etapa.",
+        ),
     },
     exemplo: { organization_id: ORG_DE_EXEMPLO, plataforma: "meta", funil: "Agendamentos", ligada: true },
     operacao: "colocar_no_ar",
     handler: async (ctx, args) => {
       const { c, org } = await alvo(ctx, args);
       const { organization_id: _org, ...pedido } = args;
+      if (pedido.plataforma !== "google" && pedido.conta_de_destino !== undefined && pedido.conta_de_destino !== null) {
+        throw new Recusa('`conta_de_destino` é só do Google Ads (`plataforma: "google"`): a regra da Meta e a do site não têm conta de destino. Nada mudou.');
+      }
       // FORK MIA (MIA-169): o site tem regras próprias (9170).
       if (pedido.plataforma === "site")
         return ligarConversoesDoSite(c, pedido as unknown as { funil: string; etapas?: string[]; ligada: boolean }, org.demonstracao);
