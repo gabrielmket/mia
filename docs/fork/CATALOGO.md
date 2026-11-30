@@ -765,6 +765,12 @@ duas funções copiadas do upstream), 9030, 9031, 9040 a 9042. **Mora em** `lib/
 Desde a MIA-309, a operação `definir_teto_de_ia` (`plataforma_definir_teto_de_ia`, em
 `lib/mcp-plataforma/ferramentas/teto-de-ia.ts`): o teto de IA de uma empresa (`ai_budgets`), com a regra
 de `lib/ai/budget/mudanca-do-teto.ts`, a mesma que a rota `/api/v1/ai/budget` do upstream agora chama.
+Desde a MIA-424, a tabela de valores de negociação do upstream (9386) pelo MCP
+(`lib/mcp-plataforma/ferramentas/tabela-de-valores.ts`, operação em `lib/implantacao/tabela-de-valores.ts`):
+ver, criar pelo nome e importar as linhas com a prévia, pelo store e pelo leitor da planilha do upstream.
+Na fusão: se `lib/tabela-de-valores/` ou as rotas `app/api/v1/tabelas-de-valores/` mudarem, a cerca dos
+espelhos reprova; releia o espelho. Se a fatia 2 (#4612, a negociação pelo agente) chegar, o raio de
+`implantar_configuracao` e a descrição das ferramentas deixam de dizer que nenhum agente lê a tabela.
 
 **Pontos de encaixe.** As **seis rotas do upstream** de onde a lógica foi tirada para uma função
 compartilhada, e as rotas espelhadas (seção 5): a cerca dos espelhos guarda a impressão de cada uma e
