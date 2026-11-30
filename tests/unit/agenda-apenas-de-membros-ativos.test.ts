@@ -5,6 +5,7 @@ import ts from "typescript";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { apenasDeMembrosAtivos } from "@/lib/agenda/google/membros";
+import { postgrestComTeto, type Linha } from "@/tests/helpers/postgrest-com-teto";
 
 /**
  * A AGENDA PESSOAL DE QUEM SAIU DA EMPRESA.
@@ -75,16 +76,29 @@ function admin(): ClienteAdmin {
   const cliente = {
     from(tabela: string) {
       return {
-        select(colunas: string) {
+        select(colunas: string, opcoes?: { count?: "exact" }) {
           const observada: ConsultaObservada = { tabela, colunas, filtros: [] };
           consultas.push(observada);
+          // FORK MIA (MIA-385): a leitura agora pagina (`order` + `range`) e pede a
+          // contagem na primeira página. O dublê devolve a fatia do `range` e o
+          // `count` só quando pedido, como o PostgREST.
+          let fatia: [number, number] | null = null;
           const cadeia = {
             in(coluna: string, valores: readonly string[]) {
               observada.filtros.push([coluna, [...valores]]);
               return cadeia;
             },
-            then(resolver: (v: Resposta) => void) {
-              resolver(resposta);
+            order() {
+              return cadeia;
+            },
+            range(de: number, ate: number) {
+              fatia = [de, ate];
+              return cadeia;
+            },
+            then(resolver: (v: Resposta & { count: number | null }) => void) {
+              const data = resposta.data && fatia ? resposta.data.slice(fatia[0], fatia[1] + 1) : resposta.data;
+              const count = opcoes?.count === "exact" && resposta.data ? resposta.data.length : null;
+              resolver({ ...resposta, data, count });
             },
           };
           return cadeia;
@@ -223,6 +237,96 @@ describe("apenasDeMembrosAtivos", () => {
   });
 });
 
+
+/**
+ * FORK MIA (MIA-385) — A CHECAGEM LÊ TODOS OS VÍNCULOS, NÃO OS PRIMEIROS 1000.
+ *
+ * Antes era uma consulta só, sem `range`. O PostgREST corta em 1000 linhas sem
+ * avisar: numa instalação com mais de 1000 vínculos entre as empresas e as
+ * pessoas das conexões, quem caía depois da linha 1000 sumia da lista de ativos
+ * e a agenda dele parava de sincronizar, calada. O banco aqui é o dublê que
+ * corta como o de verdade. Dado fictício: empresas e pessoas com id inventado.
+ */
+describe("apenasDeMembrosAtivos lê todos os vínculos (MIA-385)", () => {
+  const pad = (n: number) => String(n).padStart(12, "0");
+  const org = (n: number) => `0a000000-0000-4000-8000-${pad(n)}`;
+  const pessoa = (n: number) => `0b000000-0000-4000-8000-${pad(n)}`;
+
+  /** `n` empresas, cada uma com as mesmas `m` pessoas: n × m vínculos. */
+  function instalacao(n: number, m: number, revogado?: { org: number; pessoa: number }) {
+    const vinculos: Linha[] = [];
+    const conexoes: Array<ReturnType<typeof calendario>> = [];
+    let id = 0;
+    for (let o = 1; o <= n; o++) {
+      for (let p = 1; p <= m; p++) {
+        const saiu = revogado?.org === o && revogado.pessoa === p;
+        vinculos.push({
+          id: `0c000000-0000-4000-8000-${pad(++id)}`,
+          organization_id: org(o),
+          user_id: pessoa(p),
+          revoked_at: saiu ? "2026-11-01T12:00:00.000Z" : null,
+        });
+        conexoes.push(calendario(org(o), pessoa(p), `cal-${o}-${p}`));
+      }
+    }
+    return { vinculos, conexoes };
+  }
+
+  it("1.200 conexões ativas: todas passam, e a leitura pagina em ordem de `id`", async () => {
+    // 30 empresas × 40 pessoas = 1.200 vínculos. Cada lote de 50 pares cruza
+    // até 2 empresas com 40 pessoas; a resposta de cada lote cabe numa página,
+    // mas o conjunto não cabe em uma consulta.
+    const { vinculos, conexoes } = instalacao(30, 40);
+    const banco = postgrestComTeto({ user_organizations: vinculos });
+
+    const passaram = await apenasDeMembrosAtivos(banco.cliente as unknown as ClienteAdmin, conexoes);
+
+    expect(passaram.length, "a agenda de quem fica depois da linha 1000 parou de sincronizar").toBe(1200);
+    const pedidos = banco.pedidos.filter((p) => p.tabela === "user_organizations");
+    expect(pedidos.length).toBeGreaterThan(1);
+    for (const p of pedidos) {
+      expect(p.range).not.toBeNull();
+      expect(p.ordem).toEqual([{ coluna: "id", ascendente: true }]);
+    }
+  });
+
+  it("servidor com página menor: página curta não é fim, e o revogado do fim fica de fora", async () => {
+    // `maxRows: 30`: cada lote (2 empresas × 40 pessoas = 80 vínculos) chega em
+    // três páginas curtas. Parar na primeira página curta perderia o resto do
+    // lote. O revogado é o ÚLTIMO vínculo da ordem de `id`.
+    const { vinculos, conexoes } = instalacao(30, 40, { org: 30, pessoa: 40 });
+    const banco = postgrestComTeto({ user_organizations: vinculos }, { maxRows: 30 });
+
+    const passaram = await apenasDeMembrosAtivos(banco.cliente as unknown as ClienteAdmin, conexoes);
+
+    expect(passaram.length).toBe(1199);
+    expect(passaram.some((c) => c.id === "cal-30-40"), "o revogado depois da página entrou").toBe(false);
+    expect(passaram.some((c) => c.id === "cal-1-1")).toBe(true);
+  });
+
+  it("⚠️ leitura CORTADA falha fechada: ninguém passa", async () => {
+    // `maxRows: 1` e 50 vínculos no lote: as 5 páginas do teto trazem 5, e o
+    // `count` diz 50. Checagem que não terminou não confirma ninguém.
+    const { vinculos, conexoes } = instalacao(1, 50);
+    const banco = postgrestComTeto({ user_organizations: vinculos }, { maxRows: 1 });
+
+    const passaram = await apenasDeMembrosAtivos(banco.cliente as unknown as ClienteAdmin, conexoes);
+
+    expect(passaram, "metade lida virou 'os que eu li são os ativos' — e o resto parou calado").toEqual([]);
+  });
+
+  it("⚠️ erro na SEGUNDA página (ou no segundo lote) também falha fechada", async () => {
+    const { vinculos, conexoes } = instalacao(30, 40);
+    const banco = postgrestComTeto(
+      { user_organizations: vinculos },
+      { falhaEm: (n) => (n === 2 ? "connection terminated unexpectedly" : null) },
+    );
+
+    const passaram = await apenasDeMembrosAtivos(banco.cliente as unknown as ClienteAdmin, conexoes);
+
+    expect(passaram).toEqual([]);
+  });
+});
 
 const DIR_CRON = join(__dirname, "..", "..", "app", "api", "v1", "cron");
 

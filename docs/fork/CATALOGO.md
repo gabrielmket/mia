@@ -272,8 +272,9 @@ avisa. Em worker e cron ninguém olha o resultado, então a leitura cortada vira
 observador de risco gravou o mesmo "Negócio esfriou" milhares de vezes por dia numa empresa
 (MIA-267), e a lista de empresas do mesmo cron só via quem caía nas primeiras 1000 linhas (MIA-320).
 
-**A regra.** Em `lib/**/*worker*`, `lib/**/*sweep*` e `app/api/v1/cron/**`, toda leitura
-`.from(...).select(...)` tem `.range()`, `.limit()`, `.single()`, `.maybeSingle()` ou `head: true`.
+**A regra.** Em `lib/**/*worker*`, `lib/**/*sweep*` e `app/api/v1/cron/**`, e desde a MIA-385 em
+`lib/agenda/google/`, `lib/agenda/microsoft/` e nos arquivos de sincronização listados na cerca (mais cinco na MIA-389)
+(`ARQUIVOS_DE_SINCRONIZACAO`), toda leitura `.from(...).select(...)` tem `.range()`, `.limit()`, `.single()`, `.maybeSingle()` ou `head: true`.
 Para ler tudo, use `lerTodasAsPaginas` (`lib/leitura/todas-as-paginas.ts`): a consulta ordenada por
 uma chave única (`.order("id")`), `{ count: "exact" }` na primeira página e `range(de, ate)` no fim.
 Leitura por lista de ids com várias linhas por id: `buscaEmLotesSemTeto`
@@ -350,10 +351,93 @@ o molde depois da linha 1000 ficavam de fora sem erro. Cortada ou ilegível: o s
 varredura inteira falha na passada) e os quatro crons saem 500 antes de qualquer efeito. A fila do
 card ilegível continua sem congelar a do contato (o clone antigo sem a tabela); cortada, derruba a
 rodada. O `ORG_LIMIT`, os tetos do Outlook, o prazo dos lançamentos e o critério das propostas não
-mudaram. Fica de fora a leitura dos vínculos em `lib/agenda/google/membros.ts`
-(`apenasDeMembrosAtivos`, fora do escopo da cerca): com mais de 1000 vínculos ela também corta, e
-a conta que cai fora é tratada como de quem saiu (não sincroniza, que é o lado seguro). Teste:
-`tests/unit/crons-e-silencio-leem-tudo.test.ts`.
+mudaram. Teste: `tests/unit/crons-e-silencio-leem-tudo.test.ts`.
+
+As sincronizações fora de worker e cron (MIA-385, 28/11/2026). A cerca passou a olhar também
+`lib/agenda/google/`, `lib/agenda/microsoft/` e quatro arquivos que liam a empresa ou a instalação
+inteira no caminho de um cron. As seis trocadas: `apenasDeMembrosAtivos`
+(`lib/agenda/google/membros.ts`, chamada pelos sete crons da agenda do Google e do Outlook) lê os
+vínculos em `user_organizations` em lotes de 50 pares (cabe na URL como um lote de 100 ids), cada lote
+até o fim por `id`; `organizacoesOperantes` (`lib/channels/historico/quedas.ts`, do cron do histórico)
+lê as empresas que operam; `sincronizarAvisoDoAgendador` (`lib/channels/aviso-do-agendador.ts`) lê
+todas as empresas e os avisos abertos dele em `agent_inbox_items`; `rodarLeadsDaMeta`
+(`lib/leads-da-meta/rodada.ts`) lê as configurações ligadas, pela chave `organization_id`;
+`syncTemplates` (`lib/channels/meta/template-sync.ts`) lê o espelho de `meta_templates` da conta.
+Antes, a pessoa cujo vínculo caía depois da linha 1000 era tratada como quem saiu (a agenda parava de
+sincronizar, calada); a empresa depois da linha 1000 não tinha os avisos do histórico fechados, nem o
+aviso do agendador, nem os leads da Meta lidos; a que já tinha o aviso do agendador depois da linha 1000
+da Central ganhava um repetido a cada batida que falhasse; e o modelo sumido da Meta depois da linha
+1000 do espelho nunca era marcado DISABLED. Cortada ou ilegível: a checagem de membros não deixa
+ninguém passar (falha fechada, como já era no erro), o aviso do agendador não abre nada e avisa no log,
+e as outras três lançam como já lançavam no erro. As outras leituras sem teto das pastas novas na cerca
+são de UMA empresa, UMA conexão ou UM evento, e entraram como `teto natural`. O resto de `lib/agenda`
+e de `lib/channels` (50 leituras, quase todas de tela ou por id de uma empresa) fica para uma parte
+própria. Testes: `tests/unit/agenda-apenas-de-membros-ativos.test.ts` e
+`tests/unit/sincronizacoes-leem-tudo.test.ts`.
+
+Coexistência, histórico e avisos dos leads da Meta (MIA-389, 28/11/2026). Mais cinco arquivos na cerca,
+por arquivo: `lib/channels/meta/coexistencia/varredura.ts`, `leitura.ts` e `gravar-lote.ts`,
+`lib/channels/historico/rodada.ts` e `lib/leads-da-meta/aviso-de-falha.ts`. Das oito leituras sem teto
+deles, uma foi trocada: `fecharAvisosSemLeitura` lê os avisos não resolvidos da empresa por
+`lerTodasAsPaginas`, na ordem de `id`. Antes, o aviso de formulário desligado que caía depois da linha
+1000 nunca fechava. Cortada ou ilegível: não fecha nada e avisa no log. E `fecharAvisos` passou a
+fechar em lotes de 100 ids, porque a lista inteira de órfãos pode passar do tamanho que um `.in()`
+aguenta. As outras sete ficaram como `teto natural`, e cinco delas têm o teto numa trava única do banco. As
+três de `messages` por `external_id` (`gravarMensagens` e a da mídia no histórico, `inserirMensagens`
+na coexistência): a unique `messages_org_external_id_unique` dá no máximo uma mensagem por id, num
+lote de no máximo 100 ids. `buscaEmLotesSemTeto` não serve aqui, porque não tem o `bytesPorLote` que o
+`external_id` precisa para não levar 414 do Kong. As duas de `mia_coexistencia_sincronizacoes`: a
+unique `(conexao_id, tipo)` com dois tipos dá no máximo dois pedidos por ciclo, num lote de 100 ciclos
+(leitura) ou 200 (varredura). A dos números da coexistência é uma linha por id num lote de 100, e a dos
+administradores do push é de UMA empresa. `tests/unit/sincronizacoes-leem-tudo-parte-8.test.ts`
+reprova se alguma dessas travas ou o tamanho dos lotes mudar.
+
+Os públicos de campanha (MIA-394, 28/11/2026). Aqui a leitura cortada chegava à pessoa do outro lado.
+No WhatsApp: "já em campanha" (`contatosJaEmCampanha`, `lib/campanhas/consulta-de-audiencia.ts`)
+lia os destinatários das campanhas vivas sem `range`, e quem passava da linha 1000 entrava em outra
+campanha ao mesmo tempo; as recusas de marketing na plataforma (erro 131050) pediam `.limit(10_000)`
+e recebiam 1000, e a recusa depois disso voltava à lista; a lista de exclusão da operação
+(`hashesExcluidos`, `lib/campanhas/exclusoes.ts`) também lia sem `range`, e o número excluído depois
+da linha 1000 voltava a receber. No e-mail (`lib/email-marketing/publico.ts`): "cliente nos últimos 24
+meses" (`clientesRecentes`, a base de interesse legítimo) lia negócios ganhos e pedidos em lotes de
+150 contatos, várias linhas por contato, e o cliente depois do corte saía como "não é cliente"; a
+campanha anterior parava na guarda de 200 páginas sem dizer nada. Agora as campanhas vivas, as
+recusas e a lista de exclusão paginam por `id`; os destinatários vivos e os clientes leem por
+`buscaEmLotesSemTeto` (lotes de 100, cada um até o fim; os destinatários com `paginasPorLote` de
+1000, porque 100 campanhas vivas passam das 20 páginas do padrão); a campanha anterior lança quando a
+guarda acaba sem a página vazia. Leitura cortada ou com erro numa página do meio LANÇA: a prévia e a
+preparação falham, e a campanha não monta público pela metade. O resto já lia tudo: os negócios do
+recorte, os contatos sem recorte de negócio e os negócios de `{{lead.x}}` (`leadsMaisRecentes`)
+paginam por keyset em (`created_at`, `id`) com `.limit(PAGINA_DO_POSTGREST)`, e os contatos por
+`id` (recorte de negócio, incluídos à mão, `lerContatosDoEmail`) vêm em lotes de no máximo 150 ids,
+uma linha por id (teto natural). A cerca passou a olhar esses três arquivos (`ARQUIVOS_DE_PUBLICO`),
+não `lib/campanhas` inteira, e aprendeu a função de corpo em bloco que devolve a cadeia pelo nome
+(`const base = () => { let q = …; return q; }` com `base().limit(…)`). Nenhuma regra de
+elegibilidade ou consentimento mudou. Teste: `tests/unit/publicos-de-campanha-leem-tudo.test.ts`.
+
+O resto do e-mail marketing (MIA-416, 29/11/2026). A lista de supressão (`lerSupressoesDeEmail`,
+`lib/email-marketing/banco.ts`) já paginava por keyset em `id`, mas a guarda de 500 páginas acabava
+calada, e quem ficava depois dela (descadastro, bounce, reclamação) voltava a receber. Agora a guarda
+que acaba sem a página vazia LANÇA, como o erro numa página já lançava. Fica em keyset, e não em
+`lerTodasAsPaginas`, porque a lista pode ter centenas de milhares de linhas e o `offset` do `range`
+relê tudo o que veio antes a cada página. O motor (`motor.ts`) passou a ler a supressão ANTES de
+reservar o lote (`fn_mia_email_reivindicar`): lida depois, uma leitura que lança deixava o lote em
+"enviando", e envio preso vira falha (`soltarPresos`); agora nada é reservado e a campanha espera a
+rodada seguinte. Nos resultados (`resultados.ts`): os cliques de cada link pediam `.limit(50_000)` e
+recebiam 1000; o cobrado paginava sem `order` e engolia o erro da página; "quem clicou" pedia
+`.limit(5000)` e recebia 1000, e os cliques de um lote de 150 pessoas passavam de 1000 linhas (quem
+clicou por último saía sem link); "negócio para quem clicou" lia os negócios abertos de 150 contatos,
+vários por contato, e quem ficava depois do corte ganhava negócio em dobro. Agora os cliques por link,
+o cobrado e quem clicou leem por `lerTodasAsPaginas` (ordem `id`; quem clicou até o `limite`, que é o
+teto de propósito), e os cliques e os negócios abertos por lote leem por `buscaEmLotesSemTeto`.
+Cortada ou com erro, LANÇA. A cerca passou a olhar `lib/email-marketing/` inteira
+(`PASTAS_NO_ESCOPO`), e as leituras de teto natural entraram em `CONHECIDAS` com o motivo: os
+remetentes, os textos de consentimento, os segmentos e os modelos de UMA empresa (cadastrados à mão,
+um por nome, versão ou chave); os links de UMA campanha (um por botão, no máximo 40 blocos); os
+cliques de UM destinatário (a regra do robô do primeiro minuto); e as empresas e os contatos por lote
+de 150 ids, uma linha por id. Nenhuma regra de envio, elegibilidade ou cobrança mudou, e a regra do
+recorte de negócio acima de 20 mil linhas que sai `truncado` (MIA-394) ficou como estava. Teste:
+`tests/unit/email-marketing-le-tudo.test.ts`.
 
 **O que a cerca não vê.** `rpc(...)`, o `workers/` da raiz, se o teto que existe é o certo (um
 `.limit(5000)` passa e devolve 1000) e se a ordem da paginação é estável. Esses ficam com a revisão.
@@ -362,7 +446,8 @@ a conta que cai fora é tratada como de quem saiu (não sincroniza, que é o lad
 npx vitest run tests/unit/leitura-sem-teto-em-worker-e-cron.test.ts lib/leitura/todas-as-paginas.test.ts \
   tests/unit/crons-de-proposta-leem-tudo.test.ts tests/unit/crons-de-automacao-por-tempo-leem-tudo.test.ts \
   tests/unit/crons-de-devolucao-leem-tudo.test.ts tests/unit/crons-de-catalogo-e-lembrete-leem-tudo.test.ts \
-  tests/unit/crons-e-silencio-leem-tudo.test.ts
+  tests/unit/crons-e-silencio-leem-tudo.test.ts tests/unit/sincronizacoes-leem-tudo.test.ts \
+  tests/unit/agenda-apenas-de-membros-ativos.test.ts tests/unit/sincronizacoes-leem-tudo-parte-8.test.ts
 ```
 
 ---
@@ -1268,6 +1353,8 @@ número de avisos caído), `app/api/v1/cron/report-da-plataforma/route.test.ts` 
 3. Se a fusão mexer em `components/connections/ConnectionsClient.tsx`, conferir se os botões *Reconectar* e *Gerar novo QR* ainda têm esse nome: o texto do aviso os cita.
 4. `npx vitest run lib/avisos/aviso-da-queda.test.ts app/api/v1/cron/report-da-plataforma/route.test.ts`.
 
+**A saúde (MIA-406).** A `/api/v1/health` responde `numero_de_avisos: { configurado, conectado, desde }` (informativo, não muda o `status`), lido por `lerNumeroDeAvisos` e julgado em `lib/avisos/numero-de-avisos-na-saude.ts`; protegido por `health-diz-se-o-numero-de-avisos-esta-conectado.test.ts`.
+
 **Riscos.** O texto é só em português. A rota da tela de conexões (`/app/connections`) está escrita no texto.
 
 ---
@@ -1371,7 +1458,7 @@ script (seção 3 do documento).
 | 26 | O realtime do sistema com a semente desligada | `realtime-do-sistema.md` | nenhuma | nenhum (conferência pela leitura do tenant) |
 | 27 | O batimento do vigia dos canais | `vigia-dos-canais.md` | 9168 | `vigia-dos-canais-bate-o-ponto.test.ts`, `health-diz-se-o-vigia-dos-canais-passou.test.ts`, `tests/invariants/batimento-dos-crons.test.ts` |
 | 28 | A IA de toda empresa segue a da plataforma | `ia-da-plataforma.md` | 9172 | `tests/invariants/ia-segue-a-plataforma.test.ts`, `modo-suporte-escolhe-a-ia.test.ts`, `health-diz-se-ha-empresa-sem-ia.test.ts`, `mcp-de-implantacao-ia-das-empresas.test.ts`, `ia-so-no-admin.test.ts`, `as-empresas-com-chave-propria-seguem-respondendo.test.ts`, `mcp-do-crm-sem-modelo-ao-cliente.test.ts`, `prospeccao-sem-modelo-ao-cliente.test.ts`, `agente-publicado-segue-a-plataforma.test.ts` (unidade e invariante), `prova-de-saldo-so-quem-configura-a-chave.test.tsx` |
-| 29 | Aviso da queda do número | `aviso-da-queda.md` | nenhuma | `aviso-da-queda.test.ts`, `mcp-de-implantacao-aviso-da-queda.test.ts` |
+| 29 | Aviso da queda do número | `aviso-da-queda.md` | nenhuma | `aviso-da-queda.test.ts`, `mcp-de-implantacao-aviso-da-queda.test.ts`, `health-diz-se-o-numero-de-avisos-esta-conectado.test.ts` |
 | 30 | O observador de risco lê a lista de empresas inteira | `observador-de-risco.md` | nenhuma | `risco-lista-de-empresas-le-todas-as-paginas.test.ts` |
 | 31 | O agendador espalha as rotas no minuto | `agendador-espalhado.md` | nenhuma | `agendador-espalha-as-rotas.test.ts`, `tests/shell/scheduler-entrypoint.test.sh` |
 | 32 | As fatias dos invariantes na CI | `fatias-dos-invariantes.md` | nenhuma | `fatia-por-peso.test.ts`, `invariants-majors-em-fatias.test.ts` |

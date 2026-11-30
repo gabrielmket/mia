@@ -80,6 +80,21 @@ describe("ler por lista de ids, em lotes", () => {
     expect(banco.pedidosEm("mia_obrigacoes")).toBe(3);
   });
 
+  it("o teto de páginas do lote: sai `truncado` no padrão e lê tudo com `paginasPorLote` maior (MIA-394)", async () => {
+    // 2 ids × 2.500 linhas = 5.000 linhas num lote: 5 páginas de 1000.
+    const banco = postgrestComTeto({ mia_obrigacoes: obrigacoes(2, 2_500) });
+    const consulta = (lote: string[], contagem: { count: "exact" } | undefined) =>
+      banco.cliente.from("mia_obrigacoes").select("id, lead_id", contagem).eq("organization_id", ORG).in("lead_id", lote);
+
+    const curta = await buscaEmLotesSemTeto<Linha>(idsDosNegocios(2), consulta, { paginasPorLote: 3 });
+    expect(curta.truncado).toBe(true);
+    expect(curta.data).toHaveLength(3_000);
+
+    const inteira = await buscaEmLotesSemTeto<Linha>(idsDosNegocios(2), consulta, { paginasPorLote: 5 });
+    expect(inteira).toMatchObject({ error: null, truncado: false });
+    expect(new Set(inteira.data.map((l) => l.id)).size).toBe(5_000);
+  });
+
   it("lista vazia: nenhuma ida ao banco", async () => {
     const banco = postgrestComTeto({ mia_obrigacoes: obrigacoes(10, 2) });
 
