@@ -147,7 +147,17 @@ const CONHECIDAS: readonly Conhecida[] = [
     motivo: "Os negócios ligados a UM compromisso.",
   },
   {
-    arquivo: "lib/agenda/microsoft/notificacoes.ts",
+    // FORK MIA (MIA-391): a agenda do Outlook do upstream (v1.128, #1754), no caminho dele.
+    arquivo: "lib/agenda/microsoft/sync.ts",
+    tabela: "calendar_connection_calendars",
+    quantas: 3,
+    classe: "teto natural",
+    motivo: "As agendas de UMA conexão do Outlook (`connection_id`): o catálogo de uma conta.",
+  },
+  {
+    // FORK MIA (MIA-391): a nossa agenda do Outlook mudou para `lib/agenda-mia/microsoft/`
+    // (modo conviver com a do upstream, que ficou em `lib/agenda/microsoft/`).
+    arquivo: "lib/agenda-mia/microsoft/notificacoes.ts",
     tabela: "mia_agenda_microsoft_calendarios",
     quantas: 2,
     classe: "teto natural",
@@ -613,8 +623,12 @@ function leiturasSemTeto(texto: string, arquivo: string): LeituraSemTeto[] {
  * FORK MIA (MIA-389) — e mais cinco, por arquivo e não por pasta: a varredura,
  * a leitura e a gravação dos lotes da coexistência, a rodada do histórico de
  * conversas e o aviso de falha dos leads da Meta.
+ *
+ * FORK MIA (MIA-391) — a pasta `lib/agenda/microsoft/` agora é a agenda do
+ * Outlook do upstream (só lê o ocupado); a nossa foi para `lib/agenda-mia/microsoft/`.
+ * As duas ficam no escopo.
  */
-const PASTAS_DE_SINCRONIZACAO = ["lib/agenda/google/", "lib/agenda/microsoft/"];
+const PASTAS_DE_SINCRONIZACAO = ["lib/agenda/google/", "lib/agenda/microsoft/", "lib/agenda-mia/microsoft/"];
 const ARQUIVOS_DE_SINCRONIZACAO = new Set([
   "lib/channels/aviso-do-agendador.ts",
   "lib/channels/historico/quedas.ts",
@@ -674,7 +688,9 @@ describe("worker e cron não leem sem teto (MIA-340)", () => {
     expect(relativos).toContain(`${CRON}/risk-watcher/route.ts`);
     // MIA-385: e as sincronizações fora de worker e cron.
     expect(relativos).toContain("lib/agenda/google/membros.ts");
-    expect(relativos).toContain("lib/agenda/microsoft/notificacoes.ts");
+    expect(relativos).toContain("lib/agenda-mia/microsoft/notificacoes.ts");
+    // MIA-391: e a agenda do Outlook do upstream, no caminho dele.
+    expect(relativos).toContain("lib/agenda/microsoft/sync.ts");
     for (const arquivo of ARQUIVOS_DE_SINCRONIZACAO) expect(relativos).toContain(arquivo);
     // MIA-394: e os públicos de campanha.
     for (const arquivo of ARQUIVOS_DE_PUBLICO) expect(relativos).toContain(arquivo);
