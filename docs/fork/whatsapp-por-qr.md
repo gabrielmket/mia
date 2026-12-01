@@ -157,9 +157,29 @@ ninguém. Se a volta não reabrir as sessões, é QR de novo nos números.
 
 ## MCP de plataforma
 
-Não se aplica. A imagem, a versão e o relógio não são configuração de empresa, e o aviso é estado da
-plataforma, lido pela `/health` (pública, sem segredo), que a ronda já consulta. O mesmo critério do
-batimento do vigia (`vigia-dos-canais.md`).
+A imagem, a versão e o relógio não são configuração de empresa: não têm ferramenta de escrita. O
+aviso é estado da plataforma, lido pela `/health` (pública, sem segredo), que a ronda já consulta.
+
+A `/health` diz QUANTOS números estão fora, nunca QUAIS. Para saber qual empresa, a ronda lia
+`channel_sessions` com SQL escrito na hora e a chave de serviço. Desde a MIA-458 isso é a ferramenta
+de leitura **`plataforma_ver_numeros_fora_do_ar`** (`lib/mcp-plataforma/ferramentas/numeros-fora-do-ar.ts`,
+leitura em `lib/channels/numeros-fora-do-ar.ts`):
+
+- **Uma régua só.** O recorte é o da saúde (número por QR, já pareado, não arquivado) e cada número
+  passa por `julgarNumeroPorQr`, a mesma função que o bloco `canais` usa para `fora_ha_10_min` e
+  `em_laco_sem_qr`. O piscar de todo deploy não aparece, pela mesma espera de 10 min.
+- **Só empresas operantes, sem as de demonstração.** O número fora numa empresa cortada sai só na
+  contagem `deixados_de_fora`. Pedir uma delas por `organization_id` recusa e diz por quê.
+- **Por número:** a empresa (id e nome), o apelido do canal, o telefone só com os 4 últimos dígitos, o
+  `estado`, `em_laco_sem_qr`, `fora_desde`, `minutos_fora`, `numero_de_avisos` e `aviso_da_queda`.
+- **`aviso_da_queda.saiu`** = a marca `numero_do_cliente_caiu:<sessão>` do aviso da queda (MIA-48) é
+  posterior ao começo desta queda. O aviso não sai para `STARTING`, para o número de avisos, nem para
+  empresa sem grupo ou com o aviso desligado: aí fica `false`, que é a verdade (o cliente não sabe).
+  Uma sessão sem relógio cujo status trocou entre dois estados de fora depois do recado pode dar
+  `false` com o recado dado: o carimbo é a melhor idade que existe para ela.
+- **Filtros:** `organization_id` e `desde` (ISO 8601; só as quedas começadas a partir dele).
+- **Só lê.** Nunca devolve o telefone inteiro nem conversa, e não religa nada: religar sessão parada é
+  do `session-reconciler` do worker.
 
 ## Testes
 
@@ -174,3 +194,6 @@ batimento do vigia (`vigia-dos-canais.md`).
 - `tests/unit/waha-da-producao-fixado-e-com-versao-viva.test.ts`: a compose e o e2e com a mesma
   referência e digest; a compose com `${WAHA_NOWEB_WA_VERSION:-auto-web}` e o e2e com `auto-web`.
 - `tests/unit/carimbo-do-status-so-muda-quando-muda.test.ts` (do upstream #5528).
+- `tests/unit/mcp-de-implantacao-numeros-fora-do-ar.test.ts` (MIA-458): a ferramenta pelo servidor
+  inteiro, com dado fictício: demonstração e suspensa fora, telefone cortado, deploy não conta, o
+  recado de uma queda anterior não vale, e a lista fecha com a contagem do `canais`.

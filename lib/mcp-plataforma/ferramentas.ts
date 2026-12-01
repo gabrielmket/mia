@@ -80,6 +80,8 @@ import { FERRAMENTAS_DE_IMPORTACAO } from "./importacao";
 import { FERRAMENTAS_DA_IA_DAS_EMPRESAS } from "./ferramentas/ia-das-empresas";
 // FORK MIA (MIA-309): o teto de IA de uma empresa (`ai_budgets`).
 import { FERRAMENTAS_DO_TETO_DE_IA } from "./ferramentas/teto-de-ia";
+// FORK MIA (MIA-458): os números de cliente fora do ar em todas as empresas, só leitura (docs/fork/whatsapp-por-qr.md).
+import { FERRAMENTAS_DOS_NUMEROS_FORA_DO_AR } from "./ferramentas/numeros-fora-do-ar";
 import type { FerramentaDePlataforma } from "./tipos";
 
 export type { ContextoDaFerramenta, FerramentaDePlataforma } from "./tipos";
@@ -147,6 +149,8 @@ export const FERRAMENTAS: readonly FerramentaDePlataforma[] = [
   ...FERRAMENTAS_DA_IA_DAS_EMPRESAS,
   // FORK MIA (MIA-309): o teto de IA de uma empresa, com a regra do PATCH de /api/v1/ai/budget; só no token do Gabriel (docs/fork/mcp-de-implantacao.md)
   ...FERRAMENTAS_DO_TETO_DE_IA,
+  // FORK MIA (MIA-458): os números por QR fora do ar em cada empresa operante, pela régua do `canais` da /health; só lê, nunca religa (docs/fork/whatsapp-por-qr.md)
+  ...FERRAMENTAS_DOS_NUMEROS_FORA_DO_AR,
 ];
 
 export const FERRAMENTA_POR_NOME = new Map(FERRAMENTAS.map((f) => [f.name, f]));

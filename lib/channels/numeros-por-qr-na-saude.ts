@@ -165,6 +165,29 @@ function maiorGrupoNaJanela(instantes: number[], janelaMs: number): number {
   return maior;
 }
 
+/** O que a régua diz de UM número que conta como fora do ar. */
+export interface NumeroForaJulgado {
+  /** O começo da queda, em ms: o relógio nosso, ou o carimbo do upstream quando não há relógio. */
+  desde: number;
+  /** Em `STARTING`/`FAILED` sem ter mostrado QR no episódio: o retrato da versão recusada. */
+  emLacoSemQr: boolean;
+}
+
+/**
+ * A régua de UM número: `null` quando ele não conta (de pé, fora há menos da
+ * espera, ou sem data nenhuma). É a mesma conta do bloco `canais` da saúde e da
+ * ferramenta `plataforma_ver_numeros_fora_do_ar` (MIA-458), para os dois nunca
+ * discordarem do que é "fora do ar". Pura.
+ */
+export function julgarNumeroPorQr(l: LinhaDoNumeroPorQr, agora: Date): NumeroForaJulgado | null {
+  if (l.status === CONECTADO) return null;
+  // Sem nenhuma data, a idade é desconhecida: conta como fora, nunca como
+  // "fora há 10 min". Acusar sem saber a idade acenderia o alarme a cada deploy.
+  const desde = msOuNull(l.mia_fora_desde) ?? msOuNull(l.last_status_change_at);
+  if (desde === null || desde > agora.getTime() - ESPERA_ANTES_DE_CONTAR_MIN * 60_000) return null;
+  return { desde, emLacoSemQr: ESTADOS_DO_LACO.has((l.status ?? "").toUpperCase()) && !l.mia_qr_no_episodio };
+}
+
 /** A leitura julgada. Pura. */
 export function avaliarNumerosPorQr(leitura: LeituraDosNumerosPorQr, agora: Date): EstadoDosCanais {
   if ("falha" in leitura) {
@@ -180,7 +203,6 @@ export function avaliarNumerosPorQr(leitura: LeituraDosNumerosPorQr, agora: Date
       motivo: leitura.falha,
     };
   }
-  const limite = agora.getTime() - ESPERA_ANTES_DE_CONTAR_MIN * 60_000;
   const linhas = leitura.linhas;
   const conectados = linhas.filter((l) => l.status === CONECTADO).length;
   const foraLinhas = linhas.filter((l) => l.status !== CONECTADO);
@@ -188,12 +210,10 @@ export function avaliarNumerosPorQr(leitura: LeituraDosNumerosPorQr, agora: Date
   const inicioDasQuedasLongas: number[] = [];
   let emLaco = 0;
   for (const l of foraLinhas) {
-    // Sem nenhuma data, a idade é desconhecida: conta como fora, nunca como
-    // "fora há 10 min". Acusar sem saber a idade acenderia o alarme a cada deploy.
-    const desde = msOuNull(l.mia_fora_desde) ?? msOuNull(l.last_status_change_at);
-    if (desde === null || desde > limite) continue;
-    inicioDasQuedasLongas.push(desde);
-    if (ESTADOS_DO_LACO.has((l.status ?? "").toUpperCase()) && !l.mia_qr_no_episodio) emLaco++;
+    const julgado = julgarNumeroPorQr(l, agora);
+    if (julgado === null) continue;
+    inicioDasQuedasLongas.push(julgado.desde);
+    if (julgado.emLacoSemQr) emLaco++;
   }
 
   const caidosJuntos = maiorGrupoNaJanela(inicioDasQuedasLongas, JANELA_DA_QUEDA_JUNTA_MIN * 60_000);
