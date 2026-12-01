@@ -1419,6 +1419,30 @@ script (seção 3 do documento).
 
 ---
 
+### 33. A marca padrão desenha a MIA · [`marca-padrao.md`](marca-padrao.md)
+**O que faz.** Com a marca do produto em vigor (nome "MIA" e nenhum logo, inclusive quando a leitura da
+marca falha), a aba, os ícones do app instalado, a barra lateral, a fachada e o onboarding desenham o
+símbolo e o logotipo da MIA, nunca o "D" do Deskcomm. O `/icon` leva a versão do desenho na URL
+(MIA-437). **Migrations** nenhuma. **Mora em** `lib/branding/desenho.ts` (arquivo do upstream, reescrito)
+e `docs/brand/mia-*.svg`.
+
+**Pontos de encaixe** (todos `FORK MIA (MIA-437)`): do upstream, `lib/branding/desenho.ts`,
+`components/branding/MarcaDoProduto.tsx`, `app/icon.tsx`, `lib/branding/icone-do-app.tsx`,
+`lib/branding/icone.ts` (`ICONE_DESENHADO`) e os testes `marca-do-produto.test.tsx` e
+`branding-icone-da-aba.test.ts`.
+
+**Protege.** `marca-padrao-e-a-da-mia.test.ts` (o "M" por extenso, nada do "D", do `modulo` ou da sálvia,
+e os PNGs de verdade com a leitura da marca falhando).
+
+**Conferir.**
+1. `git grep -n "M26 108V43" -- lib app components` não acha nada (é o começo do "D" do upstream).
+2. `npx vitest run tests/unit/marca-padrao-e-a-da-mia.test.ts tests/unit/marca-do-produto.test.tsx tests/unit/branding-icone-da-aba.test.ts`.
+
+**Riscos.** Se o upstream redesenhar a marca dele, o conflito cai em `desenho.ts` e nos três arquivos que
+desenham: fique com o lado da MIA.
+
+---
+
 ## Tabela final: por função, o documento, as migrations e os testes principais
 
 | # | função | documento | migrations | testes principais |
@@ -1455,6 +1479,7 @@ script (seção 3 do documento).
 | 30 | O observador de risco lê a lista de empresas inteira | `observador-de-risco.md` | nenhuma | `risco-lista-de-empresas-le-todas-as-paginas.test.ts` |
 | 31 | O agendador espalha as rotas no minuto | `agendador-espalhado.md` | nenhuma | `agendador-espalha-as-rotas.test.ts`, `tests/shell/scheduler-entrypoint.test.sh` |
 | 32 | As fatias dos invariantes na CI | `fatias-dos-invariantes.md` | nenhuma | `fatia-por-peso.test.ts`, `invariants-majors-em-fatias.test.ts` |
+| 33 | A marca padrão desenha a MIA | `marca-padrao.md` | nenhuma | `marca-padrao-e-a-da-mia.test.ts`, `marca-do-produto.test.tsx`, `branding-icone-da-aba.test.ts` |
 
 Função nova do fork: crie `docs/fork/<nome>.md`, e **no mesmo PR** acrescente aqui a sua seção e a sua
 linha na tabela. A cerca acima reprova o PR que esquecer.
