@@ -25,6 +25,9 @@ marca falha, porque `marcaDaSaida` (`lib/branding/saida.ts`) cai no padrão do p
   `/icon?v=<versão>`, e a versão é uma impressão da geometria (`versaoDoSimbolo`, em `desenho.ts`).
   O navegador guarda o favicon por URL; sem isso, quem viu o "D" continuaria com ele. A próxima troca
   de arte muda a versão sozinha. A rota e o caminho público continuam `/icon`.
+- **O ícone das notificações (MIA-445).** Sem foto do contato, o aviso do navegador
+  (`lib/notifications/emit.ts`) usa o mesmo `ICONE_DESENHADO`, e não um `/icon` escrito à mão. Sem
+  isso, o aviso mostraria o "D" que ficou no cache depois de a aba já ter trocado.
 - **Os SVGs.** `docs/brand/mia-icon.svg`, `docs/brand/mia-logo.svg` e `docs/brand/mia-logo-dark.svg`
   são a fonte do `desenho.ts`. Os `deskcomm-*.svg` ficam porque os READMEs do upstream os usam.
 
@@ -33,12 +36,12 @@ marca falha, porque `marcaDaSaida` (`lib/branding/saida.ts`) cai no padrão do p
 - A regra de quando o desenho aparece (`marcaEhADoProduto`) e tudo que é configuração em
   `/admin/marca` (nome, cor, logo, arquivo do ícone da aba). Com um logo configurado, a aba mostra a
   inicial "M" sobre a cor de destaque, como antes.
-- O ícone das notificações (`lib/notifications/emit.ts`) continua pedindo `/icon` sem versão.
 
 ## Pontos de encaixe no upstream (`FORK MIA (MIA-437)`)
 
 `lib/branding/desenho.ts` (o arquivo inteiro), `components/branding/MarcaDoProduto.tsx`,
-`app/icon.tsx`, `lib/branding/icone-do-app.tsx`, `lib/branding/icone.ts` (`ICONE_DESENHADO`) e os
+`app/icon.tsx`, `lib/branding/icone-do-app.tsx`, `lib/branding/icone.ts` (`ICONE_DESENHADO`),
+`lib/notifications/emit.ts` (o ícone padrão do aviso) e os
 testes do upstream `tests/unit/marca-do-produto.test.tsx` e `tests/unit/branding-icone-da-aba.test.ts`.
 Numa fusão que mexa em qualquer um deles, fique com o lado da MIA no desenho.
 
@@ -47,11 +50,13 @@ Numa fusão que mexa em qualquer um deles, fique com o lado da MIA no desenho.
 `tests/unit/marca-padrao-e-a-da-mia.test.ts`, arquivo nosso: a geometria do "M" está escrita nele
 por extenso (não importada do `desenho.ts`), nenhum dos arquivos que desenham a marca pode ter o "D",
 o `modulo` ou a sálvia do upstream, e os PNGs de verdade (`/icon` e os quatro do app), com a leitura da
-marca falhando, têm de sair grafite e menta.
+marca falhando, têm de sair grafite e menta. `lib/notifications/emit.test.ts` reprova se o aviso sem
+foto voltar a pedir `/icon` sem versão.
 
 ```bash
 npx vitest run tests/unit/marca-padrao-e-a-da-mia.test.ts tests/unit/marca-do-produto.test.tsx \
-  tests/unit/branding-icone-da-aba.test.ts tests/unit/branding-icone-do-app.test.ts
+  tests/unit/branding-icone-da-aba.test.ts tests/unit/branding-icone-do-app.test.ts \
+  lib/notifications/emit.test.ts
 ```
 
 No contêiner do time, rode com `NODE_ENV=test`: o ambiente vem com `NODE_ENV=production`, e aí os
