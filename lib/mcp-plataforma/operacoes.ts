@@ -104,7 +104,10 @@ export const OPERACOES: readonly OperacaoDePlataforma[] = [
       "gastando IA, até alguém perceber. " +
       // FORK MIA (.109): o produto no negócio.
       "E a palavra do produto no negócio e as duas opções do funil: ligar \"pedir o produto no ganho\" faz a equipe deixar " +
-      "de fechar como ganho o negócio sem item, e esconder o valor recorrente passa a contar o funil como avulso nas metas.",
+      "de fechar como ganho o negócio sem item, e esconder o valor recorrente passa a contar o funil como avulso nas metas. " +
+      // FORK MIA (MIA-424): a tabela de valores de negociação (9386).
+      "E a tabela de valores de negociação (valor de partida e valor limite por procedimento): hoje nenhum agente a lê, " +
+      "mas quando a negociação pelo agente chegar, um limite errado gravado aqui vira o preço que o agente aceita.",
   },
   {
     chave: "colocar_no_ar",

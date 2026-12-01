@@ -80,6 +80,8 @@ import { FERRAMENTAS_DE_IMPORTACAO } from "./importacao";
 import { FERRAMENTAS_DA_IA_DAS_EMPRESAS } from "./ferramentas/ia-das-empresas";
 // FORK MIA (MIA-309): o teto de IA de uma empresa (`ai_budgets`).
 import { FERRAMENTAS_DO_TETO_DE_IA } from "./ferramentas/teto-de-ia";
+// FORK MIA (MIA-424): a tabela de valores de negociação do upstream (9386).
+import { FERRAMENTAS_DA_TABELA_DE_VALORES } from "./ferramentas/tabela-de-valores";
 import type { FerramentaDePlataforma } from "./tipos";
 
 export type { ContextoDaFerramenta, FerramentaDePlataforma } from "./tipos";
@@ -147,6 +149,8 @@ export const FERRAMENTAS: readonly FerramentaDePlataforma[] = [
   ...FERRAMENTAS_DA_IA_DAS_EMPRESAS,
   // FORK MIA (MIA-309): o teto de IA de uma empresa, com a regra do PATCH de /api/v1/ai/budget; só no token do Gabriel (docs/fork/mcp-de-implantacao.md)
   ...FERRAMENTAS_DO_TETO_DE_IA,
+  // FORK MIA (MIA-424): a tabela de valores de negociação (9386): ver, criar pelo nome e importar as linhas com a prévia, pela porta do upstream (docs/fork/mcp-de-implantacao.md)
+  ...FERRAMENTAS_DA_TABELA_DE_VALORES,
 ];
 
 export const FERRAMENTA_POR_NOME = new Map(FERRAMENTAS.map((f) => [f.name, f]));

@@ -507,6 +507,11 @@ export const FORA_DA_LISTA: readonly { arquivo: string; motivo: string }[] = [
       "helper privado `comoIso` do adaptador `pg` da pausa por outra conversa: normaliza na leitura da linha para o contrato string `desde`, que só é mostrado (quem atende desde quando) e não decide nada",
   },
   {
+    arquivo: "lib/implantacao/tabela-de-valores.ts",
+    motivo:
+      "helper privado `iso` da leitura da tabela de valores pelo MCP de plataforma: põe o `created_at` da tabela e das importações em texto só para mostrar na resposta (quando foi criada, quando foi importada); não decide nada",
+  },
+  {
     arquivo: "lib/mcp-plataforma/importacao/negocios.ts",
     motivo:
       "helper privado `comoTexto` da reexecução da importação: iguala a forma de uma coluna `date` (e do `bigint`) entre PostgREST e `pg` só para comparar havia × veio; não é `timestamptz` nem decide prazo",
