@@ -25,8 +25,8 @@ marca falha, porque `marcaDaSaida` (`lib/branding/saida.ts`) cai no padrão do p
   `/icon?v=<versão>`, e a versão é uma impressão da geometria (`versaoDoSimbolo`, em `desenho.ts`).
   O navegador guarda o favicon por URL; sem isso, quem viu o "D" continuaria com ele. A próxima troca
   de arte muda a versão sozinha. A rota e o caminho público continuam `/icon`.
-- **Os SVGs.** `docs/brand/mia-icon.svg`, `mia-logo.svg` e `mia-logo-dark.svg` são a fonte do
-  `desenho.ts`. Os `deskcomm-*.svg` ficam porque os READMEs do upstream os usam.
+- **Os SVGs.** `docs/brand/mia-icon.svg`, `docs/brand/mia-logo.svg` e `docs/brand/mia-logo-dark.svg`
+  são a fonte do `desenho.ts`. Os `deskcomm-*.svg` ficam porque os READMEs do upstream os usam.
 
 ## O que não mudou
 
