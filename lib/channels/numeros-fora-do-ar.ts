@@ -56,7 +56,7 @@ import {
 /** As colunas da régua da saúde, mais o que diz QUAL número é. O telefone inteiro não sai daqui. */
 const COLUNAS = `id,organization_id,display_name,phone_number,e_numero_de_avisos,${COLUNAS_DOS_NUMEROS_POR_QR_NA_SAUDE}`;
 
-/** Quantos ids ou chaves vão em cada `.in(...)`. */
+/** Quantos ids ou chaves vão em cada `.in(...)`: no máximo uma linha por id ou chave, o teto de cada leitura. */
 const LOTE = 100;
 
 interface LinhaDaSessao {
@@ -130,7 +130,8 @@ async function lerEmpresas(admin: SupabaseClient, ids: string[]): Promise<Map<st
     const { data, error } = await admin
       .from("organizations")
       .select("id,display_name,status,demonstracao")
-      .in("id", lote);
+      .in("id", lote)
+      .limit(lote.length);
     if (error) throw new Error(`não consegui ler as empresas: ${error.message}`);
     for (const e of (data ?? []) as LinhaDaEmpresa[]) porId.set(e.id, e);
   }
@@ -146,7 +147,8 @@ async function lerAvisosDaQueda(admin: SupabaseClient, sessoes: string[]): Promi
       const { data, error } = await admin
         .from("platform_avisos_enviados")
         .select("chave,enviado_em")
-        .in("chave", lote);
+        .in("chave", lote)
+        .limit(lote.length);
       if (error) return null;
       for (const m of (data ?? []) as Array<{ chave: string; enviado_em: string }>) {
         const id = sessaoDaChave.get(m.chave);
