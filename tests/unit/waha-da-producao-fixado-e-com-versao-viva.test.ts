@@ -7,8 +7,10 @@
  *
  *  - o WAHA da produção (`docker-compose.easypanel.yml`, serviços `waha` e
  *    `raio-x-leitor`) é fixado por tag E digest, os dois com a MESMA referência;
- *  - os dois declaram `WAHA_NOWEB_WA_VERSION: auto-web` no `environment` (o
- *    WAHA busca a versão viva a cada início; existe desde a 2026.8.1);
+ *  - os dois declaram `WAHA_NOWEB_WA_VERSION: ${WAHA_NOWEB_WA_VERSION:-auto-web}`
+ *    no `environment`, na forma do upstream #5549 (o WAHA busca a versão viva a
+ *    cada início; existe desde a 2026.8.1). Uma linha no Environment fixa a
+ *    versão; sem ela, vale o `auto-web`;
  *  - o job de QR do e2e sobe a MESMA referência e repassa a variável. É ele que
  *    prova, na CI, que a imagem da produção mostra QR.
  *
@@ -54,12 +56,14 @@ describe("o WAHA da produção (docker-compose.easypanel.yml)", () => {
     );
   });
 
-  it("⭐ os dois buscam a versão do WhatsApp Web a cada início, no `environment` (que vence o .env)", () => {
+  it("⭐ os dois buscam a versão do WhatsApp Web a cada início, salvo versão fixada no Environment", () => {
     for (const servico of ["waha", "raio-x-leitor"]) {
       const bloco = blocoDoServico(servico);
       const ambiente = bloco.slice(bloco.indexOf("    environment:"));
       expect(ambiente, `${servico}: sem environment`).toContain("    environment:");
-      expect(ambiente, `${servico}: sem WAHA_NOWEB_WA_VERSION: auto-web`).toMatch(/^ {6}WAHA_NOWEB_WA_VERSION: auto-web\s*$/m);
+      expect(ambiente, `${servico}: sem WAHA_NOWEB_WA_VERSION: \${WAHA_NOWEB_WA_VERSION:-auto-web}`).toMatch(
+        /^ {6}WAHA_NOWEB_WA_VERSION: \$\{WAHA_NOWEB_WA_VERSION:-auto-web\}\s*$/m,
+      );
     }
   });
 });

@@ -175,9 +175,10 @@ services:
       # desde a 2026.8.1). Busca que falha (15 s) ou que traz versão menor que a
       # embutida: vale a embutida. A busca é UMA por início do contêiner; se o
       # WhatsApp subir a mínima com ele de pé, reiniciar o `waha` resolve.
-      # ATENÇÃO: o `environment` vence o `env_file`. Uma linha
-      # WAHA_NOWEB_WA_VERSION no Environment do EasyPanel deixa de valer aqui.
-      WAHA_NOWEB_WA_VERSION: auto-web
+      # Na forma do upstream #5549: uma linha WAHA_NOWEB_WA_VERSION no
+      # Environment do EasyPanel (ex.: `2.3000.x`) fixa a versão e vence o
+      # `auto-web`; vazia ou ausente, vale o `auto-web`.
+      WAHA_NOWEB_WA_VERSION: ${WAHA_NOWEB_WA_VERSION:-auto-web}
     volumes:
       - waha-data:/app/.sessions
       - waha-media:/app/.media
@@ -218,7 +219,7 @@ services:
       # O áudio baixado para a transcrição sai do disco em 3 minutos (o padrão).
       WHATSAPP_FILES_LIFETIME: "180"
       # A versão do WhatsApp Web buscada a cada início, como no `waha` (MIA-440).
-      WAHA_NOWEB_WA_VERSION: auto-web
+      WAHA_NOWEB_WA_VERSION: ${WAHA_NOWEB_WA_VERSION:-auto-web}
     volumes:
       - raio-x-data:/app/.sessions
       - raio-x-media:/app/.media

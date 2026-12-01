@@ -1441,7 +1441,8 @@ responde `canais` (só contagens) com `alerta` quando vários números caem junt
 4. `npx vitest run lib/channels/numeros-por-qr-na-saude.test.ts app/api/v1/health/health-diz-se-os-numeros-por-qr-cairam.test.ts tests/unit/waha-da-producao-fixado-e-com-versao-viva.test.ts`.
 
 **Riscos.** A busca da versão é uma por início do contêiner: se o WhatsApp subir a mínima com o WAHA de pé, só
-reiniciar o `waha` resolve (o `alerta` é o que avisa). Um `WAHA_IMAGE` no Environment vence a referência da compose.
+reiniciar o `waha` resolve (o `alerta` é o que avisa). Um `WAHA_IMAGE` no Environment vence a referência da compose,
+e um `WAHA_NOWEB_WA_VERSION` no Environment fixa a versão no lugar do `auto-web`.
 
 ---
 

@@ -34,7 +34,8 @@ ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.10.1@sha256:2fc1787ddbd343ed2e7d59482
 
 ## 2. A versão do WhatsApp Web buscada a cada início
 
-`WAHA_NOWEB_WA_VERSION: auto-web` no `environment` dos dois serviços. Lido na doc da NOWEB e no código
+`WAHA_NOWEB_WA_VERSION: ${WAHA_NOWEB_WA_VERSION:-auto-web}` no `environment` dos dois serviços, na
+forma do upstream #5549. O job de QR do e2e usa `auto-web` direto. Lido na doc da NOWEB e no código
 do WAHA (`src/core/config/NowebEngineConfigService.ts`, tag 2026.10.1):
 
 - `auto-web` existe desde a 2026.8.1. A 2026.7.2 não o conhece: ela registra "invalid format" e
@@ -45,9 +46,9 @@ do WAHA (`src/core/config/NowebEngineConfigService.ts`, tag 2026.10.1):
 - A busca é **uma por início do contêiner** (o valor fica guardado no processo). Se o WhatsApp subir
   a mínima com o WAHA de pé, os números caem de novo e **reiniciar o `waha` resolve**. O aviso da
   seção 3 é o que diz que é hora disso.
-- **O `environment` da compose vence o `env_file` (.env).** A linha
-  `WAHA_NOWEB_WA_VERSION=2.3000.1056653580` posta no Environment do EasyPanel na emergência deixa de
-  valer quando esta compose entrar, e deve ser apagada depois.
+- **Uma linha no Environment fixa a versão e vence o `auto-web`.** Enquanto a linha
+  `WAHA_NOWEB_WA_VERSION=2.3000.1056653580` posta no Environment do EasyPanel na emergência existir,
+  é ela que vale. O `auto-web` passa a valer quando o Gabriel apagar essa linha.
 
 ## 3. O aviso: números que caem juntos ou ficam em laço sem QR
 
@@ -138,11 +139,11 @@ prova o QR.
 
 ## Plano de volta
 
-Imagem 2026.7.2 com a versão fixa, no lugar da referência nova nos dois serviços:
+Imagem 2026.7.2 e a versão fixa de novo no Environment do EasyPanel, sem mexer no resto da compose:
 
 ```
-image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.7.2}
-WAHA_NOWEB_WA_VERSION: 2.3000.<a versão aceita no dia>
+WAHA_IMAGE=devlikeapro/waha:latest-2026.7.2
+WAHA_NOWEB_WA_VERSION=2.3000.<a versão aceita no dia>
 ```
 
 (A 2026.7.2 não conhece o `auto-web`; com ele, ela anunciaria a embutida, que leva 405.)
@@ -171,5 +172,5 @@ batimento do vigia (`vigia-dos-canais.md`).
   laço, fecha na volta, marca o QR, ignora UPDATE sem status, nasce aberto; a função fechada para
   `anon` e `authenticated`.
 - `tests/unit/waha-da-producao-fixado-e-com-versao-viva.test.ts`: a compose e o e2e com a mesma
-  referência, digest e `auto-web`.
+  referência e digest; a compose com `${WAHA_NOWEB_WA_VERSION:-auto-web}` e o e2e com `auto-web`.
 - `tests/unit/carimbo-do-status-so-muda-quando-muda.test.ts` (do upstream #5528).
