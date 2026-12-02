@@ -152,6 +152,11 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
       "o preço do setup é só do painel, o MCP não mexe nele (docs/fork/mcp-de-implantacao.md, 'O rastro de cada mudança de plano')",
   },
   "admin/raio-x": { classe: "ferramenta", ferramentas: ["plataforma_criar_raio_x"] },
+  "admin/raio-x/[id]/desconectar": {
+    classe: "credencial",
+    motivo:
+      "derrubar a conexão do aparelho do dono agora (logout e sessão apagada no leitor): o par de conectar (como channel-sessions/[id])",
+  },
   "admin/raio-x/[id]/encerrar": {
     classe: "ferramenta",
     ferramentas: ["plataforma_encerrar_raio_x"],
@@ -159,6 +164,11 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "admin/raio-x/[id]/ler-de-novo": {
     classe: "ferramenta",
     ferramentas: ["plataforma_reler_raio_x"],
+  },
+  "admin/raio-x/[id]/link-de-conexao": {
+    classe: "credencial",
+    motivo:
+      "o link para o dono conectar o número ao raio-X: o código troca e o anterior deixa de valer (conectar número, como channel-sessions/[id]/pairing-code)",
   },
   "admin/raio-x/[id]/link-do-dono": {
     classe: "ferramenta",
@@ -1135,24 +1145,22 @@ export function julgarCoberturaDasRotas(entrada: {
  * DIMINUI: rota que ganha classe sai daqui, e o teto do teste desce junto.
  */
 export const AINDA_SEM_CLASSE: readonly string[] = [
-  "admin/ai-saldo",
-  "admin/ai-saldo/[id]",
+  "admin/ai-saldo", // pede decisão (dinheiro: o livro do saldo de IA e a cotação do dólar da instalação)
+  "admin/ai-saldo/[id]", // pede decisão (dinheiro: apaga um lançamento do livro do saldo de IA)
   "admin/cadastro-incorporado", // espera a MIA-402
   "admin/cadastro-incorporado/numeros", // espera a MIA-402
-  "admin/cobranca/comissao",
+  "admin/cobranca/comissao", // pede decisão (dinheiro: a alíquota e o calendário do repasse aos parceiros)
   "admin/cobranca/nota-fiscal", // pede decisão
-  "admin/cobranca/regua",
-  "admin/fila-morta",
+  "admin/cobranca/regua", // pede decisão (quantos dias de atraso até suspender o cliente)
+  "admin/fila-morta", // pede decisão (o agente responde agora mensagens de horas atrás)
   "admin/impersonate/end", // pede decisão
-  "admin/incidents/[id]/resolve",
-  "admin/numero-de-avisos",
-  "admin/numero-de-avisos/origem",
-  "admin/numero-de-avisos/report",
+  "admin/incidents/[id]/resolve", // lacuna
+  "admin/numero-de-avisos", // pede decisão (o número que manda os avisos a todos os clientes)
+  "admin/numero-de-avisos/origem", // pede decisão (o número que manda os avisos ao grupo do cliente)
+  "admin/numero-de-avisos/report", // lacuna
   "admin/platform-admins", // pede decisão
-  "admin/raio-x/[id]",
-  "admin/raio-x/[id]/desconectar",
-  "admin/raio-x/[id]/link-de-conexao",
-  "admin/repasses/extratos",
+  "admin/raio-x/[id]", // lacuna
+  "admin/repasses/extratos", // pede decisão (manda e-mail ao parceiro)
   "admin/tenants/[id]/agencia", // pede decisão
   "admin/tenants/[id]/impersonate", // pede decisão
   "admin/tenants/[id]/reactivate", // pede decisão
@@ -1185,24 +1193,24 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "agenda/servicos/atualizar",
   "agenda/tipos",
   "agenda/tipos/reativar",
-  "ai/agents/[id]/duplicate",
-  "ai/agents/[id]/proposals/[pid]/apply",
-  "ai/agents/[id]/reconcile",
-  "ai/agents/[id]/versions/[vid]/test",
-  "ai/followup-flows/[id]/rollback",
-  "ai/knowledge/busca",
-  "ai/knowledge/provedor",
-  "ai/knowledge/reindex-all",
-  "ai/knowledge/sources/[id]/reindex",
-  "ai/knowledge/sources/[id]/texto",
-  "ai/memory/entries/[id]",
-  "ai/pacing/teto-de-respostas",
-  "ai/skills/[name]/install",
-  "ai/skills/[name]/restore",
-  "ai/skills/import",
-  "ai/style-adjustments",
-  "ai/voz",
-  "ai/voz/preview",
+  "ai/agents/[id]/duplicate", // lacuna
+  "ai/agents/[id]/proposals/[pid]/apply", // pede decisão (publica a versão nova do agente)
+  "ai/agents/[id]/reconcile", // pede decisão (põe o agente no ar)
+  "ai/agents/[id]/versions/[vid]/test", // pede decisão (gasta IA no saldo real da conta)
+  "ai/followup-flows/[id]/rollback", // pede decisão (volta a versão de um fluxo ligado)
+  "ai/knowledge/busca", // lacuna (só registra a busca)
+  "ai/knowledge/provedor", // pede decisão (escolha de IA: a família da base)
+  "ai/knowledge/reindex-all", // lacuna
+  "ai/knowledge/sources/[id]/reindex", // lacuna
+  "ai/knowledge/sources/[id]/texto", // lacuna
+  "ai/memory/entries/[id]", // lacuna
+  "ai/pacing/teto-de-respostas", // pede decisão (muda o envio)
+  "ai/skills/[name]/install", // pede decisão (vale para todo agente)
+  "ai/skills/[name]/restore", // pede decisão (vale para todo agente)
+  "ai/skills/import", // pede decisão (vale para todo agente)
+  "ai/style-adjustments", // pede decisão (muda o texto que sai)
+  "ai/voz", // pede decisão (escolha de IA: a voz e o modelo)
+  "ai/voz/preview", // lacuna (não grava: a prévia da voz)
   "assistente/chamados",
   "assistente/chat",
   "assistente/empresa",
@@ -1240,8 +1248,8 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "carteira/compras/[id]/conferir", // pede decisão
   "channel-sessions/[id]/ai-access", // pede decisão
   "channel-sessions/[id]/groups", // pede decisão
-  "channel-sessions/[id]/historico",
-  "channel-sessions/[id]/negocio-da-conversa",
+  "channel-sessions/[id]/historico", // pede decisão (cria contatos em volume, com teto de custo)
+  "channel-sessions/[id]/negocio-da-conversa", // lacuna (ferramenta só no #202)
   "channels/graph-partner/templates", // pede decisão
   "channels/partner/templates", // pede decisão
   "channels/templates/[id]", // pede decisão
@@ -1325,15 +1333,15 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "relatorios/valores", // lacuna (não grava: os valores de um filtro do editor)
   "servicos", // lacuna
   "servicos/[id]", // lacuna
-  "settings/agenda-apresentacao",
-  "settings/art15",
-  "settings/campanhas",
-  "settings/catalogo",
-  "settings/links-de-contato",
-  "settings/proposal-templates/[slug]",
-  "settings/proposals",
-  "settings/prospeccao",
-  "settings/sons",
+  "settings/agenda-apresentacao", // lacuna
+  "settings/art15", // lacuna
+  "settings/campanhas", // pede decisão (o ritmo do envio)
+  "settings/catalogo", // pede decisão (a IA passa a apresentar o catálogo)
+  "settings/links-de-contato", // lacuna (ferramenta só no #202)
+  "settings/proposal-templates/[slug]", // lacuna
+  "settings/proposals", // pede decisão (as condições e o aviso no WhatsApp)
+  "settings/prospeccao", // pede decisão (o texto da abordagem)
+  "settings/sons", // lacuna
   "system/agent",
   "system/relogio/tick",
   "system/update",
