@@ -1,0 +1,275 @@
+# O RELÓGIO ADIANTADO: a suíte sem banco com o `Date` 14 dias à frente, toda
+# segunda, para achar a próxima data fixa que vence ANTES de ela derrubar os PRs.
+#
+# ── Por que existe ──────────────────────────────────────────────────────────────
+#
+# Em 01/12/2026 às 10h UTC uma fixture com prazo fixo venceu e o `verify-parte (3)`
+# ficou vermelho em todo PR, sem ninguém ter mexido em código (MIA-441, PR #213:
+# três casos de tests/unit/token-por-area/leads.test.ts). A varredura feita ali
+# não achou outra bomba nos 60 dias seguintes, mas teste novo com data fixa entra
+# toda semana. Esta rodada repete a varredura sozinha: o que falha com o relógio
+# 14 dias à frente vence em no máximo duas semanas, e a issue chega antes.
+#
+# ── Como mede ───────────────────────────────────────────────────────────────────
+#
+# 1. A suíte da unidade inteira (projetos `cercas` e `produto` de vitest.config.ts,
+#    nada de tests/invariants, nada de banco) em 4 fatias, pela
+#    vitest.relogio-adiantado.config.ts: o setup tests/setup/relogio-adiantado.ts
+#    desloca só o `Date` (sem fake timers) e o corte é o `fatiaPorPeso` de
+#    vitest.fatias.ts.
+# 2. O que falhou roda de novo, com o mesmo relógio. Só conta o que falha nas duas:
+#    tempo esgotado por máquina carregada não vira aviso.
+# 3. O que se confirmou roda uma terceira vez com o relógio de hoje (0 dias), para
+#    separar "vence em até N dias" de "já falha hoje" (fixture já vencida, ou
+#    defeito que a CI da `main` também mostra).
+#
+# A fatia fica vermelha quando sobra algum caso confirmado no passo 2.
+#
+# ── O aviso ─────────────────────────────────────────────────────────────────────
+#
+# Vermelho na `main` (segunda ou `workflow_dispatch`) abre ou atualiza UMA issue,
+# "Relógio adiantado: teste que vence", com o arquivo e o nome do caso. Nada de
+# mensagem de erro no corpo: o texto do assert pode carregar o que a fixture
+# carrega, e a issue é pública. O detalhe fica no log da rodada, com o link.
+# Verde não faz nada (nem fecha a issue: quem conserta é que fecha).
+#
+# Em `pull_request` roda só quando o PR mexe nas três peças deste relógio, e não
+# avisa: serve para provar a mudança na própria peça.
+#
+# ── O que NÃO faz ───────────────────────────────────────────────────────────────
+#
+# Não conserta, não commita, não mexe em fixture. Processo filho que um teste abre
+# (`node`, `bash`) vê o relógio real; e tests/invariants (banco) fica de fora.
+#
+# Este arquivo é SÓ do fork (o upstream não o tem).
+name: relogio-adiantado
+
+on:
+  schedule:
+    # Segunda, 06:00 em Brasília (09:00 UTC): o aviso está lá no começo da semana.
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+    inputs:
+      dias:
+        description: "Dias à frente (inteiro; negativo atrasa)"
+        required: false
+        default: "14"
+  pull_request:
+    paths:
+      - .github/workflows/relogio-adiantado.yml
+      - vitest.relogio-adiantado.config.ts
+      - tests/setup/relogio-adiantado.ts
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relogio-adiantado-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fatia:
+    # O fork público de quem copiar este repositório herdaria o `schedule`. Só o
+    # nosso roda sozinho; nos outros, só quem pedir (`workflow_dispatch`).
+    if: github.event_name != 'schedule' || github.repository == 'gabrielmket/mia'
+    runs-on: ubuntu-latest
+    # A suíte da unidade leva ~58 min de vitest no total (ci.yml, 8 partes de
+    # ~7 min); em 4 fatias, ~15 min cada, mais as repetições do que falhou.
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        fatia: [1, 2, 3, 4]
+    env:
+      RELOGIO_ADIANTADO_DIAS: ${{ inputs.dias || '14' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/preparar-node
+        timeout-minutes: 5
+
+      - name: Suíte sem banco com o relógio adiantado (fatia ${{ matrix.fatia }}/4)
+        id: rodar
+        run: |
+          # Valor torto daria vermelho em todo arquivo (o setup recusa) e a issue
+          # culparia a suíte inteira: recusa aqui, antes de rodar.
+          if ! [[ "$RELOGIO_ADIANTADO_DIAS" =~ ^-?[0-9]{1,4}$ ]]; then
+            echo "::error::dias=${RELOGIO_ADIANTADO_DIAS}: use um número inteiro de dias"
+            exit 1
+          fi
+          set +e
+          mkdir -p relogio
+          node_modules/.bin/vitest run --config vitest.relogio-adiantado.config.ts \
+            --shard=${{ matrix.fatia }}/4 \
+            --reporter=default --reporter=json --outputFile.json=relogio/adiantado.json
+          echo "codigo=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Confirmar o que falhou e separar o que vence do que já falha hoje
+        if: steps.rodar.outputs.codigo != '0'
+        run: |
+          set -uo pipefail
+          if [ ! -s relogio/adiantado.json ]; then
+            echo "::error::a suíte saiu com ${{ steps.rodar.outputs.codigo }} sem escrever relogio/adiantado.json (erro de configuração ou o processo caiu): ver o passo anterior"
+            exit 1
+          fi
+          node -e '
+            const r = require("./relogio/adiantado.json");
+            const raiz = process.cwd() + "/";
+            const f = r.testResults.filter((t) => t.status === "failed").map((t) => t.name.replace(raiz, ""));
+            process.stdout.write([...new Set(f)].join("\n"));
+          ' > relogio/arquivos.txt
+          if [ ! -s relogio/arquivos.txt ]; then
+            echo "::warning::a suíte saiu com ${{ steps.rodar.outputs.codigo }} sem nenhum arquivo reprovado (erro solto fora de teste?): não é data, ver o passo anterior"
+            echo '{"vence":[],"jaFalha":[],"ruido":[]}' > relogio/resultado.json
+            exit 0
+          fi
+          echo "Reprovados com ${RELOGIO_ADIANTADO_DIAS} dias:"; cat relogio/arquivos.txt; echo
+          mapfile -t arquivos < relogio/arquivos.txt
+          node_modules/.bin/vitest run --config vitest.relogio-adiantado.config.ts \
+            --reporter=default --reporter=json --outputFile.json=relogio/repeticao.json "${arquivos[@]}"
+          RELOGIO_ADIANTADO_DIAS=0 node_modules/.bin/vitest run --config vitest.relogio-adiantado.config.ts \
+            --reporter=default --reporter=json --outputFile.json=relogio/hoje.json "${arquivos[@]}"
+          node - <<'JS'
+          const fs = require("node:fs");
+          const raiz = process.cwd() + "/";
+          // "arquivo\tcaso" de cada caso reprovado; arquivo que cai inteiro (import,
+          // erro no describe) sem caso reprovado conta como "(arquivo inteiro)".
+          function reprovados(caminho) {
+            if (!fs.existsSync(caminho)) return null;
+            const r = JSON.parse(fs.readFileSync(caminho, "utf8"));
+            const s = new Set();
+            for (const t of r.testResults) {
+              const arquivo = t.name.replace(raiz, "");
+              const casos = (t.assertionResults ?? []).filter((a) => a.status === "failed");
+              for (const a of casos) s.add(`${arquivo}\t${[...(a.ancestorTitles ?? []), a.title].join(" > ")}`);
+              if (t.status === "failed" && casos.length === 0) s.add(`${arquivo}\t(arquivo inteiro)`);
+            }
+            return s;
+          }
+          const primeira = reprovados("relogio/adiantado.json");
+          const repeticao = reprovados("relogio/repeticao.json");
+          const hoje = reprovados("relogio/hoje.json");
+          if (!repeticao || !hoje) {
+            console.log("::error::a repetição não escreveu o relatório: ver o log acima");
+            process.exit(1);
+          }
+          const confirmados = [...primeira].filter((k) => repeticao.has(k)).sort();
+          const comoItem = (k) => { const [arquivo, caso] = k.split("\t"); return { arquivo, caso }; };
+          const resultado = {
+            vence: confirmados.filter((k) => !hoje.has(k)).map(comoItem),
+            jaFalha: confirmados.filter((k) => hoje.has(k)).map(comoItem),
+            ruido: [...primeira].filter((k) => !repeticao.has(k)).sort().map(comoItem),
+          };
+          fs.writeFileSync("relogio/resultado.json", JSON.stringify(resultado, null, 2));
+          const dias = process.env.RELOGIO_ADIANTADO_DIAS;
+          const linhas = [`### Relógio +${dias} dias, fatia ${process.env.FATIA}/4`, ""];
+          const bloco = (titulo, itens) => {
+            if (!itens.length) return;
+            linhas.push(`**${titulo}** (${itens.length})`, "");
+            for (const { arquivo, caso } of itens) linhas.push(`- \`${arquivo}\`: ${caso}`);
+            linhas.push("");
+          };
+          bloco(`Vence em até ${dias} dias (passa com o relógio de hoje)`, resultado.vence);
+          bloco("Já falha com o relógio de hoje", resultado.jaFalha);
+          bloco("Falhou uma vez só (ruído, não conta)", resultado.ruido);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, linhas.join("\n") + "\n");
+          for (const { arquivo, caso } of [...resultado.vence, ...resultado.jaFalha]) {
+            console.log(`::error file=${arquivo}::falha com o relógio +${dias} dias: ${caso}`);
+          }
+          process.exit(confirmados.length ? 1 : 0);
+          JS
+        env:
+          FATIA: ${{ matrix.fatia }}
+
+      - name: Guardar o resultado da fatia
+        if: always() && steps.rodar.outputs.codigo != '0'
+        uses: actions/upload-artifact@v7
+        with:
+          name: relogio-adiantado-fatia-${{ matrix.fatia }}
+          path: relogio/resultado.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  avisar:
+    needs: fatia
+    # Só na `main`, só quando alguma fatia ficou vermelha. Em PR e em branch de
+    # trabalho o vermelho fica no próprio check.
+    if: always() && needs.fatia.result == 'failure' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/download-artifact@v8
+        # Fatia que caiu antes de escrever o resultado não sobe artefato; sem
+        # nenhum, a issue diz que é para ler o log em vez de o passo cair aqui.
+        continue-on-error: true
+        with:
+          pattern: relogio-adiantado-fatia-*
+          path: relogio
+
+      - name: Abrir ou atualizar a issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Sem checkout não há remoto para o `gh` adivinhar: o repositório vai dito.
+          GH_REPO: ${{ github.repository }}
+          DIAS: ${{ inputs.dias || '14' }}
+          RODADA: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          node - <<'JS' > corpo.md
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const vence = [], jaFalha = [];
+          const pastas = fs.existsSync("relogio") ? fs.readdirSync("relogio") : [];
+          for (const pasta of pastas) {
+            const arquivo = path.join("relogio", pasta, "resultado.json");
+            if (!fs.existsSync(arquivo)) continue;
+            const r = JSON.parse(fs.readFileSync(arquivo, "utf8"));
+            vence.push(...r.vence);
+            jaFalha.push(...r.jaFalha);
+          }
+          const dias = process.env.DIAS;
+          const hoje = new Date().toISOString().slice(0, 10);
+          const linhas = [
+            `Rodada de ${hoje} com o relógio **${dias} dias à frente**: ${process.env.RODADA}`,
+            "",
+          ];
+          const bloco = (titulo, itens) => {
+            if (!itens.length) return;
+            linhas.push(`### ${titulo}`, "");
+            const porArquivo = new Map();
+            for (const { arquivo, caso } of itens) porArquivo.set(arquivo, [...(porArquivo.get(arquivo) ?? []), caso]);
+            for (const [arquivo, casos] of [...porArquivo].sort()) {
+              linhas.push(`- \`${arquivo}\``);
+              for (const caso of casos) linhas.push(`  - ${caso}`);
+            }
+            linhas.push("");
+          };
+          bloco(`Vence em até ${dias} dias (hoje ainda passa)`, vence);
+          bloco("Já falha com o relógio de hoje", jaFalha);
+          if (!vence.length && !jaFalha.length) {
+            linhas.push("Alguma fatia ficou vermelha sem caso confirmado (configuração, instalação ou o processo caiu). Ver o log da rodada.", "");
+          }
+          linhas.push(
+            "Conserto típico: a fixture passa a calcular o prazo a partir do momento do teste (o `AINDA_NO_PRAZO` do PR #213), em vez de data fixa. Regra de produto não se mexe por aqui.",
+            "",
+            `Reproduzir: \`RELOGIO_ADIANTADO_DIAS=${dias} pnpm vitest run --config vitest.relogio-adiantado.config.ts <arquivo>\``,
+            "",
+            "Esta issue é atualizada a cada rodada vermelha e não fecha sozinha: quem conserta fecha.",
+          );
+          process.stdout.write(linhas.join("\n") + "\n");
+          JS
+          cat corpo.md
+
+          titulo="Relógio adiantado: teste que vence"
+          existente=$(gh issue list --state open --label relogio-adiantado --json number --jq '.[0].number // empty')
+          if [ -n "$existente" ]; then
+            gh issue edit "$existente" --title "$titulo" --body-file corpo.md
+            gh issue comment "$existente" --body "Ainda vermelho em ${RODADA}"
+          else
+            gh label create relogio-adiantado --color D93F0B --force \
+              --description "Aviso do relógio adiantado: teste com data fixa que vence" >/dev/null
+            gh issue create --title "$titulo" --label relogio-adiantado --body-file corpo.md
+          fi
