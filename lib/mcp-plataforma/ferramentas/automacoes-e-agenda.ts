@@ -150,10 +150,11 @@ export const FERRAMENTAS_DE_AUTOMACAO_E_AGENDA: readonly FerramentaDePlataforma[
     description:
       "Cria ou ajusta os PLANOS DE TAREFA de um cliente: a sequência de tarefas da equipe salva uma vez (ex.: proposta enviada: ligar em 2 dias, mandar o caso de sucesso em 5, cobrar em 10) " +
       "e aplicada a cada negócio por uma regra de automação com a ação `apply_task_plan`, que cria todas as tarefas de uma vez, na ordem, e uma vez só por negócio. É o que a tela Tarefas › Planos grava. " +
-      "Cada passo tem título, prazo em dias contados da aplicação, prioridade e responsável (o dono do negócio, ou uma pessoa da equipe pelo e-mail). " +
+      "Cada passo tem título, prazo (em dias contados da aplicação, `vence_em_dias`, ou contado de um campo de data do negócio, `prazo`), prioridade e responsável (o dono do negócio, ou uma pessoa da equipe pelo e-mail). " +
       "GARANTIR quer dizer: pode ser chamada de novo sem duplicar. A chave é o `id` do plano (o que a automação guarda em `plano_id`) ou, sem `id`, o NOME; plano novo ganha um id a partir do nome, e a resposta o devolve. " +
       `Os passos de um plano citado são a lista COMPLETA dele, na ordem. Planos que o pedido não cita ficam. Até ${TETO_DE_PLANOS} planos por empresa e ${TETO_DE_PASSOS} passos por plano. ` +
-      "O QUE NÃO FAZ: não aplica o plano a negócio nenhum (isso é a regra de automação, que nasce desligada), não apaga plano e não fala com o cliente: tarefa é trabalho interno da equipe.",
+      "O QUE NÃO FAZ: não aplica o plano a negócio nenhum (isso é a regra de automação, que nasce desligada), não apaga plano e não fala com o cliente: tarefa é trabalho interno da equipe. " +
+      "O passo não tem setor nem recorrência (a tela de planos também não): o setor da tarefa é deduzido da conversa, do negócio ou do responsável, e a tarefa que se repete é a avulsa.",
     inputSchema: {
       organization_id: ORGANIZACAO,
       planos: z
@@ -174,7 +175,44 @@ export const FERRAMENTAS_DE_AUTOMACAO_E_AGENDA: readonly FerramentaDePlataforma[
                         .max(200)
                         .describe("O título da tarefa. Aceita {{lead.title}} e {{contact.name}}, como a tarefa da automação."),
                       descricao: z.string().trim().max(1000).nullable().optional().describe("O detalhe da tarefa, para quem vai fazer."),
-                      vence_em_dias: z.number().int().min(0).max(365).describe("Em quantos dias, contados de quando o plano é aplicado, a tarefa vence. 0 = no mesmo dia."),
+                      vence_em_dias: z
+                        .number()
+                        .int()
+                        .min(0)
+                        .max(365)
+                        .optional()
+                        .describe(
+                          "Em quantos dias, contados de quando o plano é aplicado, a tarefa vence. 0 = no mesmo dia. " +
+                            "Para contar de uma data do card, use `prazo`. Sem este campo e sem `prazo`, o passo mantém o prazo que o passo da mesma posição já tinha.",
+                        ),
+                      prazo: z
+                        .object({
+                          modo: z
+                            .enum(["dias_a_partir_de_hoje", "campo_de_data"])
+                            .describe('"dias_a_partir_de_hoje" (o mesmo que `vence_em_dias`) ou "campo_de_data" (conta de um campo de data do negócio).'),
+                          campo: z
+                            .string()
+                            .trim()
+                            .min(1)
+                            .max(64)
+                            .nullable()
+                            .optional()
+                            .describe(
+                              "No modo campo_de_data: a CHAVE de um campo de DATA do NEGÓCIO de um funil desta empresa (a lista está em plataforma_ver_funis, `campos` de cada funil). Campo do contato ou de outra empresa é recusado.",
+                            ),
+                          dias: z
+                            .number()
+                            .int()
+                            .min(-365)
+                            .max(365)
+                            .describe("Dias depois (positivo) ou antes (negativo) da data do campo; 0 = no próprio dia. No modo dias_a_partir_de_hoje, de 0 a 365."),
+                        })
+                        .strict()
+                        .optional()
+                        .describe(
+                          'O prazo na forma da tela Tarefas › Planos. Ex.: { "modo": "campo_de_data", "campo": "data_da_matricula", "dias": -3 } = 3 dias antes da data do campo. ' +
+                            "Card com o campo vazio: a tarefa nasce sem prazo, e a linha do tempo do negócio diz qual campo falta.",
+                        ),
                       prioridade: z.enum(PRIORIDADES_DA_TAREFA).optional().describe('"low", "medium" (o padrão), "high" ou "urgent".'),
                       responsavel: z
                         .string()
