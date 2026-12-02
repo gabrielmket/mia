@@ -1,0 +1,714 @@
+/**
+ * FORK MIA (MIA-463, dívida 19) · A COBERTURA DAS ROTAS DE ESCRITA NO MCP DE PLATAFORMA.
+ *
+ * ── A regra que este mapa confere ────────────────────────────────────────
+ *
+ * "Toda função nova entra no MCP de plataforma na mesma versão"
+ * (`docs/fork/mcp-de-implantacao.md`). Até aqui ela era conferida à mão, lendo
+ * o CHANGELOG depois de cada fusão. Desde 29/11 foram seis tarefas achadas assim
+ * (MIA-408, 410, 414, 419, 424, 442). Agora a CI confere:
+ * `tests/unit/mcp-cobertura-das-rotas.test.ts` lista todo
+ * `app/api/v1/**\/route.ts` que exporta `POST`, `PATCH`, `PUT` ou `DELETE` e
+ * exige que cada um esteja num destes três lugares:
+ *
+ * 1. `PREFIXOS_DE_INFRAESTRUTURA`: o prefixo inteiro fica fora da regra, com o
+ *    motivo (webhook, cron, página pública, o próprio MCP).
+ * 2. `CLASSE_DA_ROTA`: a rota tem uma classe (ver `ClasseDaRota`).
+ * 3. `AINDA_SEM_CLASSE`: as rotas que já existiam em 01/12/2026, congeladas. A
+ *    lista SÓ DIMINUI (é a catraca). O teto mora no teste.
+ *
+ * ── Rota nova reprovou. E agora? ─────────────────────────────────────────
+ *
+ * Dê uma classe em `CLASSE_DA_ROTA`, neste arquivo. NÃO ponha a rota em
+ * `AINDA_SEM_CLASSE`: subir o teto da catraca para caber rota nova desfaz a
+ * regra. Se ainda não dá para decidir, use `pendente` com o número da tarefa
+ * que vai decidir.
+ *
+ * ── A chave ──────────────────────────────────────────────────────────────
+ *
+ * O caminho a partir de `app/api/v1/`, sem `/route.ts`, com os colchetes do
+ * Next: `"settings/api-tokens/[id]/revoke"`. A classe vale para a rota toda
+ * (todos os métodos de escrita dela).
+ *
+ * ── Por que este arquivo não importa a lista de ferramentas ──────────────
+ *
+ * O juiz (`julgarCoberturaDasRotas`) recebe os nomes das ferramentas como
+ * argumento. Quem passa `FERRAMENTA_POR_NOME` de `./ferramentas` é o teste. Assim
+ * o mapa não carrega o servidor do MCP inteiro, e o teste prova o juiz com uma
+ * árvore inventada.
+ */
+
+/** Classe de uma rota de escrita diante da regra do MCP de plataforma. */
+export type ClasseDaRota =
+  /** Coberta por uma ou mais ferramentas; cada nome tem de existir em `FERRAMENTA_POR_NOME`. */
+  | { classe: "ferramenta"; ferramentas: readonly string[] }
+  /** Decidido que fica só na tela (ex.: ato de pessoa com MFA). O motivo é obrigatório. */
+  | { classe: "fica_na_tela"; motivo: string }
+  /** Credencial e acesso (conectar número, token, chave de IA, SMTP): a regra deixa de fora. */
+  | { classe: "credencial"; motivo?: string }
+  /** Operação do atendimento no dia a dia (mandar mensagem, mover card), não configuração. */
+  | { classe: "dia_a_dia"; motivo?: string }
+  /** Ainda sem decisão, com a tarefa que vai decidir. */
+  | { classe: "pendente"; tarefa: string };
+
+export type PrefixoDeInfraestrutura = { prefixo: string; motivo: string };
+
+/**
+ * Prefixos que saem da regra inteiros. Casam por segmento: `"cron"` pega
+ * `cron/x`, não `cronograma`. Cada um precisa casar com ao menos uma rota de
+ * hoje (o teste cobra), senão a lista apodrece.
+ */
+export const PREFIXOS_DE_INFRAESTRUTURA: readonly PrefixoDeInfraestrutura[] = [
+  {
+    prefixo: "cron",
+    motivo: "chamado pelo agendador com o segredo do cron, não por pessoa nem por token",
+  },
+  {
+    prefixo: "webhooks",
+    motivo: "entrada de provedor (canal, pagamento, formulário), não é função do sistema",
+  },
+  { prefixo: "channels/official/webhook", motivo: "webhook da Meta para a conexão oficial" },
+  {
+    prefixo: "publico",
+    motivo: "páginas públicas sem login (cadastro, cupom, CEP, CNPJ, raio-x do visitante)",
+  },
+  { prefixo: "mcp", motivo: "o próprio MCP (consentimento OAuth da conexão ao MCP da empresa)" },
+];
+
+/**
+ * A classe de cada rota já decidida. Comece por aqui ao classificar: tire a rota
+ * de `AINDA_SEM_CLASSE` e baixe o teto no teste.
+ */
+export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
+  "ai/budget": { classe: "ferramenta", ferramentas: ["plataforma_definir_teto_de_ia"] },
+  "channel-sessions/[id]/pairing-code": {
+    classe: "credencial",
+    motivo: "conectar número por código",
+  },
+  "channels/official/embedded-signup": { classe: "credencial", motivo: "conectar número oficial" },
+  "extensions/token": { classe: "credencial", motivo: "emite token de módulo" },
+  messages: { classe: "dia_a_dia", motivo: "enviar mensagem na conversa" },
+  "settings/api-tokens": { classe: "credencial", motivo: "emite token de API" },
+  "settings/api-tokens/[id]/revoke": { classe: "credencial", motivo: "revoga token de API" },
+};
+
+/** Conjunto de nomes de ferramenta; `FERRAMENTA_POR_NOME` (um `Map`) serve. */
+export type NomesDeFerramenta = { has(nome: string): boolean };
+
+const ONDE = "lib/mcp-plataforma/cobertura-das-rotas.ts";
+
+function casaPrefixo(rota: string, prefixo: string): boolean {
+  return rota === prefixo || rota.startsWith(`${prefixo}/`);
+}
+
+/**
+ * Confere uma árvore de rotas contra o mapa e devolve os problemas, um por
+ * linha, cada um dizendo onde corrigir. Lista vazia é árvore coberta.
+ */
+export function julgarCoberturaDasRotas(entrada: {
+  rotas: readonly string[];
+  ferramentas: NomesDeFerramenta;
+  prefixos?: readonly PrefixoDeInfraestrutura[];
+  classes?: Readonly<Record<string, ClasseDaRota>>;
+  semClasse?: readonly string[];
+}): string[] {
+  const prefixos = entrada.prefixos ?? PREFIXOS_DE_INFRAESTRUTURA;
+  const classes = entrada.classes ?? CLASSE_DA_ROTA;
+  const semClasse = entrada.semClasse ?? AINDA_SEM_CLASSE;
+  const rotas = new Set(entrada.rotas);
+  const congeladas = new Set(semClasse);
+  const problemas: string[] = [];
+  const infra = (r: string) => prefixos.some((p) => casaPrefixo(r, p.prefixo));
+
+  for (const p of prefixos) {
+    if (!p.motivo.trim())
+      problemas.push(`Prefixo de infraestrutura "${p.prefixo}" sem motivo em ${ONDE}.`);
+    if (![...rotas].some((r) => casaPrefixo(r, p.prefixo))) {
+      problemas.push(
+        `Prefixo de infraestrutura "${p.prefixo}" não casa com nenhuma rota de escrita: tire de PREFIXOS_DE_INFRAESTRUTURA em ${ONDE}.`,
+      );
+    }
+  }
+
+  for (const rota of [...rotas].sort()) {
+    if (infra(rota) || rota in classes || congeladas.has(rota)) continue;
+    problemas.push(
+      `Rota nova de escrita sem classe: /api/v1/${rota}. Dê uma classe em CLASSE_DA_ROTA (${ONDE}): ` +
+        `"ferramenta" com o nome da ferramenta do MCP de plataforma, "fica_na_tela" com motivo, ` +
+        `"credencial", "dia_a_dia" ou "pendente" com o número da tarefa. Não ponha em AINDA_SEM_CLASSE: essa lista só diminui.`,
+    );
+  }
+
+  for (const [rota, c] of Object.entries(classes)) {
+    if (!rotas.has(rota)) {
+      problemas.push(
+        `CLASSE_DA_ROTA tem "${rota}", que não é rota de escrita em app/api/v1: tire de ${ONDE}.`,
+      );
+    } else if (infra(rota)) {
+      problemas.push(
+        `"${rota}" está em CLASSE_DA_ROTA e num prefixo de infraestrutura: fique com um só, em ${ONDE}.`,
+      );
+    }
+    if (congeladas.has(rota)) {
+      problemas.push(
+        `"${rota}" ganhou classe: tire de AINDA_SEM_CLASSE (${ONDE}) e baixe o teto no teste.`,
+      );
+    }
+    if (c.classe === "ferramenta") {
+      if (c.ferramentas.length === 0)
+        problemas.push(`"${rota}" é "ferramenta" sem nenhum nome, em ${ONDE}.`);
+      for (const nome of c.ferramentas) {
+        if (!entrada.ferramentas.has(nome)) {
+          problemas.push(
+            `"${rota}" aponta a ferramenta "${nome}", que não existe em FERRAMENTA_POR_NOME (lib/mcp-plataforma/ferramentas.ts). Corrija o nome em ${ONDE}.`,
+          );
+        }
+      }
+    } else if (c.classe === "fica_na_tela" && !c.motivo.trim()) {
+      problemas.push(`"${rota}" é "fica_na_tela" sem motivo, em ${ONDE}.`);
+    } else if (c.classe === "pendente" && !/^MIA-\d+$/.test(c.tarefa)) {
+      problemas.push(`"${rota}" é "pendente" sem o número da tarefa (MIA-123), em ${ONDE}.`);
+    }
+  }
+
+  const vistas = new Set<string>();
+  for (const rota of semClasse) {
+    if (vistas.has(rota))
+      problemas.push(`"${rota}" aparece duas vezes em AINDA_SEM_CLASSE (${ONDE}).`);
+    vistas.add(rota);
+    if (!rotas.has(rota)) {
+      problemas.push(
+        `AINDA_SEM_CLASSE tem "${rota}", que não é mais rota de escrita: tire de ${ONDE} e baixe o teto no teste.`,
+      );
+    } else if (infra(rota)) {
+      problemas.push(
+        `"${rota}" está em AINDA_SEM_CLASSE e num prefixo de infraestrutura: tire da lista, em ${ONDE}.`,
+      );
+    }
+  }
+
+  return problemas;
+}
+
+/**
+ * As rotas de escrita que existiam em 01/12/2026 sem classe, congeladas. SÓ
+ * DIMINUI: rota que ganha classe sai daqui, e o teto do teste desce junto.
+ */
+export const AINDA_SEM_CLASSE: readonly string[] = [
+  "admin/ai-saldo",
+  "admin/ai-saldo/[id]",
+  "admin/assistente/melhorias",
+  "admin/cadastro-incorporado",
+  "admin/cadastro-incorporado/numeros",
+  "admin/carteira",
+  "admin/chamados/[id]",
+  "admin/cobranca/comissao",
+  "admin/cobranca/conexao",
+  "admin/cobranca/nota-fiscal",
+  "admin/cobranca/planos",
+  "admin/cobranca/planos/[id]",
+  "admin/cobranca/regua",
+  "admin/coexistencia",
+  "admin/cupons",
+  "admin/cupons/[id]",
+  "admin/custo-da-meta",
+  "admin/empresas-do-cadastro/[id]/apagar",
+  "admin/fila-morta",
+  "admin/impersonate/end",
+  "admin/incidents/[id]/resolve",
+  "admin/modelo-de-ia",
+  "admin/modulos",
+  "admin/numero-de-avisos",
+  "admin/numero-de-avisos/conectar",
+  "admin/numero-de-avisos/grupo",
+  "admin/numero-de-avisos/origem",
+  "admin/numero-de-avisos/report",
+  "admin/paginas-da-meta",
+  "admin/parceiros",
+  "admin/parceiros/[id]",
+  "admin/parceiros/[id]/anonimizar",
+  "admin/planos-mia/[id]",
+  "admin/planos-mia/[id]/setup",
+  "admin/platform-admins",
+  "admin/raio-x",
+  "admin/raio-x/[id]",
+  "admin/raio-x/[id]/desconectar",
+  "admin/raio-x/[id]/encerrar",
+  "admin/raio-x/[id]/ler-de-novo",
+  "admin/raio-x/[id]/link-de-conexao",
+  "admin/raio-x/[id]/link-do-dono",
+  "admin/raio-x/[id]/relatorio",
+  "admin/raio-x/precos",
+  "admin/repasses/[id]/anexo",
+  "admin/repasses/[id]/pago",
+  "admin/repasses/extratos",
+  "admin/tenants",
+  "admin/tenants/[id]",
+  "admin/tenants/[id]/agencia",
+  "admin/tenants/[id]/assinatura",
+  "admin/tenants/[id]/assinatura/checkout",
+  "admin/tenants/[id]/assinatura/prazo",
+  "admin/tenants/[id]/cupom-e-parceiro",
+  "admin/tenants/[id]/delete",
+  "admin/tenants/[id]/impersonate",
+  "admin/tenants/[id]/members/[userId]/email",
+  "admin/tenants/[id]/reactivate",
+  "admin/tenants/[id]/suspend",
+  "agencia/clientes",
+  "agencia/clientes/[id]/abrir",
+  "agencia/sessao/encerrar",
+  "agenda/agendamentos",
+  "agenda/agendamentos/[id]/google/meet/deliver",
+  "agenda/agendamentos/[id]/google/meet/resend",
+  "agenda/agendamentos/[id]/google/meet/retry",
+  "agenda/agendamentos/[id]/google/resolver",
+  "agenda/agendamentos/[id]/google/retry",
+  "agenda/agendamentos/[id]/microsoft/resolver",
+  "agenda/aviso",
+  "agenda/aviso/teste",
+  "agenda/configuracao",
+  "agenda/enderecos",
+  "agenda/excecoes",
+  "agenda/google/calendarios",
+  "agenda/google/calendarios/atualizar",
+  "agenda/google/desconectar",
+  "agenda/lista-de-espera",
+  "agenda/lista-de-espera/[id]",
+  "agenda/microsoft/calendarios",
+  "agenda/microsoft/calendarios/atualizar",
+  "agenda/microsoft/desconectar",
+  "agenda/microsoft/notificacoes",
+  "agenda/servicos",
+  "agenda/servicos/atualizar",
+  "agenda/tipos",
+  "agenda/tipos/reativar",
+  "ai/agents",
+  "ai/agents/[id]",
+  "ai/agents/[id]/duplicate",
+  "ai/agents/[id]/pause",
+  "ai/agents/[id]/proposals/[pid]/apply",
+  "ai/agents/[id]/publish",
+  "ai/agents/[id]/reconcile",
+  "ai/agents/[id]/versions",
+  "ai/agents/[id]/versions/[vid]",
+  "ai/agents/[id]/versions/[vid]/test",
+  "ai/cases/[id]/chat",
+  "ai/cases/[id]/close",
+  "ai/cases/[id]/reply",
+  "ai/cases/alerta",
+  "ai/cases/alerta/teste",
+  "ai/credentials",
+  "ai/credentials/[id]",
+  "ai/credentials/[id]/revalidate",
+  "ai/credentials/test",
+  "ai/followup-flows",
+  "ai/followup-flows/[id]",
+  "ai/followup-flows/[id]/disable",
+  "ai/followup-flows/[id]/duplicate",
+  "ai/followup-flows/[id]/publish",
+  "ai/followup-flows/[id]/rollback",
+  "ai/followup-flows/from-model",
+  "ai/followup-flows/import",
+  "ai/followups/enrollments",
+  "ai/followups/enrollments/[id]/cancel",
+  "ai/followups/enrollments/[id]/pause",
+  "ai/followups/enrollments/[id]/resume",
+  "ai/followups/enrollments/[id]/skip",
+  "ai/followups/enrollments/[id]/snooze",
+  "ai/followups/promises/[id]/cancel",
+  "ai/guardrail-layers",
+  "ai/inbox/[id]",
+  "ai/inbox/resolve-all",
+  "ai/jev",
+  "ai/knowledge/busca",
+  "ai/knowledge/provedor",
+  "ai/knowledge/reindex-all",
+  "ai/knowledge/sources",
+  "ai/knowledge/sources/[id]",
+  "ai/knowledge/sources/[id]/reindex",
+  "ai/knowledge/sources/[id]/texto",
+  "ai/knowledge/sources/upload",
+  "ai/mapas",
+  "ai/mapas/testar",
+  "ai/memory",
+  "ai/memory/entries",
+  "ai/memory/entries/[id]",
+  "ai/pacing",
+  "ai/pacing/teto-de-respostas",
+  "ai/providers",
+  "ai/replies/[id]",
+  "ai/routers",
+  "ai/routers/[id]",
+  "ai/routers/[id]/members",
+  "ai/routers/[id]/test",
+  "ai/routing-results/[id]",
+  "ai/skills/[name]",
+  "ai/skills/[name]/install",
+  "ai/skills/[name]/restore",
+  "ai/skills/import",
+  "ai/style-adjustments",
+  "ai/voz",
+  "ai/voz/preview",
+  "assistente/chamados",
+  "assistente/chat",
+  "assistente/empresa",
+  "assistente/o-que-falta",
+  "assistente/pedir",
+  "assistente/preferencias",
+  "assistente/propostas/[id]",
+  "assistente/propostas/[id]/ajustar",
+  "assistente/propostas/[id]/desfazer",
+  "assistente/propostas/[id]/pedir",
+  "assistente/trilhas",
+  "attendants/availability/[user_id]",
+  "attendants/presence",
+  "attendants/sector/[user_id]",
+  "attendants/sectors",
+  "attendants/sectors/[id]",
+  "automation-rules",
+  "automation-rules/[id]",
+  "automation-rules/runs/[runId]/disparar",
+  "automation-rules/runs/[runId]/resend",
+  "avisos",
+  "broadcasts",
+  "broadcasts/[id]",
+  "broadcasts/[id]/disparar",
+  "broadcasts/midia",
+  "cadencias",
+  "cadencias/[id]",
+  "cadencias/[id]/inscricoes",
+  "cadencias/[id]/inscricoes/[inscricaoId]",
+  "cadencias/configuracao",
+  "calls",
+  "campaign-suppressions",
+  "campaign-suppressions/[id]",
+  "campaign-templates",
+  "campaign-templates/[id]",
+  "campaigns",
+  "campaigns/[id]",
+  "campaigns/[id]/[acao]",
+  "campaigns/preview",
+  "carteira/compras",
+  "carteira/compras/[id]/conferir",
+  "channel-schedules",
+  "channel-schedules/[id]",
+  "channel-sessions",
+  "channel-sessions/[id]",
+  "channel-sessions/[id]/acervo",
+  "channel-sessions/[id]/ai-access",
+  "channel-sessions/[id]/disabled",
+  "channel-sessions/[id]/entrada",
+  "channel-sessions/[id]/groups",
+  "channel-sessions/[id]/historico",
+  "channel-sessions/[id]/name",
+  "channel-sessions/[id]/negocio-da-conversa",
+  "channel-sessions/[id]/reconnect",
+  "channel-sessions/disabled",
+  "channels/bot",
+  "channels/graph-partner",
+  "channels/graph-partner/templates",
+  "channels/official",
+  "channels/official/coexistencia",
+  "channels/partner",
+  "channels/partner/templates",
+  "channels/partner/templates/media",
+  "channels/partner/um-clique",
+  "channels/social",
+  "channels/templates",
+  "channels/templates/[id]",
+  "channels/templates/criar",
+  "channels/templates/media",
+  "channels/templates/midia",
+  "cobranca/area/cartao",
+  "cobranca/area/dados-fiscais",
+  "cobranca/area/nota-errada",
+  "cobranca/assinatura/cancelar",
+  "cobranca/assinatura/checkout",
+  "cobranca/assinatura/gerenciar",
+  "cobranca/assinatura/plano",
+  "cobranca/assinatura/sincronizar",
+  "cobranca/pagamento-inicial/cartao",
+  "cobranca/pagamento-inicial/conferir",
+  "cobranca/pagamento-inicial/cupom",
+  "cobranca/pagamento-inicial/dados-fiscais",
+  "cobranca/pagamento-inicial/gerar",
+  "cobranca/pagamento-inicial/plano",
+  "cobranca/pagamento-inicial/setup",
+  "cold-call",
+  "cold-call/resultado",
+  "companies",
+  "companies/[id]",
+  "companies/[id]/contatos",
+  "companies/[id]/enrich",
+  "company-people",
+  "company-people/[id]",
+  "contacts",
+  "contacts/[id]",
+  "contacts/[id]/always-human",
+  "contacts/[id]/carteira",
+  "contacts/[id]/consentimento-de-email",
+  "contacts/[id]/empresa-da-prospeccao",
+  "contacts/[id]/mesma-pessoa",
+  "contacts/[id]/person",
+  "contacts/[id]/personal",
+  "contacts/[id]/phones",
+  "contacts/[id]/phones/[phoneId]",
+  "contacts/[id]/phones/[phoneId]/primary",
+  "contacts/[id]/proposals/[proposal_id]",
+  "contacts/[id]/roteiros/[enrollmentId]/negocio",
+  "contacts/[id]/sem-interesse",
+  "contacts/[id]/unblock",
+  "contacts/bulk",
+  "contacts/bulk/filtro",
+  "contacts/duplicates/dismiss",
+  "contacts/import",
+  "contacts/import/agenda",
+  "contacts/merge",
+  "conversations/[id]",
+  "conversations/[id]/claim",
+  "conversations/[id]/close",
+  "conversations/[id]/draft-reply",
+  "conversations/[id]/drafts",
+  "conversations/[id]/drafts/consume",
+  "conversations/[id]/ia-com-dono",
+  "conversations/[id]/mark-read",
+  "conversations/[id]/media",
+  "conversations/[id]/notes",
+  "conversations/[id]/notes/[noteId]",
+  "conversations/[id]/notes/media",
+  "conversations/[id]/pagamentos",
+  "conversations/[id]/participants",
+  "conversations/[id]/pause-ai",
+  "conversations/[id]/reactivate-bot",
+  "conversations/[id]/release",
+  "conversations/[id]/reopen",
+  "conversations/[id]/sector",
+  "conversations/[id]/snooze",
+  "conversations/[id]/transfer",
+  "conversations/[id]/transferir-agente",
+  "conversations/[id]/usable-for-rag",
+  "conversations/bulk",
+  "conversations/open-with-contact",
+  "conversions/meta-clicks/[id]/retry",
+  "demandas/[id]",
+  "email-marketing/campanhas",
+  "email-marketing/campanhas/[id]",
+  "email-marketing/campanhas/[id]/acoes",
+  "email-marketing/campanhas/[id]/conferencia",
+  "email-marketing/campanhas/[id]/confirmar",
+  "email-marketing/campanhas/[id]/controle",
+  "email-marketing/campanhas/[id]/teste",
+  "email-marketing/configuracao",
+  "email-marketing/consentimentos/importar",
+  "email-marketing/dominio",
+  "email-marketing/imagens",
+  "email-marketing/publico",
+  "email-marketing/remetentes",
+  "email-marketing/remetentes/[id]",
+  "email-marketing/segmentos",
+  "email-marketing/segmentos/[id]",
+  "email-marketing/supressao",
+  "email-marketing/supressao/importar",
+  "email-marketing/textos",
+  "empresas",
+  "empresas/[id]",
+  "empresas/[id]/pessoas",
+  "empresas/[id]/receita",
+  "empresas/mesclar",
+  "extensions/[id]/configuration",
+  "extensions/[id]/consentimento",
+  "extensions/[id]/contexto",
+  "extensions/[id]/open",
+  "extensions/[id]/remove",
+  "extensions/[id]/revert",
+  "extensions/[id]/segredo",
+  "extensions/[id]/switch",
+  "extensions/catalogs",
+  "extensions/install",
+  "extensions/operations/[id]/cancel",
+  "external-db/connections",
+  "external-db/connections/[id]",
+  "external-db/connections/[id]/recipes",
+  "external-db/connections/[id]/recipes/preview",
+  "external-db/connections/[id]/sources",
+  "external-db/connections/[id]/test",
+  "financeiro/catalogo/[tipo]",
+  "financeiro/comandas",
+  "financeiro/comandas/[id]",
+  "financeiro/comandas/[id]/estornar",
+  "financeiro/comandas/[id]/finalizar",
+  "financeiro/comandas/[id]/itens",
+  "financeiro/comandas/[id]/itens/[itemId]",
+  "financeiro/comandas/faturar-lote",
+  "financeiro/fidelidade",
+  "financeiro/lancamentos",
+  "financeiro/lancamentos/[id]",
+  "honorarios/contratos",
+  "honorarios/contratos/[id]/parcelas",
+  "honorarios/parcelas/[id]/pagar",
+  "imports",
+  "integrations/amigo",
+  "integrations/amigo/execute",
+  "integrations/amigo/links",
+  "integrations/amigo/sync",
+  "integrations/amigo/test",
+  "leads",
+  "leads-da-meta",
+  "leads-da-meta/formularios",
+  "leads-da-meta/ler-agora",
+  "leads-da-meta/paginas/escolha",
+  "leads/[id]",
+  "leads/[id]/attachments",
+  "leads/[id]/campos-confirmados",
+  "leads/[id]/checklist/[tarefaId]",
+  "leads/[id]/classificacao-comercial",
+  "leads/[id]/clone",
+  "leads/[id]/contact",
+  "leads/[id]/contatos-relacionados",
+  "leads/[id]/conversion/retry",
+  "leads/[id]/envolvidos",
+  "leads/[id]/field-proposals/[pid]",
+  "leads/[id]/itens",
+  "leads/[id]/lose",
+  "leads/[id]/move",
+  "leads/[id]/next-action",
+  "leads/[id]/notas",
+  "leads/[id]/reactivation",
+  "leads/[id]/retomar",
+  "leads/[id]/win",
+  "leads/bulk",
+  "leads/import",
+  "lgpd/anonymize",
+  "lgpd/requests/[id]/approve",
+  "lgpd/requests/[id]/art12",
+  "marca/logo",
+  "mensagens-agendadas",
+  "mensagens-agendadas/[id]",
+  "message-template-groups",
+  "message-template-groups/[id]",
+  "message-template-groups/[id]/ordem",
+  "message-templates",
+  "message-templates/[id]",
+  "message-templates/[id]/midias",
+  "message-templates/[id]/ordem",
+  "message-templates/importar",
+  "messages/[id]",
+  "messages/[id]/forward",
+  "messages/[id]/hide",
+  "messages/[id]/reactions",
+  "messages/[id]/retry",
+  "messages/[id]/texto-retido",
+  "metas",
+  "metrics/atrito",
+  "modulos/instalar",
+  "notifications/push",
+  "obrigacoes",
+  "obrigacoes/[id]",
+  "obrigacoes/[id]/arquivo",
+  "obrigacoes/[id]/feita",
+  "obrigacoes/[id]/pedir",
+  "obrigacoes/[id]/receber",
+  "obrigacoes/propostas/[id]",
+  "obrigacoes/tipos",
+  "obrigacoes/tipos/[id]",
+  "onboarding/whatsapp/session",
+  "operacao/configuracao",
+  "operacao/relatorios",
+  "paineis/links",
+  "paineis/links/[id]",
+  "people",
+  "people/[id]",
+  "phone-numbers",
+  "phone-numbers/[id]",
+  "pipelines",
+  "pipelines/[id]",
+  "pipelines/[id]/agent-mapping",
+  "pipelines/[id]/negocios",
+  "pipelines/[id]/stages",
+  "pipelines/[id]/stages/[stageId]",
+  "pipelines/importar",
+  "products",
+  "products/[id]",
+  "products/[id]/ai-presentation",
+  "products/[id]/ai-presentation/audio",
+  "products/[id]/fotos",
+  "products/feed",
+  "products/import",
+  "proposals",
+  "proposals/[id]",
+  "proposals/[id]/assistant",
+  "proposals/[id]/assistant/apply",
+  "proposals/[id]/decide",
+  "proposals/[id]/documento",
+  "proposals/[id]/modelo",
+  "proposals/[id]/preencher-com-conversa",
+  "proposals/[id]/revise",
+  "proposals/[id]/send",
+  "prospecting",
+  "prospecting/agents",
+  "prospecting/agents/chat",
+  "prospecting/agents/prepare",
+  "prospecting/agents/session",
+  "prospecting/arquivo",
+  "prospecting/importar",
+  "relatorios",
+  "relatorios/[id]",
+  "relatorios/calcular",
+  "relatorios/exportar",
+  "relatorios/lista",
+  "relatorios/paineis",
+  "relatorios/paineis/[id]",
+  "relatorios/paineis/[id]/itens",
+  "relatorios/paineis/[id]/itens/[itemId]",
+  "relatorios/valores",
+  "servicos",
+  "servicos/[id]",
+  "settings/agenda-apresentacao",
+  "settings/art15",
+  "settings/assinatura",
+  "settings/atendimento",
+  "settings/campanhas",
+  "settings/catalogo",
+  "settings/links-de-contato",
+  "settings/proposal-templates",
+  "settings/proposal-templates/[slug]",
+  "settings/proposal-templates/importar",
+  "settings/proposals",
+  "settings/prospeccao",
+  "settings/routing",
+  "settings/routing/channels",
+  "settings/sons",
+  "settings/task-plans",
+  "system/agent",
+  "system/relogio/tick",
+  "system/update",
+  "tabelas-de-valores",
+  "tabelas-de-valores/[id]/importar",
+  "tags/vocabulario",
+  "tasks",
+  "tasks/[id]",
+  "team/[user_id]",
+  "team/[user_id]/interface",
+  "team/[user_id]/reactivate",
+  "team/[user_id]/revoke",
+  "team/[user_id]/role",
+  "team/invite",
+  "team/invites/[id]/link-curto",
+  "team/invites/[id]/resend",
+  "team/invites/[id]/revoke",
+  "team/users",
+  "tenants/provision",
+  "vendas",
+  "vendas/[id]",
+  "voice/calls",
+  "voice/calls/[id]",
+  "voice/calls/[id]/accept",
+  "voice/calls/[id]/reject",
+  "voice/calls/[id]/webrtc",
+  "voice/opt-in",
+  "voice/sessions",
+  "voice/sessions/pair",
+  "voip/trunk",
+  "webhook-sources",
+  "webhook-sources/[id]",
+];

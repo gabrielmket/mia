@@ -134,6 +134,9 @@ repetiu o nome com `if not exists`) e `idx_mia_webhook_events_log_aceitas` (as e
 terminaram, também lidas pelo `webhook-replay`). Na fusão: se o upstream mudar o `where` do `followup` ou do
 `webhook_replay` no portão, o invariante abaixo fica vermelho e o índice tem de acompanhar; se ele mesmo criar
 um índice que cubra o `dormente`, o nosso vira duplicado e pode sair (com o ok do Gabriel, regra 2).
+A 9179 (MIA-461) pôs `idx_mia_messages_ultima_saida` sob a nossa `fn_mia_sinais_do_cartao` (a última saída
+de cada contato do quadro, `docs/fork/cartoes-e-fichas.md`): se a função ou o predicado mudar, o índice tem
+de acompanhar, e o invariante dela fica vermelho antes.
 
 ```bash
 git diff --stat upstream/main vB -- supabase/baseline.sql supabase/migrations   # vazio se vB é o upstream puro
@@ -142,6 +145,7 @@ node scripts/redefinicoes-do-upstream.mjs supabase/baseline.sql supabase/baselin
 npx vitest run tests/unit/schema-mia-estende-nunca-redefine.test.ts tests/unit/carimbo-do-schema.test.ts   tests/unit/mcp-de-implantacao-espelhos.test.ts   # o último guarda as funções do upstream que copiamos (9022, 9045, 9180)
 npx vitest run tests/unit/schema-mia-antes-do-upstream.test.ts   # o trecho da 9163 existe e roda antes do baseline.sql
 pnpm test:db tests/invariants/piso-ocioso-usa-os-indices.test.ts   # o portão do piso ocioso usa os índices da 9177
+pnpm test:db tests/invariants/sinais-do-cartao-usa-o-indice.test.ts   # os sinais do cartão: mesmas linhas da 9046 e o índice da 9179
 ```
 
 ### R4. LGPD: anonimização e exportação cobrem as tabelas nossas

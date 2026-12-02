@@ -13,6 +13,11 @@ import {
 import { JANELA_DA_NOTA_HORAS, JANELA_MAXIMA_HORAS, TEXTO_DA_PERGUNTA_PADRAO } from "@/lib/atendimento/satisfacao";
 import { TAMANHO_MAXIMO_DA_TAG } from "@/lib/contacts/tag-normalizada";
 import { PRAZO_MAX_MINUTOS, PRAZO_MIN_MINUTOS } from "@/lib/escalacao/devolucao-automatica";
+import {
+  INDICADORES_DA_META,
+  TETO_DE_METAS_POR_CHAMADA,
+  TETO_DO_VALOR_EM_CENTAVOS,
+} from "@/lib/implantacao/metas-por-vendedor";
 import { recusar } from "@/lib/mcp-plataforma/recusa";
 import { MOEDAS_SERVIDAS } from "@/lib/money";
 import { ROUTING_MODES } from "@/lib/schemas/routing";
@@ -27,6 +32,7 @@ export const FERRAMENTAS_DE_EMPRESA: readonly FerramentaDePlataforma[] = [
       "Ajusta os DADOS DA EMPRESA de um cliente: nome de exibição, razão social, CNPJ, fuso horário, idioma, moeda, modo de venda (para empresas ou para pessoas), " +
       "e os dados de privacidade (e-mail do encarregado, endereço da política, dias de retenção de mídia e se a limpeza automática de mídia antiga está ligada). " +
       "Grava também a META DO MÊS (`meta_do_mes`, o faturamento dos negócios ganhos da empresa inteira, em centavos): é ela que vira a barra do painel \"Meta do mês\" e do link para o dono. " +
+      "Grava as METAS DE CADA VENDEDOR (`metas_por_vendedor`, a tela Configurações › Metas): quantidade de vendas ganhas ou valor vendido no mês, por pessoa da equipe. " +
       "Só os campos que VIERAM mudam; o que veio igual ao que está gravado responde `ja_estava`. " +
       "Trocar o `pais` sem mandar `fuso` leva o fuso sugerido do país, como na tela. " +
       "ATENÇÃO: `limpeza_automatica_de_midia` ligada apaga, na limpeza diária, a mídia das conversas e o anexo de nota interna mais velhos que `dias_de_retencao_de_midia`, sem volta. Ela nasce ligada em toda empresa. " +
@@ -90,6 +96,42 @@ export const FERRAMENTAS_DE_EMPRESA: readonly FerramentaDePlataforma[] = [
           "A meta do mês da empresa inteira: a soma do valor dos negócios GANHOS no mês, nos funis em que ganhar é receita. " +
             "É a mesma meta da tela Desempenho (sem pessoa nem agente). A mesma meta já gravada responde `ja_estava`.",
         ),
+      // Upstream 1.119 (9410, MIA-442): a meta de `definirMetaMensal`, por vendedor.
+      metas_por_vendedor: z
+        .array(
+          z
+            .object({
+              vendedor: z
+                .string()
+                .trim()
+                .min(1)
+                .max(200)
+                .describe("O NOME COMPLETO ou o E-MAIL de quem está na equipe (veja `equipe` em plataforma_ver_configuracao). Nome de duas pessoas é recusado: use o e-mail."),
+              indicador: z
+                .enum(INDICADORES_DA_META)
+                .describe('"vendas_ganhas": a QUANTIDADE de negócios ganhos pela pessoa no mês. "valor_vendido": a soma do VALOR deles, em centavos.'),
+              alvo: z
+                .number()
+                .int()
+                .min(1)
+                .max(TETO_DO_VALOR_EM_CENTAVOS)
+                .describe("Quantidade de vendas (até 1.000.000) em `vendas_ganhas`; CENTAVOS (ex.: 5000000 = R$ 50.000,00, até R$ 20 milhões) em `valor_vendido`."),
+              mes: z
+                .string()
+                .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'use AAAA-MM, ex.: "2026-12"')
+                .optional()
+                .describe("O mês da meta, AAAA-MM. Ausente: o mês corrente no fuso da empresa."),
+            })
+            .strict(),
+        )
+        .min(1)
+        .max(TETO_DE_METAS_POR_CHAMADA)
+        .optional()
+        .describe(
+          "A META DE VENDAS DE CADA VENDEDOR no mês (a tela Configurações › Metas; o Desempenho mostra o realizado da pessoa contra ela). " +
+            "Uma linha por vendedor e indicador; gravar de novo CORRIGE o alvo. O lote inteiro é conferido antes de gravar: vendedor ambíguo, fora da equipe ou que já saiu é recusado com o motivo. " +
+            "Não há meta por agente de IA. Não apaga meta. A leitura é a seção `metas` de plataforma_ver_configuracao.",
+        ),
     },
     exemplo: { organization_id: ORG_DE_EXEMPLO, nome: "Clínica Exemplo", fuso: "America/Sao_Paulo", moeda: "BRL", modo_de_venda: "b2c" },
     operacao: "implantar_configuracao",
@@ -123,6 +165,7 @@ export const FERRAMENTAS_DE_EMPRESA: readonly FerramentaDePlataforma[] = [
       "Do upstream 1.112: `pesquisa_de_satisfacao` (a nota de 1 a 5 pedida ao cliente quando o atendimento é encerrado). " +
       "Do upstream 1.119: `aviso_de_transferencia_com_nome` (o primeiro nome do cliente no aviso de transferência que vai ao número de avisos da EQUIPE) e " +
       "`operacao_do_dia` (as etiquetas de cada seção da tela Operação do dia, as etapas que contam como proposta e a hora do relatório diário). " +
+      "Do upstream 1.117: `cor_por_canal_no_aviso` (o aviso de mensagem nova da equipe na cor do canal, ou no neutro). " +
       "Só os campos que VIERAM mudam; pedido igual ao que está gravado responde `ja_estava`. As duas primeiras decisões andam juntas: rodízio sem restringir a visibilidade deixa todo mundo vendo a carteira do colega. " +
       "ATENÇÃO: tudo aqui vale na hora, inclusive para o agente que já está no ar. A assinatura ligada aparece na PRÓXIMA mensagem que o cliente final receber. " +
       "O QUE NÃO FAZ: não define a distribuição de cada NÚMERO (quem recebe, o modo próprio e o atendente padrão do número: é plataforma_configurar_canal, `distribuicao`) " +
@@ -311,6 +354,15 @@ export const FERRAMENTAS_DE_EMPRESA: readonly FerramentaDePlataforma[] = [
         .describe(
           "A tela OPERAÇÃO DO DIA (gestor e administrador): quem espera uma pessoa, as conversas de produto, projeto e reclamação, as propostas do dia e o relatório diário. " +
             "Sem nada gravado, valem os padrões, que já servem. Só o que veio muda. Não fala com o cliente.",
+        ),
+      // Upstream 1.117 (#4094, MIA-442): a opção de `definirCorPorCanal`.
+      cor_por_canal_no_aviso: z
+        .boolean()
+        .optional()
+        .describe(
+          "true (o padrão): o aviso de MENSAGEM NOVA que a equipe recebe no sistema (o toast e a notificação) mostra uma faixa e o logo da rede na cor dela (WhatsApp verde, Telegram azul). " +
+            "false: o aviso volta ao neutro. O nome do canal abre o texto nos dois casos. Vale para a empresa inteira; o cliente final não vê nada diferente. " +
+            "A leitura (`aviso_de_mensagem` na seção atendimento de plataforma_ver_configuracao) devolve a cor de cada canal.",
         ),
     },
     exemplo: { organization_id: ORG_DE_EXEMPLO, modo: "round_robin", visibilidade: "own_and_unassigned", devolver_para_a_ia_apos_minutos: 60 },
