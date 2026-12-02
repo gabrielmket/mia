@@ -59,8 +59,11 @@ on:
 permissions:
   contents: read
 
+# Um grupo por imagem de entrada: o GitHub guarda só UMA rodada pendente por
+# grupo e cancela a anterior, então um ensaio de tag não pode cair no mesmo grupo
+# da rodada do dia (a que escreve na issue), nem dois ensaios no mesmo.
 concurrency:
-  group: canario-do-qr-${{ github.ref }}
+  group: canario-do-qr-${{ github.ref }}-${{ inputs.imagem || 'padrao' }}
   cancel-in-progress: false
 
 jobs:
