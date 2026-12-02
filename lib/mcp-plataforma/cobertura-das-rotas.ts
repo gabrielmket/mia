@@ -321,6 +321,14 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo: "revisar uma decisão do roteador numa conversa",
   },
   "ai/skills/[name]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
+  "attendants/availability/[user_id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_definir_jornada"],
+  },
+  "attendants/presence": {
+    classe: "dia_a_dia",
+    motivo: "o sinal de presença do atendente com a tela aberta",
+  },
   "automation-rules": { classe: "ferramenta", ferramentas: ["plataforma_garantir_automacao"] },
   "automation-rules/[id]": {
     classe: "ferramenta",
@@ -411,6 +419,25 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   // Chat no site (v1.126). Fora do MCP até a MIA-498 decidir: o módulo nasce travado.
   "channels/webchat": { classe: "pendente", tarefa: "MIA-498" },
   "channels/webchat/girar": { classe: "credencial", motivo: "troca a chave do chat no site" },
+  companies: { classe: "ferramenta", ferramentas: ["plataforma_importar_empresas"] },
+  "companies/[id]": { classe: "ferramenta", ferramentas: ["plataforma_importar_empresas"] },
+  "companies/[id]/contatos": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_importar_contatos"],
+  },
+  "companies/[id]/enrich": {
+    classe: "fica_na_tela",
+    motivo:
+      "a consulta à Receita é só pela tela, por uma pessoa (docs/fork/empresa-unica.md, seção 3; docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "company-people": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_vincular_pessoas_a_empresas"],
+  },
+  "company-people/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_vincular_pessoas_a_empresas"],
+  },
   contacts: { classe: "ferramenta", ferramentas: ["plataforma_importar_contatos"] },
   "cold-call/resultado": {
     classe: "dia_a_dia",
@@ -554,6 +581,17 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "reprocessar uma conversão pendente é operação do dia e envia dado do cliente final à plataforma de anúncio (docs/fork/mcp-de-implantacao.md, seção 4)",
   },
+  empresas: { classe: "ferramenta", ferramentas: ["plataforma_importar_empresas"] },
+  "empresas/[id]": { classe: "ferramenta", ferramentas: ["plataforma_importar_empresas"] },
+  "empresas/[id]/pessoas": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_vincular_pessoas_a_empresas"],
+  },
+  "empresas/[id]/receita": {
+    classe: "fica_na_tela",
+    motivo:
+      "a consulta à Receita é só pela tela, por uma pessoa (docs/fork/empresa-unica.md, seção 3; docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
   "extensions/token": { classe: "credencial", motivo: "emite token de módulo" },
   leads: { classe: "ferramenta", ferramentas: ["plataforma_importar_negocios"] },
   "integrations/amigo": {
@@ -673,6 +711,69 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "dia_a_dia",
     motivo: "revelar numa conversa o texto que o contato apagou, com a trilha do clique",
   },
+  metas: { classe: "ferramenta", ferramentas: ["plataforma_configurar_empresa"] },
+  "people/[id]": { classe: "dia_a_dia", motivo: "editar uma pessoa pela ficha" },
+  pipelines: { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
+  "pipelines/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
+  "pipelines/[id]/agent-mapping": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_funil"],
+  },
+  "pipelines/[id]/negocios": {
+    classe: "fica_na_tela",
+    motivo:
+      "levar ou apagar os negócios de um funil que vai ser arquivado ou excluído: desfazer é decisão de uma pessoa (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "pipelines/[id]/stages": { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
+  "pipelines/[id]/stages/[stageId]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_funil"],
+  },
+  "pipelines/importar": { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
+  products: { classe: "ferramenta", ferramentas: ["plataforma_garantir_produtos"] },
+  "products/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_produtos"] },
+  "products/[id]/fotos": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_importar_fotos_de_produto"],
+  },
+  "products/import": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_produtos", "plataforma_importar_fotos_de_produto"],
+  },
+  proposals: { classe: "dia_a_dia", motivo: "abrir o rascunho de uma proposta de um negócio" },
+  "proposals/[id]": {
+    classe: "dia_a_dia",
+    motivo: "editar ou descartar o rascunho de uma proposta",
+  },
+  "proposals/[id]/assistant": {
+    classe: "dia_a_dia",
+    motivo: "pedir à IA mudanças numa proposta em rascunho",
+  },
+  "proposals/[id]/assistant/apply": {
+    classe: "dia_a_dia",
+    motivo: "aplicar as mudanças que a IA sugeriu numa proposta",
+  },
+  "proposals/[id]/decide": {
+    classe: "dia_a_dia",
+    motivo: "registrar que o cliente aceitou ou recusou a proposta",
+  },
+  "proposals/[id]/documento": {
+    classe: "dia_a_dia",
+    motivo: "editar o texto do documento de uma proposta",
+  },
+  "proposals/[id]/modelo": {
+    classe: "dia_a_dia",
+    motivo: "escolher o modelo do documento de uma proposta",
+  },
+  "proposals/[id]/preencher-com-conversa": {
+    classe: "dia_a_dia",
+    motivo: "preencher a proposta com o que o cliente disse na conversa",
+  },
+  "proposals/[id]/revise": {
+    classe: "dia_a_dia",
+    motivo: "abrir a revisão de uma proposta enviada",
+  },
+  "proposals/[id]/send": { classe: "dia_a_dia", motivo: "enviar a proposta ao cliente" },
   prospecting: {
     classe: "fica_na_tela",
     motivo:
@@ -735,6 +836,25 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_planos_de_tarefa"],
   },
+  "tags/vocabulario": { classe: "ferramenta", ferramentas: ["plataforma_garantir_etiquetas"] },
+  tasks: { classe: "dia_a_dia", motivo: "criar uma tarefa de uma pessoa da equipe" },
+  "tasks/[id]": { classe: "dia_a_dia", motivo: "editar ou apagar uma tarefa" },
+  "team/invite": { classe: "ferramenta", ferramentas: ["plataforma_convidar_pessoas"] },
+  "team/invites/[id]/link-curto": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_convidar_pessoas"],
+  },
+  "team/invites/[id]/resend": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_convidar_pessoas"],
+  },
+  "team/users": {
+    classe: "fica_na_tela",
+    motivo:
+      "criar pessoa com senha provisória é acesso, e a resposta traria a senha; a equipe entra pelo convite (docs/fork/mcp-de-implantacao.md, 'Fica de fora por natureza')",
+  },
+  vendas: { classe: "dia_a_dia", motivo: "registrar uma venda de um negócio ou de um contato" },
+  "vendas/[id]": { classe: "dia_a_dia", motivo: "apagar uma venda registrada" },
   "webhook-sources": {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_fonte_de_formulario"],
@@ -927,11 +1047,9 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "assistente/propostas/[id]/desfazer",
   "assistente/propostas/[id]/pedir",
   "assistente/trilhas",
-  "attendants/availability/[user_id]",
-  "attendants/presence",
-  "attendants/sector/[user_id]",
-  "attendants/sectors",
-  "attendants/sectors/[id]",
+  "attendants/sector/[user_id]", // lacuna
+  "attendants/sectors", // lacuna
+  "attendants/sectors/[id]", // lacuna
   "automation-rules/runs/[runId]/disparar", // pede decisão
   "automation-rules/runs/[runId]/resend", // pede decisão
   "avisos",
@@ -977,14 +1095,8 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "cobranca/pagamento-inicial/plano",
   "cobranca/pagamento-inicial/setup",
   "cold-call", // lacuna
-  "companies",
-  "companies/[id]",
-  "companies/[id]/contatos",
-  "companies/[id]/enrich",
-  "company-people",
-  "company-people/[id]",
-  "contacts/import/agenda",
-  "contacts/merge",
+  "contacts/import/agenda", // lacuna
+  "contacts/merge", // pede decisão
   "demandas/[id]",
   "email-marketing/campanhas",
   "email-marketing/campanhas/[id]",
@@ -1005,11 +1117,7 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "email-marketing/supressao",
   "email-marketing/supressao/importar",
   "email-marketing/textos",
-  "empresas",
-  "empresas/[id]",
-  "empresas/[id]/pessoas",
-  "empresas/[id]/receita",
-  "empresas/mesclar",
+  "empresas/mesclar", // pede decisão
   "extensions/[id]/configuration",
   "extensions/[id]/consentimento",
   "extensions/[id]/contexto",
@@ -1044,7 +1152,7 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "imports", // lacuna
   "leads-da-meta", // lacuna (MIA-481)
   "leads-da-meta/formularios", // lacuna (MIA-481)
-  "leads/bulk",
+  "leads/bulk", // pede decisão
   "lgpd/anonymize",
   "lgpd/requests/[id]/approve",
   "lgpd/requests/[id]/art12",
@@ -1054,7 +1162,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "message-template-groups",
   "message-template-groups/[id]",
   "message-template-groups/[id]/ordem",
-  "metas",
   "metrics/atrito",
   "modulos/instalar",
   "notifications/push",
@@ -1072,34 +1179,12 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "operacao/relatorios",
   "paineis/links",
   "paineis/links/[id]",
-  "people",
-  "people/[id]",
+  "people", // lacuna
   "phone-numbers", // a voz não tem fiação no fork
   "phone-numbers/[id]", // a voz não tem fiação no fork
-  "pipelines",
-  "pipelines/[id]",
-  "pipelines/[id]/agent-mapping",
-  "pipelines/[id]/negocios",
-  "pipelines/[id]/stages",
-  "pipelines/[id]/stages/[stageId]",
-  "pipelines/importar",
-  "products",
-  "products/[id]",
-  "products/[id]/ai-presentation",
-  "products/[id]/ai-presentation/audio",
-  "products/[id]/fotos",
-  "products/feed",
-  "products/import",
-  "proposals",
-  "proposals/[id]",
-  "proposals/[id]/assistant",
-  "proposals/[id]/assistant/apply",
-  "proposals/[id]/decide",
-  "proposals/[id]/documento",
-  "proposals/[id]/modelo",
-  "proposals/[id]/preencher-com-conversa",
-  "proposals/[id]/revise",
-  "proposals/[id]/send",
+  "products/[id]/ai-presentation", // lacuna
+  "products/[id]/ai-presentation/audio", // lacuna
+  "products/feed", // pede decisão
   "relatorios",
   "relatorios/[id]",
   "relatorios/calcular",
@@ -1110,8 +1195,8 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "relatorios/paineis/[id]/itens",
   "relatorios/paineis/[id]/itens/[itemId]",
   "relatorios/valores",
-  "servicos",
-  "servicos/[id]",
+  "servicos", // lacuna
+  "servicos/[id]", // lacuna
   "settings/agenda-apresentacao",
   "settings/art15",
   "settings/campanhas",
@@ -1124,24 +1209,15 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "system/agent",
   "system/relogio/tick",
   "system/update",
-  "tabelas-de-valores",
-  "tabelas-de-valores/[id]/importar",
-  "tags/vocabulario",
-  "tasks",
-  "tasks/[id]",
-  "team/[user_id]",
-  "team/[user_id]/interface",
-  "team/[user_id]/reactivate",
-  "team/[user_id]/revoke",
-  "team/[user_id]/role",
-  "team/invite",
-  "team/invites/[id]/link-curto",
-  "team/invites/[id]/resend",
-  "team/invites/[id]/revoke",
-  "team/users",
+  "tabelas-de-valores", // ferramenta só no #209
+  "tabelas-de-valores/[id]/importar", // ferramenta só no #209
+  "team/[user_id]", // pede decisão
+  "team/[user_id]/interface", // lacuna
+  "team/[user_id]/reactivate", // pede decisão
+  "team/[user_id]/revoke", // pede decisão
+  "team/[user_id]/role", // pede decisão
+  "team/invites/[id]/revoke", // pede decisão
   "tenants/provision",
-  "vendas",
-  "vendas/[id]",
   "voice/calls",
   "voice/calls/[id]",
   "voice/calls/[id]/accept",
