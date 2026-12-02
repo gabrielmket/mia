@@ -231,6 +231,32 @@ git grep -c "FORK MIA" HEAD -- lib app components easypanel .github | sed 's/^[^
 diff /tmp/marc-antes.txt /tmp/marc-depois.txt        # linha com contagem MENOR depois = encaixe que sumiu
 ```
 
+**Leads: o nosso fora do handler** (MIA-404, dívida 1 da MIA-137). `app/api/v1/leads/_handler.ts` é do
+upstream e conflitou em 2 das 3 fusões antes da 1.129. O que é nosso nele (a empresa única, a importação de
+base, as metas e o "veio da conversa" do cartão aberto) mora em `lib/crm/leads-mia/`, um arquivo por
+caminho: `criar.ts` (a empresa no insert e a empresa tirada de propósito), `importar.ts` (as quatro colunas
+da história de origem e o `lead.created` calado) e `mudar.ts` (empresa e metas no `patch`, e as
+`custom_field_keys` da atividade `lead_edited`). No arquivo do upstream sobram 7 marcas `FORK MIA` de uma
+linha, cada uma com a sua chamada:
+
+| Caminho | O que fica no `_handler.ts` |
+|---|---|
+| todos | o `import { ... } from "@/lib/crm/leads-mia"`, depois do `import { ORIGEM_DA_PLANILHA }` |
+| importar | `input: CreateLeadInput & EntradaMiaDoNegocioNovo & {` na assinatura de `createLeadHandler` |
+| criar | `...colunasMiaDoNegocioNovo(input),` no fim da `linha` do insert, depois de `retomado_de_lead_id` |
+| criar | `await respeitaEmpresaTirada(supabase, ctx.organization_id, input, lead);` logo depois do 500 do insert |
+| importar | `if (emiteLeadCreated(input)) await createAdminClient()` no `emit_event` do `lead.created` |
+| mudar | `Object.assign(patch, patchMiaDaEdicao(input));` depois de `patch.tags` |
+| mudar | `payload: { fields, ...chavesDaEdicaoMia(fields, ...) }` na atividade `lead_edited` |
+
+Conflito nesse arquivo numa fusão: fique com o lado do upstream e recoloque as 7 linhas, sem mexer na regra.
+Regra nova nossa nos leads vai no módulo, nunca no arquivo do upstream.
+
+```bash
+git grep -c "FORK MIA" -- app/api/v1/leads/_handler.ts   # 7, todas apontando para lib/crm/leads-mia
+npx vitest run tests/unit/leads-mia-fora-do-handler.test.ts tests/unit/mcp-de-migracao-base.test.ts
+```
+
 **Encaixe de desempenho na contagem do inbox** (MIA-380). Em `app/api/v1/conversations/counts/route.ts`
 (do upstream), o `countExact` termina em `.limit(0)`. O badge das abas se refaz a cada 30 s com a tela
 aberta, e sem o limite o PostgREST lê o mesmo `where` duas vezes, a página de até 1000 linhas e o total.
@@ -605,7 +631,7 @@ está a bola"; o cartão aberto é uma gaveta larga; a ficha do contato mostra a
 **Pontos de encaixe.** `components/kanban/KanbanCard.tsx`, `KanbanBoard.tsx`, `FilterBar.tsx`,
 `ConversaSlot.tsx`; `app/app/pipelines/[id]/_client.tsx`; `app/app/contacts/[id]/_client.tsx` (a
 ficha conectada, uma linha); `app/api/v1/leads/_handler.ts` (`updateLeadHandler`, o "veio da
-conversa"); `app/api/v1/pipelines/[id]/board/route.ts`; `app/api/v1/leads/[id]/contatos-relacionados/route.ts`
+conversa", que mora em `lib/crm/leads-mia/mudar.ts`); `app/api/v1/pipelines/[id]/board/route.ts`; `app/api/v1/leads/[id]/contatos-relacionados/route.ts`
 (três trechos `FORK MIA` que unem as pessoas do negócio dos dois modelos).
 
 **Protege.** `tests/unit/cartao-fechado-mia.test.tsx`, `cartao-aberto-mia.test.tsx`,
@@ -760,7 +786,8 @@ cartões, obrigações, importação), com a consulta à Receita só pela tela. 
 **Pontos de encaixe.** `lib/crm-b2b/import-process.ts` (a planilha do upstream reaproveita a empresa sem
 CNPJ), `app/api/v1/companies/route.ts` e `[id]/route.ts` (o INSERT direto segue só do gestor),
 `app/api/v1/imports/route.ts`, `app/actions/settings/updateTenant.ts`, `app/app/companies/[id]/page.tsx`,
-a ficha do contato (`FichaConectadaDoContato`, uma linha).
+a ficha do contato (`FichaConectadaDoContato`, uma linha), `app/api/v1/leads/_handler.ts` (a empresa do
+negócio ao criar e ao mudar, que mora em `lib/crm/leads-mia/criar.ts` e `mudar.ts`).
 
 **Protege.** `tests/unit/empresa-unica.test.ts`, `empresa-unica-lista-e-receita.test.ts`,
 `papel-do-contato-na-empresa.test.ts`, `fichas-conectadas-mia.test.tsx`, `mcp-de-migracao-vinculos.test.ts`,
@@ -916,7 +943,7 @@ dependência). **Mora em** `lib/mcp-plataforma/importacao/` (um arquivo por assu
 `OPERACOES_DE_IMPORTACAO` em `operacoes.ts`, `AREAS_DE_IMPORTACAO` (checklist), `argumentosParaAuditoria`
 em `lib/mcp-plataforma/servidor.ts`, `app/api/v1/leads/_handler.ts` (`createLeadHandler` aceita
 `importacao_silenciosa`: leva a história de origem e **não emite `lead.created`**),
-`lib/audit/actions.ts` (`plataforma.importacao`).
+`lib/audit/actions.ts` (`plataforma.importacao`). A regra mora em `lib/crm/leads-mia/importar.ts` desde a MIA-404.
 
 **Protege.** `tests/unit/mcp-de-migracao-base.test.ts` (reprova se uma das ligações se perder),
 `mcp-de-migracao-contatos.test.ts`, `mcp-de-migracao-empresas.test.ts`, `mcp-de-migracao-negocios.test.ts`,

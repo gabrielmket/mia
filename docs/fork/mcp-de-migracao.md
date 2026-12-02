@@ -342,7 +342,7 @@ Tudo mora em `lib/mcp-plataforma/importacao/`, um arquivo por assunto.
 
 | Arquivo | O que mudou |
 |---|---|
-| `app/api/v1/leads/_handler.ts` | `createLeadHandler` aceita `importacao_silenciosa` (interno): leva a história de origem para o insert e não emite `lead.created` |
+| `app/api/v1/leads/_handler.ts` | `createLeadHandler` aceita `importacao_silenciosa` (interno): leva a história de origem para o insert e não emite `lead.created`. A regra mora em `lib/crm/leads-mia/importar.ts` (MIA-404); no handler ficam só as chamadas |
 | `lib/audit/actions.ts` | A ação `plataforma.importacao` |
 | `lib/mcp-plataforma/servidor.ts` | Os argumentos passam por `argumentosParaAuditoria` antes da trilha |
 
