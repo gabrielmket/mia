@@ -889,7 +889,11 @@ Falta no MCP (cada item com o motivo):
   passar a montar serviço;
 - o chat no site (canal novo, 9471, aba em Conexões, `channel_sessions` com as origens permitidas
   e a chave do chat): o módulo nasce travado no upstream e continua travado no fork. Fica fora até
-  alguém liberar o canal;
+  alguém liberar o canal. Na catraca das rotas (`lib/mcp-plataforma/cobertura-das-rotas.ts`,
+  MIA-497): `channels/webchat` (criar a conexão e mudar domínios, aparência, textos, coleta e pausa)
+  é `pendente` da MIA-498, que decide se vira ferramenta; `channels/webchat/girar` é credencial (troca
+  a chave); e `webchat/*` (sessão e mensagens do visitante, sem login) é prefixo de infraestrutura,
+  como o webhook;
 - as conversões de etapa do Google Ads com várias contas (`google_customer_id` no modelo de
   rastreamento de cada conta, CHANGELOG 1.126 "Requer atenção"): é configuração na conta do Google
   Ads do cliente, feita pelo administrador dele, não no CRM. A implantação precisa avisar quem tem

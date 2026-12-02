@@ -73,6 +73,11 @@ export const PREFIXOS_DE_INFRAESTRUTURA: readonly PrefixoDeInfraestrutura[] = [
     motivo: "páginas públicas sem login (cadastro, cupom, CEP, CNPJ, raio-x do visitante)",
   },
   { prefixo: "mcp", motivo: "o próprio MCP (consentimento OAuth da conexão ao MCP da empresa)" },
+  {
+    prefixo: "webchat",
+    motivo:
+      "o navegador do visitante do chat no site (chave pública wck_ e token de visitante, sem login): entrada do canal, não é função do sistema",
+  },
 ];
 
 /**
@@ -86,6 +91,9 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo: "conectar número por código",
   },
   "channels/official/embedded-signup": { classe: "credencial", motivo: "conectar número oficial" },
+  // Chat no site (v1.126). Fora do MCP até a MIA-498 decidir: o módulo nasce travado.
+  "channels/webchat": { classe: "pendente", tarefa: "MIA-498" },
+  "channels/webchat/girar": { classe: "credencial", motivo: "troca a chave do chat no site" },
   "extensions/token": { classe: "credencial", motivo: "emite token de módulo" },
   messages: { classe: "dia_a_dia", motivo: "enviar mensagem na conversa" },
   "settings/api-tokens": { classe: "credencial", motivo: "emite token de API" },
