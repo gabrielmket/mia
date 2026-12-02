@@ -439,8 +439,38 @@ de 150 ids, uma linha por id. Nenhuma regra de envio, elegibilidade ou cobrança
 recorte de negócio acima de 20 mil linhas que sai `truncado` (MIA-394) ficou como estava. Teste:
 `tests/unit/email-marketing-le-tudo.test.ts`.
 
-**O que a cerca não vê.** `rpc(...)`, o `workers/` da raiz, se o teto que existe é o certo (um
-`.limit(5000)` passa e devolve 1000) e se a ordem da paginação é estável. Esses ficam com a revisão.
+A função do banco (MIA-422, 29/11/2026). O `max_rows` corta também a `rpc` que devolve conjunto
+(`returns setof` ou `returns table`). A cerca passou a olhar toda chamada `.rpc(...)` no mesmo escopo:
+ou ela está paginada na cadeia, ou está em `RPC_CONHECIDAS`, por arquivo e função, com a classe:
+`escalar` (devolve um valor só, inclusive um `jsonb` agregado, que o PostgREST não corta), `uma linha`
+(conjunto com uma linha por construção) ou `teto natural` (conjunto com teto abaixo de 1000 dentro da
+função). A cerca confere a classe na definição vigente da função (`supabase/baseline-mia.sql` por
+cima de `supabase/baseline.sql`): `escalar` não pode ser conjunto, e nas outras duas o trecho que
+garante o teto (`prova`) tem de estar no corpo. Se uma fusão trocar a função por outra sem o teto, a
+CI cai. Quando o nome vem numa variável, a cerca lê as funções possíveis, nesta ordem: no tipo do
+parâmetro (`nome: "fn_a" | "fn_b"`, as podas do `data-retention`); no método da interface, quando o
+parâmetro é de um método de objeto tipado (o adaptador `PodaDb` do mesmo cron); e nos chamadores do
+envoltório, no próprio arquivo e em todo arquivo de `lib/` e `app/` que o importa, seguindo um
+envoltório que chama outro (`rpcDoServico` → `googleRpc`) e os dois ramos de um ternário. Chamada que
+a cerca não consegue ler (nome montado, envoltório passado como valor, reexportado ou importado com
+`* as`) derruba a CI. A classe vale para todas as funções que a chamada alcança; a que for diferente
+vai em `porFuncao`.
+
+Com a .121, que trouxe a agenda do Google e do Outlook, a coexistência e a rodada do histórico para
+o escopo, são 34 chamadas, 8 nossas: o motor do e-mail reserva o lote por `fn_mia_email_reivindicar`,
+que corta em 500 (`teto natural`), e cobra por `fn_mia_email_cobrar` (`escalar`); a supressão devolve
+o endereço por `fn_mia_email_voltar_a_receber` (`escalar`); o relatório da plataforma lê
+`fn_mia_estado_do_backup` (`uma linha`); o `rpcMicrosoft` da agenda do Outlook alcança 6 funções, 5
+`escalar` e a fila do cron `fn_mia_agenda_microsoft_a_publicar`, que corta em 200 (`teto natural`);
+e a coexistência chama `emit_event` e `fn_mia_coexistencia_recontar` na varredura e 4 funções
+`escalar` pelo `rpc` local da gravação do lote. As 26 do upstream entraram com a classe, entre elas
+o `googleRpc`, que alcança 20 funções, todas `escalar`. Nenhuma devolvia conjunto que cresce, nenhuma
+é defeito, e nenhum código mudou.
+
+**O que a cerca não vê.** O `workers/` da raiz, a `rpc` chamada fora de `objeto.rpc(...)`, o chamador
+do envoltório fora de `lib/` e `app/`, por `import()` dinâmico ou por `export *`, se o teto que existe
+é o certo (um `.limit(5000)` passa e devolve 1000) e se a ordem da paginação é estável. Esses ficam
+com a revisão.
 
 ```bash
 npx vitest run tests/unit/leitura-sem-teto-em-worker-e-cron.test.ts lib/leitura/todas-as-paginas.test.ts \

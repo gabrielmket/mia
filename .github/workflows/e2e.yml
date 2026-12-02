@@ -1947,12 +1947,13 @@ jobs:
           # pin segue em 2026.7.2). Medido no run 35095923107: com `:latest` o
           # contêiner NÃO sobe.
           #
-          # FORK MIA (MIA-440 e MIA-448): a MESMA referência (tag e digest) do
-          # `docker-compose.easypanel.yml`, que é a produção da MIA. A 2026.7.2
+          # FORK MIA (MIA-448): 2026.10.1 por tag e digest, a MESMA referência
+          # que a MIA-440 leva ao `docker-compose.easypanel.yml` (a produção da
+          # MIA). Este job anda à frente da produção de propósito: a 2026.7.2
           # que o `docker-compose.prod.yml` do upstream ainda fixa passou a
-          # levar 405 do WhatsApp em 01/12/2026 e não mostra mais QR (a J1.5
-          # caía aqui). O `docker-compose.prod.yml` volta a ser a referência
-          # quando a fusão trouxer o upstream #5549.
+          # levar 405 do WhatsApp em 01/12/2026 e não mostra mais QR, e a J1.5
+          # caía aqui em todo PR. O `docker-compose.prod.yml` volta a ser a
+          # referência quando a fusão trouxer o upstream #5549.
           WAHA_IMAGE: devlikeapro/waha:latest-2026.10.1@sha256:2fc1787ddbd343ed2e7d59482846d1b22aa5ca134e29aa8d42d0e88c54e24779
           # A versão do WhatsApp Web buscada no início do contêiner (`auto-web`,
           # WAHA ≥ 2026.8.1), como no upstream #5549. Sem rede, vale a versão
