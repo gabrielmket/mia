@@ -321,6 +321,55 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo: "revisar uma decisão do roteador numa conversa",
   },
   "ai/skills/[name]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
+  "assistente/chamados": {
+    classe: "dia_a_dia",
+    motivo:
+      "a pessoa abre um chamado à Time pelo assistente; o MCP fica do outro lado (plataforma_responder_chamado)",
+  },
+  "assistente/chat": { classe: "dia_a_dia", motivo: "a pessoa pergunta ao assistente da MIA" },
+  "assistente/empresa": {
+    classe: "ferramenta",
+    ferramentas: [
+      "plataforma_configurar_assistente",
+      "plataforma_garantir_conhecimento_do_assistente",
+    ],
+  },
+  "assistente/o-que-falta": {
+    classe: "fica_na_tela",
+    motivo:
+      "o retrato é guardado a cada rodada do 'o que falta' de quem administra, na tela; a leitura do MCP não grava nada, nem retrato (docs/fork/assistente.md, seção 9; docs/fork/mcp-de-implantacao.md, seção .91)",
+  },
+  "assistente/pedir": {
+    classe: "dia_a_dia",
+    motivo: "o 'Pedir à pessoa': quem não pode pede a quem pode, como aviso na Central",
+  },
+  "assistente/preferencias": {
+    classe: "fica_na_tela",
+    motivo:
+      "o resumo da manhã: cada pessoa liga o seu; o MCP só diz se nasce ligado (docs/fork/assistente.md, seção 6; docs/fork/mcp-de-implantacao.md, plataforma_configurar_assistente)",
+  },
+  "assistente/propostas/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_decidir_proposta_do_assistente"],
+  },
+  "assistente/propostas/[id]/ajustar": {
+    classe: "fica_na_tela",
+    motivo:
+      "ajustar prepara a proposta de novo, e o MCP não propõe: propor é do assistente, na conversa de quem administra ou gere (docs/fork/mcp-de-implantacao.md, seção .91)",
+  },
+  "assistente/propostas/[id]/desfazer": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_desfazer_proposta_do_assistente"],
+  },
+  "assistente/propostas/[id]/pedir": {
+    classe: "fica_na_tela",
+    motivo:
+      "mandar o cartão pronto a quem aprova é parte de propor, e o MCP não propõe (docs/fork/mcp-de-implantacao.md, seção .91; docs/fork/assistente.md, seção 12)",
+  },
+  "assistente/trilhas": {
+    classe: "dia_a_dia",
+    motivo: "o progresso da própria pessoa numa trilha do 'Me mostra como'",
+  },
   "attendants/availability/[user_id]": {
     classe: "ferramenta",
     ferramentas: ["plataforma_definir_jornada"],
@@ -333,6 +382,11 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "automation-rules/[id]": {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_automacao", "plataforma_ligar_automacao"],
+  },
+  avisos: {
+    classe: "dia_a_dia",
+    motivo:
+      "o administrador publica um aviso à equipe, que sai na hora como push nos aparelhos dela",
   },
   "cadencias/[id]/inscricoes/[inscricaoId]": {
     classe: "dia_a_dia",
@@ -581,6 +635,10 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "reprocessar uma conversão pendente é operação do dia e envia dado do cliente final à plataforma de anúncio (docs/fork/mcp-de-implantacao.md, seção 4)",
   },
+  "demandas/[id]": {
+    classe: "dia_a_dia",
+    motivo: "marcar o próximo passo de uma demanda aberta, ou encerrá-la",
+  },
   empresas: { classe: "ferramenta", ferramentas: ["plataforma_importar_empresas"] },
   "empresas/[id]": { classe: "ferramenta", ferramentas: ["plataforma_importar_empresas"] },
   "empresas/[id]/pessoas": {
@@ -712,6 +770,14 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo: "revelar numa conversa o texto que o contato apagou, com a trilha do clique",
   },
   metas: { classe: "ferramenta", ferramentas: ["plataforma_configurar_empresa"] },
+  "notifications/push": {
+    classe: "dia_a_dia",
+    motivo: "a inscrição do aparelho de cada pessoa no push e os tipos de aviso que ela calou",
+  },
+  "onboarding/whatsapp/session": {
+    classe: "credencial",
+    motivo: "conecta o número de WhatsApp pelo QR no passo a passo",
+  },
   "people/[id]": { classe: "dia_a_dia", motivo: "editar uma pessoa pela ficha" },
   pipelines: { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
   "pipelines/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
@@ -1036,23 +1102,11 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "ai/style-adjustments",
   "ai/voz",
   "ai/voz/preview",
-  "assistente/chamados",
-  "assistente/chat",
-  "assistente/empresa",
-  "assistente/o-que-falta",
-  "assistente/pedir",
-  "assistente/preferencias",
-  "assistente/propostas/[id]",
-  "assistente/propostas/[id]/ajustar",
-  "assistente/propostas/[id]/desfazer",
-  "assistente/propostas/[id]/pedir",
-  "assistente/trilhas",
   "attendants/sector/[user_id]", // lacuna
   "attendants/sectors", // lacuna
   "attendants/sectors/[id]", // lacuna
   "automation-rules/runs/[runId]/disparar", // pede decisão
   "automation-rules/runs/[runId]/resend", // pede decisão
-  "avisos",
   "broadcasts", // lacuna
   "broadcasts/[id]", // lacuna
   "broadcasts/[id]/disparar", // pede decisão
@@ -1097,7 +1151,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "cold-call", // lacuna
   "contacts/import/agenda", // lacuna
   "contacts/merge", // pede decisão
-  "demandas/[id]",
   "email-marketing/campanhas",
   "email-marketing/campanhas/[id]",
   "email-marketing/campanhas/[id]/acoes",
@@ -1153,18 +1206,17 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "leads-da-meta", // lacuna (MIA-481)
   "leads-da-meta/formularios", // lacuna (MIA-481)
   "leads/bulk", // pede decisão
-  "lgpd/anonymize",
-  "lgpd/requests/[id]/approve",
-  "lgpd/requests/[id]/art12",
-  "marca/logo",
+  "lgpd/anonymize", // pede decisão
+  "lgpd/requests/[id]/approve", // pede decisão
+  "lgpd/requests/[id]/art12", // pede decisão
+  "marca/logo", // pede decisão
   "mensagens-agendadas", // pede decisão
   "mensagens-agendadas/[id]", // pede decisão
-  "message-template-groups",
-  "message-template-groups/[id]",
-  "message-template-groups/[id]/ordem",
+  "message-template-groups", // lacuna
+  "message-template-groups/[id]", // lacuna
+  "message-template-groups/[id]/ordem", // lacuna
   "metrics/atrito",
-  "modulos/instalar",
-  "notifications/push",
+  "modulos/instalar", // pede decisão
   "obrigacoes",
   "obrigacoes/[id]",
   "obrigacoes/[id]/arquivo",
@@ -1174,7 +1226,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "obrigacoes/propostas/[id]",
   "obrigacoes/tipos",
   "obrigacoes/tipos/[id]",
-  "onboarding/whatsapp/session",
   "operacao/configuracao",
   "operacao/relatorios",
   "paineis/links",
@@ -1206,9 +1257,9 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "settings/proposals",
   "settings/prospeccao",
   "settings/sons",
-  "system/agent",
-  "system/relogio/tick",
-  "system/update",
+  "system/agent", // pede decisão (rota de máquina)
+  "system/relogio/tick", // pede decisão (rota de máquina)
+  "system/update", // pede decisão
   "tabelas-de-valores", // ferramenta só no #209
   "tabelas-de-valores/[id]/importar", // ferramenta só no #209
   "team/[user_id]", // pede decisão
@@ -1217,7 +1268,7 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "team/[user_id]/revoke", // pede decisão
   "team/[user_id]/role", // pede decisão
   "team/invites/[id]/revoke", // pede decisão
-  "tenants/provision",
+  "tenants/provision", // pede decisão
   "voice/calls",
   "voice/calls/[id]",
   "voice/calls/[id]/accept",
