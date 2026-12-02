@@ -252,6 +252,11 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // FORK MIA (MIA-103): a Análise do funil, uma LEITURA. O espelho faz as mesmas seis leituras da janela (paginadas, com o filtro da organização), lê as duas grafias de `stage_changed` e monta com as mesmas funções (montarRelatorioDeFunil, separarValoresDoPeriodo, a contra-métrica de fn_atrito_metrics). A paridade dos números é medida em tests/unit/mcp-de-implantacao-analise-e-conversas.test.ts, contra a rota.
   // Relido na fusão da 1.124 (#4191, MIA-127): a rota lê `nao_comercial_em` e passa a coluna a montarRelatorioDeFunil, que corta o negócio não comercial e as passagens dele da conta comercial (os valores do período seguem como antes). Levado: o espelho lê a mesma coluna e a passa igual.
   { rota: "app/api/v1/metrics/funil/route.ts", espelho: "lib/implantacao/analise-do-funil.ts", impressao: "d3a61e7f7e14aecb" },
+  // MIA-442 (upstream 1.119, 9410): a meta de vendas por vendedor da tela Metas. A ação é presa à sessão; o espelho
+  // segue a sequência dela (tetos, vendedor membro ativo, ler a linha pela chave do índice parcial, atualizar ou inserir, a mesma trilha).
+  { rota: "app/actions/settings/definirMetaMensal.ts", espelho: "lib/implantacao/metas-por-vendedor.ts", impressao: "2e200239c675bc12" },
+  // MIA-442 (upstream 1.117, #4094): a cor por canal no aviso de mensagem nova (a mescla de `settings.notificacoes` e a trilha).
+  { rota: "app/actions/settings/definirCorPorCanal.ts", espelho: "lib/implantacao/empresa.ts", impressao: "8e50d27f75b28b5c" },
 ];
 
 describe("a regra copiada: gatilhos de follow-up que têm motor", () => {

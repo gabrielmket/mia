@@ -39,9 +39,10 @@ import { lerLugaresPorTipo, lerListaDeEspera } from "@/lib/implantacao/lista-de-
 import { lerConexoesDeBancoExterno, retratoDaConexao } from "@/lib/implantacao/banco-externo";
 import { diasDaProspeccaoDe, lerAjustesDosCanais, lerCanais, lerPausasAgendadas } from "@/lib/implantacao/canal";
 import { lerFunisDeEntrada } from "@/lib/implantacao/funil-de-entrada";
-import { retratoDaOperacaoDoDia, retratoDoAvisoDeTransferencia } from "@/lib/implantacao/aviso-e-operacao-do-dia";
+import { retratoDaOperacaoDoDia, retratoDoAvisoDeMensagem, retratoDoAvisoDeTransferencia } from "@/lib/implantacao/aviso-e-operacao-do-dia";
 import { lerRegrasDosNumeros, retratoDaDistribuicao } from "@/lib/implantacao/distribuicao-do-numero";
-import { iaDecideLigadaNa } from "@/lib/implantacao/empresa";
+import { iaDecideLigadaNa, mesCorrenteNoFuso } from "@/lib/implantacao/empresa";
+import { lerMetasDoMes } from "@/lib/implantacao/metas-por-vendedor";
 // FORK MIA (MIA-48): a chave do aviso da queda do número.
 import { avisoDaQuedaLigado } from "@/lib/avisos/chave-do-aviso-da-queda";
 import { lerFontes, retratoDaFonte } from "@/lib/implantacao/fonte-de-formulario";
@@ -120,6 +121,8 @@ const SECOES_DE_CONFIGURACAO = [
   "planos_de_tarefa",
   "fontes_de_formulario",
   "banco_externo",
+  // upstream 1.119 (9410, MIA-442): as metas do mês, da empresa e de cada vendedor
+  "metas",
 ] as const;
 
 /** O formato de cada ação de automação, para o modelo montar `acoes` sem adivinhar. */
@@ -783,10 +786,11 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
       "O conteúdo do que já está configurado num cliente, por seção: `etiquetas` (o vocabulário com as cores), `memoria` (as regras da casa e as anotações), " +
       "`conhecimento` (os materiais e a situação da indexação), `followups` (os fluxos e se estão publicados), `automacoes` (as regras, com gatilho e ações), " +
       "`agenda` (os tipos de agendamento, com os lugares e a capacidade de cada serviço, a lista de espera e a jornada de cada pessoa), `equipe` (membros com id, e-mail e a tela inicial de cada um, convites, os setores de atendimento com id e nome, e a tela inicial da empresa com as opções), `canais` (os números com id e situação), " +
-      "`atendimento` (a distribuição, o freio do passo \"a IA decide\", o aviso de transferência à equipe e a Operação do dia), `mensagens` (respostas prontas e modelos oficiais), " +
+      "`atendimento` (a distribuição, o freio do passo \"a IA decide\", o aviso de transferência à equipe, a Operação do dia e a cor de cada canal no aviso de mensagem nova), `mensagens` (respostas prontas e modelos oficiais), " +
       "`modelos_aprovados` (os modelos APROVADOS da Meta de cada número, com idioma, categoria e variáveis, se servem ao lembrete da agenda e ao aviso à equipe, e o modelo escolhido no aviso à equipe), " +
       "`planos_de_tarefa` (as sequências de tarefa com os passos), `fontes_de_formulario` (destino, perguntas, endereço de captação e a autorização de IA, sem o segredo) " +
-      "e `banco_externo` (as conexões, só com o nome e a coluna do cliente; nunca endereço, usuário ou senha). " +
+      "`banco_externo` (as conexões, só com o nome e a coluna do cliente; nunca endereço, usuário ou senha) " +
+      "e `metas` (as metas de um mês: a do painel \"Meta do mês\", a da empresa e a de CADA VENDEDOR na tela Metas; `mes` escolhe o mês, o padrão é o corrente no fuso da empresa). " +
       "Em `canais`, cada número traz também os dias da prospecção, se guarda o histórico, se está pausado, as pausas agendadas, a distribuição do número (regra própria, modo, atendente padrão e responsáveis) e o funil de entrada. " +
       "QUANDO USAR: para ler antes de alterar, e para achar ids (de pessoa, de número, de fluxo) que outras ferramentas pedem. " +
       "Peça só as seções de que precisa: a resposta inteira é grande.",
@@ -797,6 +801,11 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
         .min(1)
         .max(SECOES_DE_CONFIGURACAO.length)
         .describe(`Quais seções devolver: ${SECOES_DE_CONFIGURACAO.join(", ")}.`),
+      mes: z
+        .string()
+        .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'use AAAA-MM, ex.: "2026-12"')
+        .optional()
+        .describe("Só para a seção `metas`: o mês, AAAA-MM. Ausente: o mês corrente no fuso da empresa."),
     },
     exemplo: { organization_id: ORG_DE_EXEMPLO, secoes: ["equipe", "canais"] },
     operacao: null,
@@ -1053,6 +1062,29 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
           // Upstream 1.119: o aviso de transferência à equipe (com ou sem o primeiro nome do cliente) e a Operação do dia.
           aviso_de_transferencia: retratoDoAvisoDeTransferencia(org.settings),
           operacao_do_dia: retratoDaOperacaoDoDia(org.settings),
+          // Upstream 1.117 (#4094, MIA-442): o aviso de mensagem nova na cor do canal, ou no neutro.
+          aviso_de_mensagem: retratoDoAvisoDeMensagem(org.settings),
+        };
+      }
+
+      if (pedidas.has("metas")) {
+        // Upstream 1.119 (9410, MIA-442): as metas de `crm_metas` (tela Metas), e
+        // a do painel "Meta do mês" do fork (`sales_targets`, `meta_do_mes`).
+        const mes = (args.mes as string | undefined) ?? mesCorrenteNoFuso(org.timezone);
+        const { data: doPainel, error: erroDoPainel } = await c.admin
+          .from("sales_targets")
+          .select("alvo_cents")
+          .eq("organization_id", c.orgId)
+          .eq("periodo", `${mes}-01`)
+          .eq("metrica", "receita_total")
+          .is("user_id", null)
+          .is("agent_id", null)
+          .maybeSingle();
+        if (erroDoPainel) throw new Error(`não consegui ler a meta do mês: ${erroDoPainel.message}`);
+        const alvoDoPainel = (doPainel as { alvo_cents: number | string | null } | null)?.alvo_cents;
+        r.metas = {
+          ...(await lerMetasDoMes(c, mes)),
+          meta_do_mes_do_painel_cents: alvoDoPainel === null || alvoDoPainel === undefined ? null : Number(alvoDoPainel),
         };
       }
 

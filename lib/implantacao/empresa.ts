@@ -59,7 +59,13 @@ import {
   routingConfigSchema,
   type RoutingMode,
 } from "@/lib/schemas/routing";
-import { colegasPodemMexerNaAgendaLigado, crmSettingsSchema, meetAbertoLigado, tenantSchema } from "@/lib/schemas/settings";
+import {
+  colegasPodemMexerNaAgendaLigado,
+  corPorCanalLigada,
+  crmSettingsSchema,
+  meetAbertoLigado,
+  tenantSchema,
+} from "@/lib/schemas/settings";
 import { configuracaoSchema, lerConfiguracao, type ConfiguracaoDaOperacao } from "@/lib/operacao/regras";
 import { normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { DEFAULT_VISIBILITY_MODE } from "@/lib/auth/types";
@@ -72,7 +78,13 @@ import {
   type Implantacao,
   type OrganizacaoDaImplantacao,
 } from "./base";
-import { retratoDaOperacaoDoDia, retratoDoAvisoDeTransferencia } from "./aviso-e-operacao-do-dia";
+import { retratoDaOperacaoDoDia, retratoDoAvisoDeMensagem, retratoDoAvisoDeTransferencia } from "./aviso-e-operacao-do-dia";
+import {
+  conferirMetasPorVendedor,
+  gravarMetasPorVendedor,
+  type MetaDoVendedorGravada,
+  type PedidoDeMetaDoVendedor,
+} from "./metas-por-vendedor";
 
 export interface PedidoDeEmpresa {
   nome?: string;
@@ -100,6 +112,13 @@ export interface PedidoDeEmpresa {
    * da tela de Desempenho (`lib/crm/metas/gravar.ts`).
    */
   meta_do_mes?: { valor_cents: number; mes?: string };
+  /**
+   * Upstream 1.119 (9410, MIA-442): a META DE VENDAS DE CADA VENDEDOR
+   * (`crm_metas.vendedor_id`), a da tela Metas (`definirMetaMensal`), pelo
+   * espelho de `./metas-por-vendedor.ts`. O vendedor é dito pelo nome completo
+   * ou pelo e-mail de quem está na equipe; o lote inteiro é conferido antes.
+   */
+  metas_por_vendedor?: PedidoDeMetaDoVendedor[];
 }
 
 /** A frase de `updateTenant` para o CNPJ que já é de outra organização (índice único). */
@@ -145,6 +164,17 @@ export async function configurarEmpresa(
   // escolhe, e a empresa que já estava no país fica com o fuso gravado.
   const paisTrocado = pedido.pais !== undefined && pedido.pais !== null && pedido.pais !== (org.country ?? null);
   const fusoDoPais = paisTrocado && pedido.fuso === undefined ? perfilDoPais(pedido.pais).fusoDoSugerido : undefined;
+
+  // MIA-442: as metas dos vendedores são conferidas ANTES de qualquer escrita
+  // (vendedor ambíguo ou fora da equipe não deixa a empresa meio gravada).
+  const metasConferidas =
+    pedido.metas_por_vendedor !== undefined
+      ? await conferirMetasPorVendedor(
+          c,
+          pedido.metas_por_vendedor,
+          mesCorrenteNoFuso(pedido.fuso ?? fusoDoPais ?? org.timezone),
+        )
+      : null;
 
   // O formulário inteiro, como a tela o mandaria: o que está gravado, com o
   // pedido por cima. É ele que passa pela régua da tela.
@@ -276,6 +306,12 @@ export async function configurarEmpresa(
     if (r.mudou) mudancas.push("meta do mês");
   }
 
+  let metasDosVendedores: MetaDoVendedorGravada[] | null = null;
+  if (metasConferidas !== null) {
+    metasDosVendedores = await gravarMetasPorVendedor(c, metasConferidas);
+    if (metasDosVendedores.some((m) => m.desfecho !== "ja_estava")) mudancas.push("metas por vendedor");
+  }
+
   return {
     desfecho: mudancas.length > 0 ? "atualizou" : "ja_estava",
     mudancas,
@@ -291,6 +327,7 @@ export async function configurarEmpresa(
       dias_de_retencao_de_midia: d.media_retention_days,
       limpeza_automatica_de_midia: d.media_retention_enforced,
       ...(metaDoMes ? { meta_do_mes: metaDoMes } : {}),
+      ...(metasDosVendedores ? { metas_por_vendedor: metasDosVendedores } : {}),
     },
     avisos,
   };
@@ -476,6 +513,13 @@ export interface PedidoDeAtendimento {
     etapas_de_proposta?: string[];
     relatorio?: { ligado?: boolean; hora?: number };
   };
+  /**
+   * Upstream 1.117 (#4094, MIA-442) — a COR POR CANAL no aviso de mensagem nova
+   * (`settings.notificacoes.cor_por_canal`, a ação `definirCorPorCanal` de
+   * Configurações › Notificações). Ligada quando nada está gravado. Só visual,
+   * para a equipe: o cliente final não vê nada diferente.
+   */
+  cor_por_canal_no_aviso?: boolean;
 }
 
 /** O freio do `ai_decide` como o motor o lê (`aiDecideLigado`): só `false` gravado desliga. */
@@ -507,6 +551,7 @@ export async function configurarAtendimento(
   let satisfacaoGravada = null as { ligado: boolean } | null;
   let nomeNoAvisoGravado = null as boolean | null;
   let operacaoGravada = null as { antes: ConfiguracaoDaOperacao; depois: ConfiguracaoDaOperacao } | null;
+  let corPorCanalGravada = null as { anterior: boolean; novo: boolean } | null;
 
   const { mudou } = await mudarSettingsDaOrganizacao(c.admin, c.orgId, (settings) => {
     const atual = routingConfigSchema.catch(routingConfigSchema.parse({})).parse(settings.routing ?? {});
@@ -683,6 +728,18 @@ export async function configurarAtendimento(
       }
     }
 
+    // Upstream 1.117 (#4094): a cor por canal no aviso, pela mescla de
+    // `definirCorPorCanal` (o resto de `settings.notificacoes`, como o conteúdo
+    // na tela bloqueada, fica), lida pela mesma régua (`corPorCanalLigada`) e
+    // gravada só quando o valor MUDA.
+    const corPorCanalAtual = corPorCanalLigada(settings);
+    const corPorCanalMudou =
+      pedido.cor_por_canal_no_aviso !== undefined && pedido.cor_por_canal_no_aviso !== corPorCanalAtual;
+    if (corPorCanalMudou) {
+      const notificacoes = (settings.notificacoes ?? {}) as Record<string, unknown>;
+      novo = { ...novo, notificacoes: { ...notificacoes, cor_por_canal: pedido.cor_por_canal_no_aviso } };
+    }
+
     mudancas = [];
     if (routing.mode !== atual.mode) mudancas.push("modo de distribuição");
     if (routing.handoff_return_after_minutes !== atual.handoff_return_after_minutes) mudancas.push("devolução para a IA");
@@ -718,6 +775,10 @@ export async function configurarAtendimento(
     nomeNoAvisoGravado = nomeNoAvisoMudou ? (pedido.aviso_de_transferencia_com_nome as boolean) : null;
     if (operacaoNova !== null) mudancas.push("Operação do dia");
     operacaoGravada = operacaoNova !== null ? { antes: operacaoAtual, depois: operacaoNova } : null;
+    if (corPorCanalMudou) mudancas.push("cor por canal no aviso de mensagem");
+    corPorCanalGravada = corPorCanalMudou
+      ? { anterior: corPorCanalAtual, novo: pedido.cor_por_canal_no_aviso as boolean }
+      : null;
 
     const assinaturaFinal: AssinaturaGravada = assinaturaPedida ?? {
       humanos: assinaturaAtual.humanos,
@@ -750,6 +811,7 @@ export async function configurarAtendimento(
       pesquisa_de_satisfacao: lerOpcaoDaSatisfacao(novo),
       aviso_de_transferencia: retratoDoAvisoDeTransferencia(novo),
       operacao_do_dia: retratoDaOperacaoDoDia(novo),
+      aviso_de_mensagem: retratoDoAvisoDeMensagem(novo),
     };
 
     // Uma organização que nunca abriu a tela não tem `settings.routing`: gravar
@@ -865,6 +927,19 @@ export async function configurarAtendimento(
       resourceId: c.orgId,
       requestId: c.requestId,
       metadata: { ...operacaoGravada, via: "mcp_plataforma" },
+    });
+  }
+
+  if (mudou && corPorCanalGravada !== null) {
+    // A mesma linha de `definirCorPorCanal` (Configurações › Notificações).
+    void audit({
+      action: "notificacoes.cor_por_canal_alterada",
+      actorUserId: c.autorUserId,
+      organizationId: c.orgId,
+      resourceType: "organization",
+      resourceId: c.orgId,
+      requestId: c.requestId,
+      metadata: { ...corPorCanalGravada, via: "mcp_plataforma" },
     });
   }
 
