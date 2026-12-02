@@ -73,6 +73,12 @@ const ESCRITA_JUSTIFICADA: Record<string, string> = {
     "da rodada, ou cria — e cria o rótulo `relogio-adiantado` se faltar); só no job `avisar`, que não " +
     "faz checkout, só roda na `main` por `schedule`/`workflow_dispatch` e escreve arquivo e nome do caso, " +
     "nunca a mensagem do assert",
+  // FORK: o upstream não tem este workflow (MIA-496).
+  "canario-do-qr.yml::issues: write":
+    "mantém UMA issue rolante, \"Canário do QR: o WhatsApp recusou a imagem\" (edita a aberta e comenta " +
+    "o link da rodada, ou cria — e cria o rótulo `canario-do-qr` se faltar; fecha no verde); só no job " +
+    "`avisar`, que só roda na `main` por `schedule`/`workflow_dispatch` sem imagem de entrada, faz checkout " +
+    "só de scripts/canario-do-qr.sh e escreve a imagem e o estado, nunca o log do WAHA nem o QR",
 };
 
 interface Workflow {
