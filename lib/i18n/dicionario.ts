@@ -17376,11 +17376,11 @@ export const DICIONARIO: Traducoes = {
   "Convite reenviado.": { es: "Invitación reenviada." },
   "Convite revogado.": { es: "Invitación revocada." },
 
-  // ---- número de avisos da plataforma (o aviso de bastão no grupo) ----
+  // ---- número de avisos da plataforma (o aviso da queda no grupo do cliente, MIA-487) ----
   "Avisos no grupo": { es: "Avisos en el grupo" },
   "Não consegui carregar o número de avisos agora.": { es: "No pude cargar el número de avisos ahora." },
   "Número que avisa os grupos": { es: "Número que avisa a los grupos" },
-  "Um número só para toda a plataforma. Conecte-o como um canal comum e adicione-o aos grupos dos clientes; é por ele que sai o aviso de lead qualificado.": { es: "Un único número para toda la plataforma. Conéctalo como un canal común y agrégalo a los grupos de los clientes; es por él que sale el aviso de lead calificado." },
+  "Um número só para toda a plataforma. Conecte-o como um canal comum e adicione-o aos grupos dos clientes; é por ele que sai o aviso da queda: o recado no grupo do cliente quando o WhatsApp dele cai, com o passo a passo para reconectar.": { es: "Un único número para toda la plataforma. Conéctalo como un canal común y agrégalo a los grupos de los clientes; es por él que sale el aviso de caída: el mensaje en el grupo del cliente cuando su WhatsApp se cae, con el paso a paso para reconectar." },
   "Conectado.": { es: "Conectado." },
   "FORA DO AR — enquanto estiver assim, nenhum cliente recebe aviso.": { es: "FUERA DE SERVICIO — mientras siga así, ningún cliente recibe aviso." },
   "Desmarcar": { es: "Desmarcar" },
