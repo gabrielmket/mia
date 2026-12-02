@@ -257,6 +257,10 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   { rota: "app/actions/settings/definirMetaMensal.ts", espelho: "lib/implantacao/metas-por-vendedor.ts", impressao: "2e200239c675bc12" },
   // MIA-442 (upstream 1.117, #4094): a cor por canal no aviso de mensagem nova (a mescla de `settings.notificacoes` e a trilha).
   { rota: "app/actions/settings/definirCorPorCanal.ts", espelho: "lib/implantacao/empresa.ts", impressao: "8e50d27f75b28b5c" },
+  // FORK MIA (MIA-469): o aviso de caso. O espelho segue o PUT e o PATCH: a mesma conferência do modelo (carregarModeloDoAviso), a gravação pela cópia do fork (9180) com as recusas do RPC, o WhatsApp da equipe com a chave ausente que não mexe (#3935), a marca "Não enviar aviso de caso" pela mesma gravarMembrosSemAviso (só a marca não passa pelo RPC, como o PATCH) e as duas auditorias. O DELETE (remover o destinatário) fica na tela.
+  { rota: "app/api/v1/ai/cases/alerta/route.ts", espelho: "lib/implantacao/avisos-da-equipe.ts", impressao: "c84401f9d855a238" },
+  // FORK MIA (MIA-469): o aviso de agendamento. O espelho segue o PUT: o grupo conferido no canal (confereGrupoDaConexao), as três portas (aviso, lembrete 9326, resumo 9434) numa transação só pela cópia do fork (9180), o ausente que não mexe no lembrete nem no resumo, a limpeza do memo do número interno e a auditoria agenda.aviso_whatsapp_configurado.
+  { rota: "app/api/v1/agenda/aviso/route.ts", espelho: "lib/implantacao/avisos-da-equipe.ts", impressao: "fa91c7a723ba6c1e" },
 ];
 
 describe("a regra copiada: gatilhos de follow-up que têm motor", () => {
@@ -375,6 +379,40 @@ describe("a função do banco que a 9045 copia não mudou sem alguém reler a c�
         "leve a regra nova para uma migration nova do fork que redefina fn_mia_distribuicao_do_numero_pela_plataforma, " +
         "confira lib/implantacao/distribuicao-do-numero.ts e grave a impressão nova aqui.",
     ).toBe(PORTA_DA_DISTRIBUICAO.impressao);
+  });
+});
+
+/**
+ * MIA-469 — AS QUATRO FUNÇÕES DO BANCO que a migration 9180 copia: a porta do
+ * aviso de caso (`fn_definir_aviso_de_caso`, na forma da 9102) e as três do aviso
+ * de agendamento (`fn_definir_aviso_de_agendamento`, 9060; o lembrete, 9326; o
+ * resumo das 7h, 9434). A 9180 tem os mesmos corpos, com o token de plataforma
+ * no lugar da sessão de admin com MFA. Mesma régua da 9022 e da 9045: mudou lá,
+ * reprova aqui, e a regra nova vai numa migration nova do fork.
+ */
+const PORTAS_DOS_AVISOS = [
+  { marca: "create or replace function public.fn_definir_aviso_de_caso(", impressao: "517c9718f15a4440" },
+  { marca: "create or replace function public.fn_definir_aviso_de_agendamento(", impressao: "bdd202f141986a4d" },
+  { marca: "create or replace function public.fn_definir_lembrete_do_aviso_de_agendamento(", impressao: "b0a3b87c99c954a0" },
+  { marca: "create or replace function public.fn_definir_resumo_do_aviso_de_agendamento(", impressao: "75da3e3c9847dda5" },
+];
+const COPIA_DOS_AVISOS = "supabase/migrations-mia/20261201190000_9180_avisos_da_equipe_pela_plataforma.sql";
+
+describe("as funções do banco que a 9180 copia não mudaram sem alguém reler a cópia", () => {
+  const baseline = readFileSync(path.join(RAIZ, "supabase/baseline.sql"), "utf8");
+
+  it("CONTROLE: o leitor acha as quatro, e a cópia do fork existe", () => {
+    for (const p of PORTAS_DOS_AVISOS) expect(impressaoDaFuncao(baseline, p.marca), p.marca).not.toBeNull();
+    expect(existsSync(path.join(RAIZ, COPIA_DOS_AVISOS))).toBe(true);
+  });
+
+  it.each(PORTAS_DOS_AVISOS.map((p) => [p.marca.replace(/^.*public\.|\($/g, ""), p] as const))("⭐ %s", (nome, p) => {
+    expect(
+      impressaoDaFuncao(baseline, p.marca),
+      `A função ${nome} mudou no upstream desde que a 9180 a copiou. Leia o que mudou (git log -p -- supabase/baseline.sql), ` +
+        "leve a regra nova para uma migration nova do fork que redefina fn_mia_aviso_de_caso_pela_plataforma ou " +
+        "fn_mia_aviso_de_agendamento_pela_plataforma, confira lib/implantacao/avisos-da-equipe.ts e grave a impressão nova aqui.",
+    ).toBe(p.impressao);
   });
 });
 
