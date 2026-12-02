@@ -196,7 +196,10 @@ for f in $(git ls-files supabase/migrations-mia | grep ".sql$"); do grep -qi "cr
 `.github/workflows/sincronizar-upstream.yml` e `.github/workflows/relogio-adiantado.yml` são nossos (o segundo
 é a suíte sem banco com o `Date` adiantado, toda segunda, e só escreve issue no próprio fork via
 `GH_REPO=${{ github.repository }}`; peças em `vitest.relogio-adiantado.config.ts` e
-`tests/setup/relogio-adiantado.ts`, cerca do Proxy em `tests/unit/relogio-adiantado.test.ts`); os outros vêm do upstream, com toques `FORK MIA` em
+`tests/setup/relogio-adiantado.ts`, cerca do Proxy em `tests/unit/relogio-adiantado.test.ts`), e
+`.github/workflows/canario-do-qr.yml` também (todo dia às 07h sobe só o WAHA da imagem do `e2e.yml` e da compose,
+lidas dos dois arquivos, e espera o QR; vermelho abre a issue "Canário do QR: o WhatsApp recusou a imagem" no fork,
+verde fecha; peças em `scripts/canario-do-qr.sh`, teste em `tests/unit/canario-do-qr.test.ts`); os outros vêm do upstream, com toques `FORK MIA` em
 `ci.yml`, `e2e.yml`, `mysql-integracao.yml`, `perf.yml` e `publish-image.yml`. O defeito típico é workflow
 **novo** do upstream que publica imagem, tag, release ou issue no namespace DELE. Os cron das funções nossas
 moram em `docker/scheduler/entrypoint.sh` (`ia-pendente`, `email-marketing`, `leads-da-meta`, `raio-x`,

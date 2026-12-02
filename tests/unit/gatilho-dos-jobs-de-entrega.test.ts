@@ -333,6 +333,35 @@ const GATILHO_ESPERADO: Record<string, { condicao: string | null; efeito: string
       "de trabalho mostram o vermelho no próprio check, sem issue. Sem `always()` ele seria " +
       "pulado justamente quando a fatia falha, e o aviso nunca sairia.",
   },
+  // FORK: o upstream não tem este workflow (MIA-496). Gatilho: `schedule` (todo
+  // dia, 10:00 UTC) e `workflow_dispatch`, com imagem opcional de entrada.
+  "canario-do-qr.yml::imagens": {
+    condicao: "github.event_name != 'schedule' || github.repository == 'gabrielmket/mia'",
+    efeito:
+      "Este job lê a imagem do WAHA do `e2e.yml` e da compose, e é dele que sai a matriz do " +
+      "canário que sobe o WAHA e espera o QR. A condição só cala o `schedule` no fork de quem " +
+      "copiar este repositório; aqui ele roda todo dia. Desligá-lo não fica vermelho em lugar " +
+      "nenhum: a próxima recusa do WhatsApp volta a ser descoberta pela parte 4 do e2e vermelha " +
+      "em todo PR, ou por um cliente que não consegue conectar o número (MIA-448).",
+  },
+  "canario-do-qr.yml::canario": {
+    condicao: null,
+    efeito:
+      "Este job sobe só o WAHA de cada imagem lida e espera o QR. Uma condição aqui faria o " +
+      "canário sair `skipped` todo dia, e o `avisar` leria isso como verde e fecharia a issue.",
+  },
+  "canario-do-qr.yml::avisar": {
+    condicao:
+      "always() && github.ref == 'refs/heads/main' && " +
+      "(github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.imagem == '')) && " +
+      "needs.imagens.result != 'cancelled' && needs.imagens.result != 'skipped' && " +
+      "needs.canario.result != 'cancelled'",
+    efeito:
+      "Este job abre ou atualiza a issue \"Canário do QR: o WhatsApp recusou a imagem\" no vermelho " +
+      "e comenta e fecha no verde depois de vermelho. A condição é o desenho: só na `main` e sem " +
+      "imagem de entrada (o ensaio de uma tag não abre nem fecha issue); `always()` porque é " +
+      "justamente quando o canário ou o leitor falham que ele tem de rodar.",
+  },
 };
 
 interface JobLido {
