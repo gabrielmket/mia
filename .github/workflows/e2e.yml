@@ -1947,7 +1947,19 @@ jobs:
           # isso em 01/09/2026 (o digest do `latest` virou 2026.8.2 enquanto o
           # pin segue em 2026.7.2). Medido no run 35095923107: com `:latest` o
           # contêiner NÃO sobe.
-          WAHA_IMAGE: devlikeapro/waha:latest-2026.7.2
+          #
+          # FORK MIA (MIA-448): 2026.10.1 por tag e digest, a MESMA referência
+          # que a MIA-440 leva ao `docker-compose.easypanel.yml` (a produção da
+          # MIA). Este job anda à frente da produção de propósito: a 2026.7.2
+          # que o `docker-compose.prod.yml` do upstream ainda fixa passou a
+          # levar 405 do WhatsApp em 01/12/2026 e não mostra mais QR, e a J1.5
+          # caía aqui em todo PR. O `docker-compose.prod.yml` volta a ser a
+          # referência quando a fusão trouxer o upstream #5549.
+          WAHA_IMAGE: devlikeapro/waha:latest-2026.10.1@sha256:2fc1787ddbd343ed2e7d59482846d1b22aa5ca134e29aa8d42d0e88c54e24779
+          # A versão do WhatsApp Web buscada no início do contêiner (`auto-web`,
+          # WAHA ≥ 2026.8.1), como no upstream #5549. Sem rede, vale a versão
+          # embutida na imagem.
+          WAHA_NOWEB_WA_VERSION: auto-web
           REDIS_IMAGE: redis:7-alpine
           # O MESMO digest do compose: `:latest` é tag móvel. Medido em
           # 2026-09-16 com `docker buildx imagetools inspect`: o `:latest` de
@@ -2012,7 +2024,8 @@ jobs:
             -e SRH_CONNECTION_STRING=redis://redis:6379 "$SRH_IMAGE"
 
           docker run -d --name waha -p 3000:3000 \
-            -e WHATSAPP_HOOK_URL -e WAHA_NO_API_KEY -e WHATSAPP_DEFAULT_ENGINE "$WAHA_IMAGE"
+            -e WHATSAPP_HOOK_URL -e WAHA_NO_API_KEY -e WHATSAPP_DEFAULT_ENGINE \
+            -e WAHA_NOWEB_WA_VERSION "$WAHA_IMAGE"
 
           docker ps --format '{{.Names}} {{.Image}} {{.Status}} {{.Ports}}'
 
