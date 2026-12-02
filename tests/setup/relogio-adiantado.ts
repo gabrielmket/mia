@@ -27,6 +27,15 @@
  * - `vi.spyOn(Date, "now")` funciona como no `Date` real: o mock vale enquanto
  *   estiver ligado (sem os N dias por cima) e não mexe no `new Date()`.
  *
+ * Limitação conhecida: `new Date().constructor` é o `Date` real, não o Proxy
+ * (o `Date.prototype` é o de sempre). Código que compare `valor.constructor === Date`
+ * daria falso aqui, e o vermelho cairia em "já falha hoje", porque o controle com 0
+ * dias também usa o Proxy. Ninguém no repositório depende disso hoje; use
+ * `instanceof Date`.
+ *
+ * O que este cabeçalho promete é conferido em tests/unit/relogio-adiantado.test.ts,
+ * que roda na suíte normal de todo PR.
+ *
  * Timers, `performance.now()` e `process.hrtime()` não mudam. Processo filho que o
  * teste abre (`node`, `bash`) vê o relógio real.
  *

@@ -193,7 +193,10 @@ for f in $(git ls-files supabase/migrations-mia | grep ".sql$"); do grep -qi "cr
 
 ### R8. Workflows e robôs: o que é só do fork
 
-`.github/workflows/sincronizar-upstream.yml` é nosso; os outros vêm do upstream, com toques `FORK MIA` em
+`.github/workflows/sincronizar-upstream.yml` e `.github/workflows/relogio-adiantado.yml` são nossos (o segundo
+é a suíte sem banco com o `Date` adiantado, toda segunda, e só escreve issue no próprio fork via
+`GH_REPO=${{ github.repository }}`; peças em `vitest.relogio-adiantado.config.ts` e
+`tests/setup/relogio-adiantado.ts`, cerca do Proxy em `tests/unit/relogio-adiantado.test.ts`); os outros vêm do upstream, com toques `FORK MIA` em
 `ci.yml`, `e2e.yml`, `mysql-integracao.yml`, `perf.yml` e `publish-image.yml`. O defeito típico é workflow
 **novo** do upstream que publica imagem, tag, release ou issue no namespace DELE. Os cron das funções nossas
 moram em `docker/scheduler/entrypoint.sh` (`ia-pendente`, `email-marketing`, `leads-da-meta`, `raio-x`,
