@@ -155,10 +155,22 @@ coluna nova de pessoa do upstream precisa de resposta para "isto é dado pessoal
 `lib/lgpd/export-collector.ts` e `copia-do-titular.ts` (as seções do fork) e as funções nossas de
 anonimização (9007, 9047, 9051, 9064); a `fn_lgpd_cascade_redact_contact` é do upstream e o fork NÃO a redefine.
 
+Desde a MIA-470, os tipos e as leituras das seções nossas (obrigações, e-mail marketing, assistente, traço do
+turno, cópia do parceiro e dos dados de cobrança) moram em `lib/lgpd/export-collector-mia.ts`. No coletor do
+upstream ficam uma chamada por ponto, cada uma com a sua marca, e os `.from("<tabela>")` literais, passados como
+`() => admin.from("<tabela>")`: as cercas `lgpd-exporta-o-que-redige` e `lgpd-empresa-redigida-exporta` acham as
+tabelas visitadas pelo texto do coletor. Conflito nele na fusão: fique com o lado do upstream e recoloque os
+pontos marcados (o import, o `extends SecoesDaMiaNoExport` do `ExportPayload`, as três chamadas depois de
+`broadcasts_recebidos`, a do traço do turno depois de `ai_agent_runs` e as duas funções do fim do arquivo). Ficam
+entrelaçados no código do upstream, com a marca: a empresa única (.79), as colunas do `select` de `contacts`, a
+leitura única de `ai_agent_runs` e o alcance dela pelas conversas. O dourado
+`tests/unit/lgpd-export-mia-saida-identica.test.ts` prova que a cópia sai igual depois da fusão.
+
 ```bash
 npx vitest run tests/unit/lgpd-as-duas-pontas.test.ts tests/unit/lgpd-exporta-o-que-redige.test.ts   tests/unit/lgpd-varredura-completa-a-cascata.test.ts tests/unit/lgpd-pacote-do-titular-paridade.test.ts
 npx vitest run -c vitest.db.config.ts tests/invariants/lgpd-redact-unificado-alcanca-pelo-catalogo.test.ts
-git grep -c "FORK MIA" -- lib/lgpd/export-collector.ts lib/lgpd/copia-do-titular.ts   # os blocos nossos continuam
+git grep -c "FORK MIA" -- lib/lgpd/export-collector.ts lib/lgpd/copia-do-titular.ts   # os pontos nossos continuam (12 no coletor desde a MIA-470)
+npx vitest run tests/unit/lgpd-export-mia-saida-identica.test.ts tests/unit/lgpd-empresa-redigida-exporta.test.ts   # a cópia do titular igual ao dourado
 ```
 
 ### R5. Toda função nova entra no MCP de plataforma
@@ -732,7 +744,7 @@ Amazon (SES v2). **Migrations** 9060 a 9065, 9110 (preço por plano). **Mora em*
 `lib/email/ses.ts`, `app/api/v1/email-marketing/`, `app/api/v1/webhooks/email-marketing/`,
 `app/preferencias/[token]/`, `components/email-marketing/`.
 
-**Pontos de encaixe.** `lib/lgpd/export-collector.ts` e `copia-do-titular.ts` (duas seções do relatório do
+**Pontos de encaixe.** `lib/lgpd/export-collector.ts` (a chamada; a leitura mora em `export-collector-mia.ts`) e `copia-do-titular.ts` (duas seções do relatório do
 titular), `lib/navigation/catalogo.ts` e `interface.ts`, `lib/recursos-opcionais/*`, `lib/auth/public-paths.ts`
 (preferências), `lib/env.ts`, `docker/scheduler/entrypoint.sh` (cron `email-marketing`),
 `app/app/contacts/[id]/_client.tsx` (o consentimento na ficha), `lib/planos-mia/preco-por-email.ts`.
@@ -965,7 +977,7 @@ empresa parada), `app/app/layout.tsx`, `app/onboarding/layout.tsx`, `app/onboard
 `app/account-suspended/page.tsx`, `components/auth/SignupForm.tsx`, `lib/auth/schemas.ts`,
 `app/actions/auth/signUp.ts`, `lib/cobranca/sincronizar.ts` (`aplicarRegua`: o gancho do fim do teste),
 `lib/cobranca/sinal.handler.ts`, `app/admin/(protected)/cobranca/page.tsx`, `lib/auth/public-paths.ts`;
-(.99) `lib/lgpd/export-collector.ts` (`exportarDadosDeCobrancaDaEmpresa`).
+(.99) `lib/lgpd/export-collector.ts` (`exportarDadosDeCobrancaDaEmpresa`, que chama `copiaDosDadosDeCobranca` em `export-collector-mia.ts`).
 
 **Protege.** `tests/unit/pagamento-no-inicio.test.ts`, `pagamento-inicial-servico.test.ts`,
 `pagamento-inicial-cartao-rota.test.ts`, `pagamento-inicial-fim-do-teste.test.ts`, `dados-fiscais-regras.test.ts`,
