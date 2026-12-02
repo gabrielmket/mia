@@ -43,7 +43,8 @@ export const FERRAMENTAS_DE_CANAIS_E_INTEGRACOES: readonly FerramentaDePlataform
       "é o ajuste que plataforma_ver_agentes aponta quando o horário de atendimento da IA cai fora dela; disparo em massa, retomada e prospecção NÃO mudam) " +
       "a `distribuicao` do número (as regras de atendimento POR NÚMERO): quem pode receber as conversas dele (`responsaveis`), o jeito de distribuir só deste número (`modo`: " +
       "\"manual\", \"round_robin\" ou \"load\"; null segue a organização) e o `atendente_padrao`, que recebe DIRETO todo cliente novo do número, " +
-      "e o `funil_de_entrada` (o funil e a etapa onde a conversa NOVA deste número vira negócio; sem escolha, o funil padrão da organização). " +
+      "o `funil_de_entrada` (o funil e a etapa onde a conversa NOVA deste número vira negócio; sem escolha, o funil padrão da organização) " +
+      "e `conversa_nova_cria_negocio` (false = a conversa nova deste número NÃO vira negócio no funil: o contato nasce, a conversa entra no Inbox e o agente atende; true, o padrão, cria como sempre). " +
       "Só o que VEIO muda; o que veio igual responde `ja_estava`, e a pausa igual a uma já marcada não é marcada de novo. " +
       "A hora da pausa pode vir sem fuso (\"2026-10-20T23:00\", na hora da empresa) ou com ele. " +
       "ATENÇÃO: desligar `guardar_historico` num número que já guarda pode apagar o que o canal guardou, e por isso pede `confirmo_apagar_historico_guardado: true`. " +
@@ -186,6 +187,15 @@ export const FERRAMENTAS_DE_CANAIS_E_INTEGRACOES: readonly FerramentaDePlataform
           "ONDE NASCE O NEGÓCIO de quem escreve para ESTE número pela primeira vez (Conexões › o número › Funil de entrada): ex.: o número do atacado põe gente no funil do atacado. " +
             "Vale para o card NOVO; os negócios que já existem não mudam. A campanha com funil próprio e quem já é cliente seguem a regra deles. Não manda mensagem a ninguém.",
         ),
+      // Upstream 1.124 (9459, #4670, MIA-410): a conversa nova do número cria negócio?
+      conversa_nova_cria_negocio: z
+        .boolean()
+        .optional()
+        .describe(
+          "As conversas NOVAS deste número criam negócio no funil? (Conexões › o número › Negócio da conversa). Nasce true em todo número. " +
+            "false é para o número de suporte, de pós-venda ou de um vendedor: o contato nasce, a conversa aparece no Inbox e o agente de IA atende; só o card não nasce. " +
+            "Os negócios que já existem não mudam, e criar o negócio à mão continua. Não manda mensagem a ninguém.",
+        ),
     },
     exemplo: {
       organization_id: ORG_DE_EXEMPLO,
@@ -207,10 +217,11 @@ export const FERRAMENTAS_DE_CANAIS_E_INTEGRACOES: readonly FerramentaDePlataform
         p.nome_interno === undefined &&
         p.distribuicao === undefined &&
         p.janela_de_resposta === undefined &&
-        p.funil_de_entrada === undefined
+        p.funil_de_entrada === undefined &&
+        p.conversa_nova_cria_negocio === undefined
       ) {
         recusar(
-          "Informe ao menos um ajuste: `dias_da_prospeccao`, `guardar_historico`, `pausa_agendada`, `ajustar_pausa_agendada`, `cancelar_pausa_agendada`, `nome_interno`, `distribuicao`, `janela_de_resposta` ou `funil_de_entrada`. " +
+          "Informe ao menos um ajuste: `dias_da_prospeccao`, `guardar_historico`, `pausa_agendada`, `ajustar_pausa_agendada`, `cancelar_pausa_agendada`, `nome_interno`, `distribuicao`, `janela_de_resposta`, `funil_de_entrada` ou `conversa_nova_cria_negocio`. " +
             'Ex.: { "canal": "Recepção", "dias_da_prospeccao": [1, 2, 3, 4, 5] }',
         );
       }
