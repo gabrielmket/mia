@@ -443,6 +443,56 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "dia_a_dia",
     motivo: "registrar o que aconteceu numa ligação, movendo ou encerrando o negócio",
   },
+  "cobranca/area/cartao": {
+    classe: "fica_na_tela",
+    motivo:
+      "trocar o cartão é do cliente, na tela (docs/fork/mcp-de-implantacao.md, 'A área de cobrança (.96, segunda frente)')",
+  },
+  "cobranca/area/dados-fiscais": {
+    classe: "fica_na_tela",
+    motivo:
+      "corrigir os dados fiscais é do cliente, na tela (docs/fork/mcp-de-implantacao.md, 'A área de cobrança (.96, segunda frente)')",
+  },
+  "cobranca/area/nota-errada": {
+    classe: "fica_na_tela",
+    motivo:
+      "o pedido do cliente vira chamado, e a Time responde com plataforma_responder_chamado (docs/fork/mcp-de-implantacao.md, 'A área de cobrança (.96, segunda frente)')",
+  },
+  "cobranca/assinatura/cancelar": {
+    classe: "fica_na_tela",
+    motivo:
+      "cancelar a assinatura é decisão do cliente, na tela dele (docs/fork/mcp-de-implantacao.md, 'A cobrança da jornada de assinatura (.90)')",
+  },
+  "cobranca/assinatura/checkout": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_gerar_link_de_pagamento"],
+  },
+  "cobranca/assinatura/gerenciar": {
+    classe: "fica_na_tela",
+    motivo:
+      "o portal do provedor é onde o cliente troca o cartão; o MCP não troca cartão (docs/fork/mcp-de-implantacao.md, 'A área de cobrança (.96, segunda frente)')",
+  },
+  "cobranca/assinatura/plano": { classe: "ferramenta", ferramentas: ["plataforma_atribuir_plano"] },
+  "cobranca/pagamento-inicial/cartao": {
+    classe: "fica_na_tela",
+    motivo:
+      "pagar e cadastrar o cartão são sempre do cliente (docs/fork/pagamento-no-inicio.md, seção 8)",
+  },
+  "cobranca/pagamento-inicial/dados-fiscais": {
+    classe: "fica_na_tela",
+    motivo:
+      "o MCP não muda os dados fiscais (docs/fork/mcp-de-implantacao.md, 'O pagamento no início (.96)')",
+  },
+  "cobranca/pagamento-inicial/gerar": {
+    classe: "fica_na_tela",
+    motivo:
+      "pagar e escolher a forma são sempre do cliente; o MCP não gera cobrança (docs/fork/pagamento-no-inicio.md, seção 8)",
+  },
+  "cobranca/pagamento-inicial/setup": {
+    classe: "fica_na_tela",
+    motivo:
+      "a cobrança avulsa da implantação é paga pelo cliente no passo do pagamento; o MCP não gera cobrança (docs/fork/pagamento-no-inicio.md, seção 8)",
+  },
   "contacts/[id]": {
     classe: "dia_a_dia",
     motivo: "editar ou excluir um contato pela ficha (o DELETE é de um contato só)",
@@ -712,6 +762,41 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo: "revelar numa conversa o texto que o contato apagou, com a trilha do clique",
   },
   metas: { classe: "ferramenta", ferramentas: ["plataforma_configurar_empresa"] },
+  obrigacoes: { classe: "ferramenta", ferramentas: ["plataforma_garantir_obrigacoes"] },
+  "obrigacoes/[id]": {
+    classe: "dia_a_dia",
+    motivo: "editar ou arquivar um item de Documentos e obrigações pela ficha",
+  },
+  "obrigacoes/[id]/arquivo": {
+    classe: "dia_a_dia",
+    motivo: "anexar ou trocar o arquivo do documento de um item",
+  },
+  "obrigacoes/[id]/feita": { classe: "dia_a_dia", motivo: "marcar feita uma atividade de um item" },
+  "obrigacoes/[id]/pedir": {
+    classe: "dia_a_dia",
+    motivo: "registrar que o documento de um item foi pedido ao cliente (não envia nada)",
+  },
+  "obrigacoes/[id]/receber": {
+    classe: "dia_a_dia",
+    motivo: "marcar recebido o documento de um item, com o arquivo e o válido até",
+  },
+  "obrigacoes/propostas/[id]": {
+    classe: "dia_a_dia",
+    motivo:
+      "uma pessoa confirma ou recusa o documento que o agente achou na conversa (docs/fork/obrigacoes.md, seção 6)",
+  },
+  "obrigacoes/tipos": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_tipos_de_obrigacao"],
+  },
+  "operacao/configuracao": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_atendimento"],
+  },
+  "operacao/relatorios": {
+    classe: "dia_a_dia",
+    motivo: "gerar de novo o relatório de um dia da Operação do dia (o agendador gera o do dia)",
+  },
   "people/[id]": { classe: "dia_a_dia", motivo: "editar uma pessoa pela ficha" },
   pipelines: { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
   "pipelines/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
@@ -990,9 +1075,9 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "admin/tenants/[id]/impersonate", // pede decisão
   "admin/tenants/[id]/reactivate", // pede decisão
   "admin/tenants/[id]/suspend", // pede decisão
-  "agencia/clientes",
-  "agencia/clientes/[id]/abrir",
-  "agencia/sessao/encerrar",
+  "agencia/clientes", // pede decisão
+  "agencia/clientes/[id]/abrir", // pede decisão
+  "agencia/sessao/encerrar", // pede decisão
   "agenda/agendamentos",
   "agenda/agendamentos/[id]/google/meet/deliver",
   "agenda/agendamentos/[id]/google/meet/resend",
@@ -1070,8 +1155,8 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "campaigns/[id]", // lacuna
   "campaigns/[id]/[acao]", // pede decisão
   "campaigns/preview", // lacuna (não grava: é a prévia, por POST)
-  "carteira/compras",
-  "carteira/compras/[id]/conferir",
+  "carteira/compras", // pede decisão
+  "carteira/compras/[id]/conferir", // pede decisão
   "channel-sessions/[id]/ai-access", // pede decisão
   "channel-sessions/[id]/groups", // pede decisão
   "channel-sessions/[id]/historico",
@@ -1079,21 +1164,10 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "channels/graph-partner/templates", // pede decisão
   "channels/partner/templates", // pede decisão
   "channels/templates/[id]", // pede decisão
-  "cobranca/area/cartao",
-  "cobranca/area/dados-fiscais",
-  "cobranca/area/nota-errada",
-  "cobranca/assinatura/cancelar",
-  "cobranca/assinatura/checkout",
-  "cobranca/assinatura/gerenciar",
-  "cobranca/assinatura/plano",
-  "cobranca/assinatura/sincronizar",
-  "cobranca/pagamento-inicial/cartao",
-  "cobranca/pagamento-inicial/conferir",
-  "cobranca/pagamento-inicial/cupom",
-  "cobranca/pagamento-inicial/dados-fiscais",
-  "cobranca/pagamento-inicial/gerar",
-  "cobranca/pagamento-inicial/plano",
-  "cobranca/pagamento-inicial/setup",
+  "cobranca/assinatura/sincronizar", // pede decisão
+  "cobranca/pagamento-inicial/conferir", // pede decisão
+  "cobranca/pagamento-inicial/cupom", // pede decisão
+  "cobranca/pagamento-inicial/plano", // pede decisão
   "cold-call", // lacuna
   "contacts/import/agenda", // lacuna
   "contacts/merge", // pede decisão
@@ -1135,20 +1209,20 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "external-db/connections/[id]/recipes/preview",
   "external-db/connections/[id]/sources",
   "external-db/connections/[id]/test",
-  "financeiro/catalogo/[tipo]",
-  "financeiro/comandas",
-  "financeiro/comandas/[id]",
-  "financeiro/comandas/[id]/estornar",
-  "financeiro/comandas/[id]/finalizar",
-  "financeiro/comandas/[id]/itens",
-  "financeiro/comandas/[id]/itens/[itemId]",
-  "financeiro/comandas/faturar-lote",
-  "financeiro/fidelidade",
-  "financeiro/lancamentos",
-  "financeiro/lancamentos/[id]",
-  "honorarios/contratos",
-  "honorarios/contratos/[id]/parcelas",
-  "honorarios/parcelas/[id]/pagar",
+  "financeiro/catalogo/[tipo]", // lacuna
+  "financeiro/comandas", // pede decisão
+  "financeiro/comandas/[id]", // pede decisão
+  "financeiro/comandas/[id]/estornar", // pede decisão
+  "financeiro/comandas/[id]/finalizar", // pede decisão
+  "financeiro/comandas/[id]/itens", // pede decisão
+  "financeiro/comandas/[id]/itens/[itemId]", // pede decisão
+  "financeiro/comandas/faturar-lote", // pede decisão
+  "financeiro/fidelidade", // pede decisão
+  "financeiro/lancamentos", // pede decisão
+  "financeiro/lancamentos/[id]", // pede decisão
+  "honorarios/contratos", // pede decisão
+  "honorarios/contratos/[id]/parcelas", // pede decisão
+  "honorarios/parcelas/[id]/pagar", // pede decisão
   "imports", // lacuna
   "leads-da-meta", // lacuna (MIA-481)
   "leads-da-meta/formularios", // lacuna (MIA-481)
@@ -1165,18 +1239,8 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "metrics/atrito",
   "modulos/instalar",
   "notifications/push",
-  "obrigacoes",
-  "obrigacoes/[id]",
-  "obrigacoes/[id]/arquivo",
-  "obrigacoes/[id]/feita",
-  "obrigacoes/[id]/pedir",
-  "obrigacoes/[id]/receber",
-  "obrigacoes/propostas/[id]",
-  "obrigacoes/tipos",
-  "obrigacoes/tipos/[id]",
+  "obrigacoes/tipos/[id]", // lacuna
   "onboarding/whatsapp/session",
-  "operacao/configuracao",
-  "operacao/relatorios",
   "paineis/links",
   "paineis/links/[id]",
   "people", // lacuna
