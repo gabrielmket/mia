@@ -1985,7 +1985,7 @@ grant select, insert, update on table public.schema_baseline to service_role;
 -- é aquele que vale no dia a dia — este aqui serve ao banco que aplica as
 -- migrations uma a uma.
 insert into public.schema_baseline (id, migration_mais_nova, aplicado_em)
-values (1, '20261128120000_9177_indices_do_piso_ocioso', now())
+values (1, '20261201150000_9179_sinais_do_cartao_por_contato', now())
 on conflict (id) do update
   set migration_mais_nova = excluded.migration_mais_nova,
       aplicado_em = now();
@@ -24515,6 +24515,88 @@ create index if not exists idx_mia_followup_enrollments_vencidas
 create index if not exists idx_mia_webhook_events_log_aceitas
   on public.webhook_events_log (provider, received_at)
   where status = 'received' and valid_signature;
+
+
+-- ─── 9179 · os sinais do cartão leem uma linha por contato ───
+--
+-- FORK MIA (MIA-461). Espelho EXATO da migration 9179 (supabase/migrations-mia/), onde
+-- está o porquê inteiro (a linha `-- manifest:`). Índice parcial NOSSO em `messages` e a
+-- nossa `fn_mia_sinais_do_cartao` redefinida (a definição de cima, da 9046, fica como
+-- história; vale esta, que roda depois).
+--
+-- 9179 · os sinais do cartão leem uma linha por contato
+--
+-- `fn_mia_` e `idx_mia_`: só objetos NOSSOS (docs/FORK-MIA.md, regra 3).
+-- Idempotente: `create index if not exists`, `create or replace` e as
+-- permissões reemitidas como na 9046.
+
+-- ── 1. a última saída de cada contato, já na ordem ──────────────────────────
+-- O predicado é o da leitura `s` da função abaixo: saída, que não falhou, que
+-- não é reação (9046). `sent_at desc` é a ordem da leitura (nulos primeiro,
+-- como no `order by sent_at desc` da 9046).
+create index if not exists idx_mia_messages_ultima_saida
+  on public.messages (organization_id, contact_id, sent_at desc)
+  where direction = 'outbound' and status <> 'failed' and type <> 'reaction';
+
+-- ── 2. a função: uma linha por contato, sem `distinct on` ───────────────────
+create or replace function public.fn_mia_sinais_do_cartao(p_org uuid, p_contatos uuid[])
+returns table (
+  contact_id uuid,
+  objecoes jsonb,
+  objecoes_em timestamptz,
+  ultima_saida_via text,
+  ultima_saida_por uuid,
+  ultima_saida_em timestamptz
+)
+language sql
+stable
+security invoker
+set search_path = public
+as $f$
+  with alvo as (
+    select distinct c as contact_id
+      from unnest(coalesce(p_contatos, '{}'::uuid[])) as c
+     where c is not null
+  )
+  select a.contact_id,
+         r.objections,
+         r.created_at,
+         s.sent_via,
+         s.sent_by_user_id,
+         s.sent_at
+    from alvo a
+    -- 9179: o último retrato do contato (`idx_lead_checkpoints_latest`).
+    left join lateral (
+      select lc.contact_id, lc.objections, lc.created_at
+        from public.lead_checkpoints lc
+       where lc.organization_id = p_org
+         and lc.contact_id = a.contact_id
+       order by lc.seq desc
+       limit 1
+    ) r on true
+    -- 9179: a última saída do contato (`idx_mia_messages_ultima_saida`): a
+    -- leitura para na primeira linha que a regra de `messages` deixa ver.
+    left join lateral (
+      select m.contact_id, m.sent_via, m.sent_by_user_id, m.sent_at
+        from public.messages m
+       where m.organization_id = p_org
+         and m.contact_id = a.contact_id
+         and m.direction = 'outbound'
+         and m.status <> 'failed'
+         and m.type <> 'reaction'  -- 9046: reagir pelo celular não é a última fala
+       order by m.sent_at desc
+       limit 1
+    ) s on true
+   where r.contact_id is not null or s.contact_id is not null;
+$f$;
+
+comment on function public.fn_mia_sinais_do_cartao(uuid, uuid[]) is
+  'MIA (9012, 9046, 9179): para cada contato, as objecoes do ULTIMO checkpoint da IA (o retrato atual; o que sumiu dele foi respondido) e quem mandou a ultima mensagem de saida (messages.sent_via e sent_by_user_id), sem contar a reacao do WhatsApp (9046). Leitura do cartao do funil (com quem esta a bola, objecao aberta). security invoker: vale a RLS de quem chama, mais o filtro explicito de organizacao. 9179: uma linha por contato (lateral com limit 1) sobre idx_mia_messages_ultima_saida, para a regra de messages ser avaliada so ate a primeira saida visivel.';
+
+revoke execute on function public.fn_mia_sinais_do_cartao(uuid, uuid[]) from public, anon;
+grant execute on function public.fn_mia_sinais_do_cartao(uuid, uuid[]) to authenticated, service_role;
+
+notify pgrst, 'reload schema';
 
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
