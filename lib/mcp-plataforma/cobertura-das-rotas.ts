@@ -12,7 +12,10 @@
  * exige que cada um esteja num destes três lugares:
  *
  * 1. `PREFIXOS_DE_INFRAESTRUTURA`: o prefixo inteiro fica fora da regra, com o
- *    motivo (webhook, cron, página pública, o próprio MCP).
+ *    motivo (webhook, cron, página pública, o próprio MCP). O `webchat` é só o
+ *    navegador do visitante: rota de admin do chat no site vai em
+ *    `/api/v1/channels/webchat`, nunca em `/api/v1/webchat/*` (o prefixo a
+ *    deixaria passar sem classe).
  * 2. `CLASSE_DA_ROTA`: a rota tem uma classe (ver `ClasseDaRota`).
  * 3. `AINDA_SEM_CLASSE`: as rotas que já existiam em 01/12/2026, congeladas. A
  *    lista SÓ DIMINUI (é a catraca). O teto mora no teste.
@@ -85,7 +88,120 @@ export const PREFIXOS_DE_INFRAESTRUTURA: readonly PrefixoDeInfraestrutura[] = [
  * de `AINDA_SEM_CLASSE` e baixe o teto no teste.
  */
 export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
+  "ai/agents": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
+  "ai/agents/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
+  "ai/agents/[id]/pause": { classe: "ferramenta", ferramentas: ["plataforma_pausar_agente"] },
+  "ai/agents/[id]/publish": { classe: "ferramenta", ferramentas: ["plataforma_publicar_agente"] },
+  "ai/agents/[id]/versions": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
+  "ai/agents/[id]/versions/[vid]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_agente"],
+  },
   "ai/budget": { classe: "ferramenta", ferramentas: ["plataforma_definir_teto_de_ia"] },
+  "ai/cases/[id]/chat": { classe: "dia_a_dia", motivo: "conversa com a IA sobre um caso aberto" },
+  "ai/cases/[id]/close": { classe: "dia_a_dia", motivo: "fechar um caso" },
+  "ai/cases/[id]/reply": { classe: "dia_a_dia", motivo: "responder ao cliente de um caso" },
+  "ai/cases/alerta": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_avisos_da_equipe"],
+  },
+  "ai/cases/alerta/teste": {
+    classe: "fica_na_tela",
+    motivo:
+      "o aviso de teste manda WhatsApp, e o MCP de plataforma não envia mensagem (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "ai/credentials": { classe: "credencial", motivo: "cadastra chave de IA" },
+  "ai/credentials/[id]": { classe: "credencial", motivo: "troca ou remove chave de IA" },
+  "ai/credentials/[id]/revalidate": { classe: "credencial", motivo: "revalida chave de IA" },
+  "ai/credentials/test": { classe: "credencial", motivo: "testa chave de IA" },
+  "ai/followup-flows": { classe: "ferramenta", ferramentas: ["plataforma_garantir_followup"] },
+  "ai/followup-flows/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_followup"] },
+  "ai/followup-flows/[id]/disable": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_publicar_followup"],
+  },
+  "ai/followup-flows/[id]/duplicate": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_copiar_followup"],
+  },
+  "ai/followup-flows/[id]/publish": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_publicar_followup"],
+  },
+  "ai/followup-flows/from-model": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_followup"],
+  },
+  "ai/followup-flows/import": { classe: "ferramenta", ferramentas: ["plataforma_copiar_followup"] },
+  "ai/followups/enrollments": { classe: "dia_a_dia", motivo: "inscrever um negócio num follow-up" },
+  "ai/followups/enrollments/[id]/cancel": { classe: "dia_a_dia", motivo: "cancelar uma inscrição" },
+  "ai/followups/enrollments/[id]/pause": { classe: "dia_a_dia", motivo: "pausar uma inscrição" },
+  "ai/followups/enrollments/[id]/resume": { classe: "dia_a_dia", motivo: "retomar uma inscrição" },
+  "ai/followups/enrollments/[id]/skip": {
+    classe: "dia_a_dia",
+    motivo: "pular um passo de uma inscrição",
+  },
+  "ai/followups/enrollments/[id]/snooze": { classe: "dia_a_dia", motivo: "adiar uma inscrição" },
+  "ai/followups/promises/[id]/cancel": {
+    classe: "dia_a_dia",
+    motivo: "cancelar o retorno prometido a um cliente",
+  },
+  "ai/guardrail-layers": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
+  "ai/inbox/[id]": {
+    classe: "dia_a_dia",
+    motivo: "marcar um aviso do agente como visto ou resolvido",
+  },
+  "ai/inbox/resolve-all": { classe: "dia_a_dia", motivo: "resolver os avisos abertos do agente" },
+  "ai/jev": {
+    classe: "fica_na_tela",
+    motivo:
+      "as tarefas do Jev dependem da chave dele e do aceite de mandar a conversa a um fornecedor de fora: atos de pessoa (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "ai/knowledge/sources": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_conhecimento"],
+  },
+  "ai/knowledge/sources/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_conhecimento"],
+  },
+  "ai/knowledge/sources/upload": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_importar_conhecimento"],
+  },
+  "ai/mapas": { classe: "credencial", motivo: "grava ou remove a chave de mapas" },
+  "ai/mapas/testar": { classe: "credencial", motivo: "testa a chave de mapas" },
+  "ai/memory": { classe: "ferramenta", ferramentas: ["plataforma_gravar_memoria"] },
+  "ai/memory/entries": { classe: "ferramenta", ferramentas: ["plataforma_gravar_memoria"] },
+  "ai/pacing": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
+  "ai/providers": {
+    classe: "fica_na_tela",
+    motivo:
+      "trocar provedor e modelo é ato de pessoa com MFA, sem ferramenta de troca (docs/fork/ia-da-plataforma.md, seção 6)",
+  },
+  "ai/replies/[id]": {
+    classe: "dia_a_dia",
+    motivo: "aprovar ou recusar a resposta sugerida numa conversa",
+  },
+  "ai/routers": { classe: "ferramenta", ferramentas: ["plataforma_garantir_roteador"] },
+  "ai/routers/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_roteador", "plataforma_ligar_roteador"],
+  },
+  "ai/routers/[id]/members": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_roteador"],
+  },
+  "ai/routers/[id]/test": {
+    classe: "fica_na_tela",
+    motivo:
+      "o teste chama o classificador com a mensagem digitada na tela (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "ai/routing-results/[id]": {
+    classe: "dia_a_dia",
+    motivo: "revisar uma decisão do roteador numa conversa",
+  },
+  "ai/skills/[name]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
   "channel-sessions/[id]/pairing-code": {
     classe: "credencial",
     motivo: "conectar número por código",
@@ -98,6 +214,31 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   messages: { classe: "dia_a_dia", motivo: "enviar mensagem na conversa" },
   "settings/api-tokens": { classe: "credencial", motivo: "emite token de API" },
   "settings/api-tokens/[id]/revoke": { classe: "credencial", motivo: "revoga token de API" },
+  "settings/assinatura": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_atendimento"],
+  },
+  "settings/atendimento": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_atendimento"],
+  },
+  "settings/proposal-templates": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_importar_modelo_de_proposta"],
+  },
+  "settings/proposal-templates/importar": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_importar_modelo_de_proposta"],
+  },
+  "settings/routing": { classe: "ferramenta", ferramentas: ["plataforma_configurar_atendimento"] },
+  "settings/routing/channels": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_canal"],
+  },
+  "settings/task-plans": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_planos_de_tarefa"],
+  },
 };
 
 /** Conjunto de nomes de ferramenta; `FERRAMENTA_POR_NOME` (um `Map`) serve. */
@@ -290,67 +431,18 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "agenda/servicos/atualizar",
   "agenda/tipos",
   "agenda/tipos/reativar",
-  "ai/agents",
-  "ai/agents/[id]",
   "ai/agents/[id]/duplicate",
-  "ai/agents/[id]/pause",
   "ai/agents/[id]/proposals/[pid]/apply",
-  "ai/agents/[id]/publish",
   "ai/agents/[id]/reconcile",
-  "ai/agents/[id]/versions",
-  "ai/agents/[id]/versions/[vid]",
   "ai/agents/[id]/versions/[vid]/test",
-  "ai/cases/[id]/chat",
-  "ai/cases/[id]/close",
-  "ai/cases/[id]/reply",
-  "ai/cases/alerta",
-  "ai/cases/alerta/teste",
-  "ai/credentials",
-  "ai/credentials/[id]",
-  "ai/credentials/[id]/revalidate",
-  "ai/credentials/test",
-  "ai/followup-flows",
-  "ai/followup-flows/[id]",
-  "ai/followup-flows/[id]/disable",
-  "ai/followup-flows/[id]/duplicate",
-  "ai/followup-flows/[id]/publish",
   "ai/followup-flows/[id]/rollback",
-  "ai/followup-flows/from-model",
-  "ai/followup-flows/import",
-  "ai/followups/enrollments",
-  "ai/followups/enrollments/[id]/cancel",
-  "ai/followups/enrollments/[id]/pause",
-  "ai/followups/enrollments/[id]/resume",
-  "ai/followups/enrollments/[id]/skip",
-  "ai/followups/enrollments/[id]/snooze",
-  "ai/followups/promises/[id]/cancel",
-  "ai/guardrail-layers",
-  "ai/inbox/[id]",
-  "ai/inbox/resolve-all",
-  "ai/jev",
   "ai/knowledge/busca",
   "ai/knowledge/provedor",
   "ai/knowledge/reindex-all",
-  "ai/knowledge/sources",
-  "ai/knowledge/sources/[id]",
   "ai/knowledge/sources/[id]/reindex",
   "ai/knowledge/sources/[id]/texto",
-  "ai/knowledge/sources/upload",
-  "ai/mapas",
-  "ai/mapas/testar",
-  "ai/memory",
-  "ai/memory/entries",
   "ai/memory/entries/[id]",
-  "ai/pacing",
   "ai/pacing/teto-de-respostas",
-  "ai/providers",
-  "ai/replies/[id]",
-  "ai/routers",
-  "ai/routers/[id]",
-  "ai/routers/[id]/members",
-  "ai/routers/[id]/test",
-  "ai/routing-results/[id]",
-  "ai/skills/[name]",
   "ai/skills/[name]/install",
   "ai/skills/[name]/restore",
   "ai/skills/import",
@@ -673,20 +765,13 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "servicos/[id]",
   "settings/agenda-apresentacao",
   "settings/art15",
-  "settings/assinatura",
-  "settings/atendimento",
   "settings/campanhas",
   "settings/catalogo",
   "settings/links-de-contato",
-  "settings/proposal-templates",
   "settings/proposal-templates/[slug]",
-  "settings/proposal-templates/importar",
   "settings/proposals",
   "settings/prospeccao",
-  "settings/routing",
-  "settings/routing/channels",
   "settings/sons",
-  "settings/task-plans",
   "system/agent",
   "system/relogio/tick",
   "system/update",
