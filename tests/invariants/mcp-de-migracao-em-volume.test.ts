@@ -311,7 +311,7 @@ function resumo(ferramenta: Ferramenta, rodada: Rodada) {
  * gravação e a auditoria, uma de cada.
  *
  *              1ª rodada   2ª rodada
- *   negócios     (CI)        (CI)
+ *   negócios     6,685       0,140   (rodada 46863454730, igual no pg15 e no pg17)
  *
  * Subiu uma ferramenta? Ache a ida nova no "por destino" do log antes de mexer
  * no teto.
@@ -320,7 +320,7 @@ const TETO_DE_IDAS_POR_ITEM: Record<Ferramenta, Record<Rodada, number>> = {
   empresas: { 1: 1.1, 2: 0.1 },
   contatos: { 1: 2.1, 2: 1.9 },
   vinculos: { 1: 3.3, 2: 3.1 },
-  negocios: { 1: 6.8, 2: 0.2 },
+  negocios: { 1: 6.7, 2: 0.2 },
 };
 
 const FERRAMENTAS: Ferramenta[] = ["empresas", "contatos", "vinculos", "negocios"];
