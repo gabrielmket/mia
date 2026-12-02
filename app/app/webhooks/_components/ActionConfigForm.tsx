@@ -168,8 +168,9 @@ export type ActionItem =
     }
   | {
       type: "notify_group";
-      // Opcionais: vazios, o aviso sai pelo número da PLATAFORMA e cai no grupo
-      // que o operador escolheu para este cliente no painel administrativo.
+      // FORK MIA (MIA-487): o schema exige canal da própria empresa e grupo. O
+      // tipo aqui segue opcional porque uma regra antiga gravada sem eles ainda
+      // abre no editor, e é o schema que pede o preenchimento ao salvar.
       config: { channel_session_id?: string; chat_id?: string; template: string };
     }
   // #1540 — o lembrete interno: mesmos campos do schema da API e do nó de fluxo.
@@ -234,9 +235,9 @@ export function defaultActionConfig(type: ActionItem["type"]): ActionItem {
       // é a opção que quem monta a regra escolhe, e só ela muda o caminho.
       return { type, config: { flow_pointer_id: "", surface: "followup" } };
     case "notify_group":
-      // Sem canal nem grupo de propósito: quem monta a régua não deveria
-      // precisar saber que existe um `120363…@g.us` no mundo.
-      return { type, config: { template: "" } };
+      // Nasce vazio: o número e o grupo são escolhas de quem monta a regra, e o
+      // schema recusa salvar sem os dois (MIA-487).
+      return { type, config: { channel_session_id: "", chat_id: "", template: "" } };
     // #1540 — o lembrete interno: mesma forma que o schema da API exige.
     case "create_task":
       return {
@@ -1664,19 +1665,14 @@ const VARS_DO_AVISO = [
 ];
 
 /**
- * "Avisar o time num grupo do WhatsApp".
+ * "Aviso no grupo" (FORK MIA, `notify_group`).
  *
- * O caminho normal é a CHAVE LIGADA: o aviso sai pelo número da plataforma e
- * cai no grupo que o operador escolheu para este cliente no painel
- * administrativo — lá os grupos aparecem pelo nome, porque é de lá que o número
- * está dentro deles. Quem monta a régua não precisa saber que existe um
- * `120363…@g.us` no mundo.
- *
- * Desligar a chave revela os campos de antes, e eles continuam existindo por
- * dois motivos: as regras salvas antes desta mudança têm canal e grupo
- * preenchidos, e um cliente com número próprio dentro do grupo dele é caso
- * legítimo. O id segue DIGITADO nesse caminho — o sistema não mantém catálogo
- * dos grupos de um número que não é o dele.
+ * O número é da própria empresa (conectado por QR Code) e o id do grupo é
+ * DIGITADO: o sistema não mantém catálogo dos grupos de cada número. Até a
+ * MIA-487 havia uma chave "Usar o número e o grupo do painel", que mandava pelo
+ * número da plataforma; ela saiu na fronteira com o aviso de caso do upstream
+ * (`docs/fork/aviso-no-grupo.md`), e o número da plataforma ficou só para o report
+ * interno e o aviso da queda.
  */
 function NotifyGroupForm({
   config,
@@ -1687,13 +1683,6 @@ function NotifyGroupForm({
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const chatId = config.chat_id ?? "";
   const grupoSuspeito = chatId.trim().length > 0 && !/@g\.us$/i.test(chatId.trim());
-  /**
-   * Sem canal E sem grupo = caminho da plataforma. É derivado do config, e não
-   * um estado à parte, porque a regra salva é a única fonte: um `useState`
-   * começaria ligado numa regra antiga que tem os dois campos preenchidos, e a
-   * primeira interação apagaria em silêncio para onde aquele aviso ia.
-   */
-  const usarPadrao = !config.channel_session_id && !chatId;
 
   const insertVar = (token: string) => {
     const el = textareaRef.current;
@@ -1710,26 +1699,6 @@ function NotifyGroupForm({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <Switch
-          id="notify-group-padrao"
-          checked={usarPadrao}
-          onCheckedChange={(v) =>
-            onChange(
-              v
-                ? { template: config.template }
-                : { ...config, channel_session_id: "", chat_id: "" },
-            )
-          }
-        />
-        <Label htmlFor="notify-group-padrao">{t("Usar o número e o grupo do painel")}</Label>
-      </div>
-      {usarPadrao ? (
-        <p className="text-xs text-muted-foreground">
-          {t("O aviso sai pelo número da plataforma, no grupo escolhido para este cliente no painel administrativo.")}
-        </p>
-      ) : (
-      <>
       <div className="space-y-1">
         <Label>{t("Número de WhatsApp")}</Label>
         <Select
@@ -1771,8 +1740,6 @@ function NotifyGroupForm({
           </p>
         )}
       </div>
-      </>
-      )}
       <div className="space-y-1">
         <Label>{t("Aviso")}</Label>
         <div className="flex flex-wrap gap-1">

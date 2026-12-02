@@ -1492,6 +1492,36 @@ desenham: fique com o lado da MIA.
 
 ---
 
+### 34. Aviso no grupo: a fronteira com o aviso de caso do upstream · [`aviso-no-grupo.md`](aviso-no-grupo.md)
+**O que faz.** O aviso de caso no WhatsApp é o do upstream (`lib/escalacao/`, `notify_team`,
+`config_aviso_de_caso`). O nosso é só o **"Aviso no grupo"**: a ação `notify_group`, que manda a um grupo do
+WhatsApp, pelo número da própria empresa, o que o upstream não manda de propósito (ele recusa destino livre na
+regra). Decisão da MIA-480, como o disparo em massa na .58. Na MIA-487 saíram o aviso no grupo da passagem de
+bastão (os dois motores voltaram a ser os do upstream) e o modo "padrão" da ação (sem canal e sem grupo, pelo
+número da plataforma). O número da plataforma ficou para o report interno e o aviso da queda.
+**Migrations** nenhuma. **Mora em** `lib/automation/actions/notify-group.ts` e `lib/avisos/registro-do-aviso.ts`.
+
+**Pontos de encaixe** (trechos `FORK MIA` no código do upstream): `lib/schemas/webhooks.ts` (o ramo
+`notify_group`, com canal e grupo obrigatórios), `app/app/webhooks/_components/labels.ts` (o rótulo "Aviso no
+grupo"), `app/app/webhooks/_components/ActionConfigForm.tsx` (`NotifyGroupForm`),
+`app/app/webhooks/automacoes/[id]/_components/visual.ts`, `lib/automation/desenho-da-regra.ts`. **Nenhum** em
+`lib/agent-engine/agent/human-handoff.ts` nem em `lib/ai/handoff/orchestrator.ts`.
+
+**Protege.** `aviso-no-grupo-as-regras-de-hoje-seguem-iguais.test.ts` (o formato das regras de produção, com dado
+fictício, passa sem mudança pelo schema, pelo editor e pelo executor), `lib/automation/actions/notify-group.test.ts`,
+`lib/avisos/registro-do-aviso.test.ts`, `designer-de-automacoes-conhece-o-fork.test.ts`,
+`mcp-de-implantacao-aviso-no-grupo.test.ts`.
+
+**Conferir.**
+1. `git grep -n "aviso-da-passagem\|avisarGrupoDaPassagem" -- lib app` volta vazio (se a fusão trouxe de volta, foi o lado errado do conflito).
+2. `git grep -n "notify_group" -- lib/schemas/webhooks.ts app/app/webhooks/_components/labels.ts`.
+3. `npx vitest run tests/unit/aviso-no-grupo-as-regras-de-hoje-seguem-iguais.test.ts lib/automation/actions/notify-group.test.ts`.
+
+**Riscos.** Se o upstream passar a aceitar grupo no `notify_team`, a fronteira volta à mesa (com o Gabriel).
+`settings.grupo_de_avisos` continua na tela do admin porque é o destino do aviso da queda (seção 29).
+
+---
+
 ## Tabela final: por função, o documento, as migrations e os testes principais
 
 | # | função | documento | migrations | testes principais |
@@ -1529,6 +1559,7 @@ desenham: fique com o lado da MIA.
 | 31 | O agendador espalha as rotas no minuto | `agendador-espalhado.md` | nenhuma | `agendador-espalha-as-rotas.test.ts`, `tests/shell/scheduler-entrypoint.test.sh` |
 | 32 | As fatias dos invariantes na CI | `fatias-dos-invariantes.md` | nenhuma | `fatia-por-peso.test.ts`, `invariants-majors-em-fatias.test.ts` |
 | 33 | A marca padrão desenha a MIA | `marca-padrao.md` | nenhuma | `marca-padrao-e-a-da-mia.test.ts`, `marca-do-produto.test.tsx`, `branding-icone-da-aba.test.ts` |
+| 34 | Aviso no grupo (fronteira com o aviso de caso do upstream) | `aviso-no-grupo.md` | nenhuma | `aviso-no-grupo-as-regras-de-hoje-seguem-iguais.test.ts`, `notify-group.test.ts`, `mcp-de-implantacao-aviso-no-grupo.test.ts` |
 
 Função nova do fork: crie `docs/fork/<nome>.md`, e **no mesmo PR** acrescente aqui a sua seção e a sua
 linha na tabela. A cerca acima reprova o PR que esquecer.

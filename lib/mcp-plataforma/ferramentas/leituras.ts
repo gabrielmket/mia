@@ -199,7 +199,15 @@ const ACOES_DE_AUTOMACAO = [
       "(marcações: {{nome}}, {{primeiro_nome}}, {{telefone}}, {{email}}, e a CHAVE de qualquer campo do funil, ex. {{servico}}, que é o campo que o formulário de captação mandou)",
   },
   { type: "send_ai_message", o_que_faz: "O agente escreve e manda uma mensagem. FALA COM O CLIENTE.", config: '{ "agent_id": "<id do agente publicado>", "channel_session_id": "<id do número>", "instruction": "o que dizer" }' },
-  { type: "notify_group", o_que_faz: "Avisa o grupo de WhatsApp da equipe (o grupo que a plataforma escolheu para o cliente).", config: '{ "template": "Novo lead: {{contact.name}}" }' },
+  // FORK MIA (MIA-487): o "Aviso no grupo". Canal e grupo obrigatórios; o modo pelo número da plataforma saiu.
+  {
+    type: "notify_group",
+    o_que_faz:
+      "«Aviso no grupo»: manda um recado ao grupo de WhatsApp da equipe, pelo número da PRÓPRIA empresa (conectado por QR Code: a API oficial não manda para grupo). " +
+      "O número e o id do grupo são obrigatórios. Não é o aviso de caso (esse é o `notify_team` e o aviso de Configurações › Avisos).",
+    config:
+      '{ "channel_session_id": "<id do número da empresa, por QR>", "chat_id": "<id do grupo, termina em @g.us>", "template": "Novo lead: {{nome}} ({{telefone}})" }',
+  },
   {
     type: "notify_team",
     o_que_faz:

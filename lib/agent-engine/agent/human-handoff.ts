@@ -55,8 +55,6 @@ import { sqlContatoInterno } from '@/lib/contacts/tags-internas';
 import { CONVERSATION_TERMINAL_STATUSES } from '@/lib/schemas';
 import { ehOptOutProvavel } from '@/lib/opt-out/deteccao';
 import { emitAgentActivityForContact } from '@/lib/leads/agent-activity';
-import { avisarGrupoDaPassagemPg } from '@/lib/avisos/aviso-da-passagem';
-import { nomeDoContato } from '@/lib/contacts/rotulo-do-contato';
 
 import type { DesfechoDoAviso } from './aviso-de-escalacao';
 
@@ -669,16 +667,7 @@ export async function performHumanHandoff(
   //
   // O corpo é CURTO e não carrega conversa — ver `corpoCurtoDoAviso`.
   await guardServiceEffect();
-  // `returning` para saber se o item é NOVO: é o que decide se o grupo do time
-  // recebe recado. Sem ele, um segundo gatilho na mesma passagem (o `where not
-  // exists` faz o insert não escrever nada, e o adendo enriquece o item que já
-  // estava aberto) mandaria um aviso a mais para o grupo — e aviso repetido é o
-  // caminho mais curto para o time começar a ignorar o grupo.
-  //
-  // O `adendo` é CTE que escreve: o Postgres executa mesmo sem a consulta
-  // principal referenciá-lo, então enriquecer e inserir continuam sendo uma
-  // ida só ao banco, e `rowCount` segue contando apenas o INSERT.
-  const itemDeCentral = await db.query(
+  await db.query(
     `with alvo as (
        select id, body from agent_inbox_items
         where organization_id = $1 and kind = 'handoff' and ref_kind = 'conversation'
@@ -710,20 +699,13 @@ export async function performHumanHandoff(
                         and metadata->>$8::text = $5::text
                         and metadata->>$7::text is distinct from $5::text)
        on conflict (id) do nothing returning id
-     ), marca as (
-       -- A poda normal de event_log não pode permitir outro aviso no mesmo episódio.
-       update conversations set metadata = coalesce(metadata, '{}'::jsonb)
-         || jsonb_build_object($7::text, $5::text)
-        where organization_id = $1 and id = $4
-          and metadata->>$8::text = $5::text
-          and exists (select 1 from evento)
-       returning 1
      )
-     -- FORK MIA: a consulta devolve o item da Central só quando ele é NOVO
-     -- (\`criado\`), que é o que decide o recado no grupo do time (d.2). O
-     -- \`update\` do upstream virou a CTE \`marca\` e roda do mesmo jeito: CTE que
-     -- escreve executa mesmo sem a consulta principal citá-la.
-     select id from criado`,
+     -- A poda normal de event_log não pode permitir outro aviso no mesmo episódio.
+     update conversations set metadata = coalesce(metadata, '{}'::jsonb)
+       || jsonb_build_object($7::text, $5::text)
+      where organization_id = $1 and id = $4
+        and metadata->>$8::text = $5::text
+        and exists (select 1 from evento)`,
     [
       ids.tenantId,
       // No idioma da ORGANIZAÇÃO, como o corpo: o título da Central sai como foi
@@ -741,32 +723,6 @@ export async function performHumanHandoff(
       MARCA_EPISODIO_HANDOFF,
     ],
   );
-
-  // (d.2) O MESMO aviso, no grupo de WhatsApp onde o time comercial trabalha.
-  //
-  // A Central serve a quem está com a tela aberta; o time do cliente não está.
-  // Só quando o item é novo (ver acima), e sem derrubar a passagem se falhar —
-  // `avisarGrupoDaPassagemPg` nunca lança.
-  if ((itemDeCentral.rowCount ?? 0) > 0) {
-    const { rows: contatos } = await db.query<{
-      name: string | null;
-      display_name: string | null;
-      phone_number: string | null;
-    }>(`select name, display_name, phone_number from contacts where organization_id = $1 and id = $2`, [
-      ids.tenantId,
-      ids.leadId,
-    ]);
-    await avisarGrupoDaPassagemPg(db, {
-      organizationId: ids.tenantId,
-      conversationId: ids.conversationId,
-      // O nome que o time conhece (`nomeDoContato`: o escolhido antes do perfil
-      // do WhatsApp), nunca um identificador técnico.
-      nome: nomeDoContato(contatos[0]),
-      telefone: contatos[0]?.phone_number ?? null,
-      motivo: opts.reason,
-      resumo: opts.conversationSummary,
-    });
-  }
 
   // (e) A IDA na linha do tempo do NEGÓCIO. `triggerHandoff` (o caminho do CRM)
   // já gravava `handoff_triggered`; este caminho — o do harness e o do "Assumir
