@@ -257,6 +257,14 @@ npx vitest run
   massa** ela foi tomada na .58: os dois ficam, como UM produto chamado Broadcast
   (as Campanhas dele são o caminho "número por QR"), com os motores separados por
   baixo — ver [`docs/fork/broadcast-unificado.md`](fork/broadcast-unificado.md).
+  Para o **aviso no WhatsApp** ela foi tomada na MIA-480, do mesmo jeito: os dois
+  ficam, com fronteira. O aviso de caso (o caso que a IA abre, a proposta, o
+  agendamento, `notify_team`) é o do upstream; o nosso é só o **"Aviso no grupo"**,
+  a ação `notify_group`, que manda a um grupo pelo número da própria empresa (o
+  upstream recusa destino livre na regra de propósito). Saíram o aviso no grupo da
+  passagem de bastão e o modo da ação pelo número da plataforma, que ficou só para
+  o report interno e o aviso da queda — ver
+  [`docs/fork/aviso-no-grupo.md`](fork/aviso-no-grupo.md).
   As **pessoas do negócio** (o `envolvido` do cartão do fork, com a lista fechada de
   papéis, e o `related` do dossiê do upstream, v1.88, com papel livre) tiveram a
   decisão na .87 (Gabriel, 24/10/2026): os dois ficam, sem converter dado, e uma
@@ -264,7 +272,7 @@ npx vitest run
   código do upstream são os três trechos `FORK MIA` da rota
   `app/api/v1/leads/[id]/contatos-relacionados/route.ts` (ver
   [`docs/fork/cartoes-e-fichas.md`](fork/cartoes-e-fichas.md), seção 2.1).
-  As outras duas continuam abertas.
+  O cadastro incorporado da Meta tem tarefa própria (proposta da MIA-401).
   A **recorrência do negócio** (.100) é uma coluna dos dois: as metas do fork
   (0243) gravavam `crm_leads.recurring_months` como "meses de contrato" com a
   mensalidade em `value_cents`; a v1.99 (#3602, migration 9028 do upstream) usa a
