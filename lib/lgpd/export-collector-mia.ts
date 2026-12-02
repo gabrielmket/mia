@@ -436,6 +436,21 @@ export type LePaginado = (
 ) => Promise<Record<string, unknown>[]>;
 
 /**
+ * A leitura de uma tabela que tem `organization_id`, já com o filtro do tenant.
+ * O coletor monta `admin.from("<tabela>").select(colunas).eq("organization_id", …)`:
+ * a cerca `admin-client-exige-filtro-de-tenant` olha a cadeia do cliente de serviço
+ * no arquivo dele, então o filtro do tenant fica lá, à vista dela.
+ */
+export type TabelaDoTenant = (colunas: string) => ConsultaDoTenant;
+
+/** O pedaço do construtor de consulta do Supabase que as leituras daqui usam. */
+interface ConsultaDoTenant {
+  eq(coluna: string, valor: unknown): ConsultaDoTenant;
+  or(filtro: string): ConsultaDoTenant;
+  order(coluna: string): { range(de: number, ate: number): PromiseLike<{ data: unknown[] | null; error: unknown }> };
+}
+
+/**
  * O traço do turno, com o MESMO alcance da redação (o contato e as conversas dele).
  * Só turno real: a prévia (`is_dry_run`) é o teste do agente pela equipe, não
  * atendimento a ele. Lido pelo `lePaginado` do coletor, que lança no erro como as
@@ -443,15 +458,14 @@ export type LePaginado = (
  */
 export async function tracosDoTurnoDoTitular(
   lePaginado: LePaginado,
-  tabela: TabelaDaCopia,
-  { organizationId, contactId, idsDeConversaDoTitular }: { organizationId: string; contactId: string; idsDeConversaDoTitular: string[] },
+  tabelaDaOrganizacao: TabelaDoTenant,
+  { contactId, idsDeConversaDoTitular }: { contactId: string; idsDeConversaDoTitular: string[] },
 ): Promise<TracoDoTurnoExportado[]> {
   const tracos_do_turno: TracoDoTurnoExportado[] = [];
   for (const traco of await lePaginado((de, ate) => {
-    const q = tabela()
-      .select("id, created_at, agent_id, model, status, abort_reason, error_message, messages_sent, ferramentas")
-      .eq("organization_id", organizationId)
-      .eq("is_dry_run", false);
+    const q = tabelaDaOrganizacao(
+      "id, created_at, agent_id, model, status, abort_reason, error_message, messages_sent, ferramentas",
+    ).eq("is_dry_run", false);
     return (
       idsDeConversaDoTitular.length > 0
         ? q.or(

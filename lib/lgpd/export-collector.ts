@@ -2806,7 +2806,7 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     ai_runs.sort((a, b) => (a.started_at < b.started_at ? 1 : a.started_at > b.started_at ? -1 : 0));
     ai_runs.splice(500);
     // FORK MIA (9047) — o traço do turno, pelo mesmo alcance: lib/lgpd/export-collector-mia.ts.
-    tracos_do_turno.push(...(await tracosDoTurnoDoTitular(lePaginado, () => admin.from("agent_turn_traces"), { organizationId, contactId, idsDeConversaDoTitular })));
+    tracos_do_turno.push(...(await tracosDoTurnoDoTitular(lePaginado, (colunas) => admin.from("agent_turn_traces").select(colunas).eq("organization_id", organizationId), { contactId, idsDeConversaDoTitular })));
     for (const estado of await lePaginado((de, ate) =>
       admin
         .from("lead_state")
