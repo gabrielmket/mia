@@ -330,6 +330,10 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "dia_a_dia",
     motivo: "tirar um negócio de uma cadência: os próximos passos não saem",
   },
+  calls: {
+    classe: "dia_a_dia",
+    motivo: "ligar para um contato agora, pelo trunk SIP: ato do atendimento",
+  },
   "channel-schedules": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
   "channel-schedules/[id]": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
   "channel-sessions": { classe: "credencial", motivo: "conectar um número novo por QR Code" },
@@ -604,7 +608,44 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "reprocessar uma conversão pendente é operação do dia e envia dado do cliente final à plataforma de anúncio (docs/fork/mcp-de-implantacao.md, seção 4)",
   },
+  "extensions/[id]/contexto": {
+    classe: "credencial",
+    motivo:
+      "emite o JWT de contexto de 5 minutos da pessoa logada para a tela do módulo (o par de extensions/token)",
+  },
+  "extensions/[id]/open": {
+    classe: "dia_a_dia",
+    motivo: "o clique de quem usa no card do módulo: devolve o endereço da tela, não grava",
+  },
+  "extensions/[id]/segredo": {
+    classe: "credencial",
+    motivo:
+      "gera ou gira o segredo da instalação do módulo, que sai uma vez na resposta (segredo é credencial: docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
   "extensions/token": { classe: "credencial", motivo: "emite token de módulo" },
+  "external-db/connections": {
+    classe: "credencial",
+    motivo:
+      "criar a conexão com o banco do cliente: endereço, usuário e senha (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "external-db/connections/[id]": {
+    classe: "credencial",
+    motivo:
+      "trocar endereço, usuário ou senha e apagar a conexão (docs/fork/mcp-de-implantacao.md, seção 4); a coluna do cliente nas conversas é plataforma_configurar_banco_externo",
+  },
+  "external-db/connections/[id]/recipes": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_banco_externo"],
+  },
+  "external-db/connections/[id]/sources": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_banco_externo"],
+  },
+  "external-db/connections/[id]/test": {
+    classe: "credencial",
+    motivo:
+      "testar a conexão com a credencial do banco do cliente (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
   leads: { classe: "ferramenta", ferramentas: ["plataforma_importar_negocios"] },
   "integrations/amigo": {
     classe: "credencial",
@@ -758,6 +799,8 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "dia_a_dia",
     motivo: "gerar de novo o relatório de um dia da Operação do dia (o agendador gera o do dia)",
   },
+  "paineis/links": { classe: "ferramenta", ferramentas: ["plataforma_garantir_link_do_dono"] },
+  "paineis/links/[id]": { classe: "ferramenta", ferramentas: ["plataforma_revogar_link_do_dono"] },
   prospecting: {
     classe: "fica_na_tela",
     motivo:
@@ -793,6 +836,23 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "a prospecção é operação de campanha e o MCP de plataforma não tem ferramenta de prospecção (docs/fork/mcp-de-implantacao.md, seção 4, 'Prospecção')",
   },
+  relatorios: { classe: "ferramenta", ferramentas: ["plataforma_garantir_relatorios"] },
+  "relatorios/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_relatorios"] },
+  "relatorios/calcular": { classe: "ferramenta", ferramentas: ["plataforma_ver_relatorios"] },
+  "relatorios/paineis": { classe: "ferramenta", ferramentas: ["plataforma_garantir_relatorios"] },
+  "relatorios/paineis/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_relatorios"],
+  },
+  "relatorios/paineis/[id]/itens": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_relatorios"],
+  },
+  "relatorios/paineis/[id]/itens/[itemId]": {
+    classe: "fica_na_tela",
+    motivo:
+      "o tamanho, a ordem e o que sai do painel são do cliente: o MCP só completa o que falta (docs/fork/mcp-de-implantacao.md, seção 3, plataforma_garantir_relatorios)",
+  },
   "settings/api-tokens": { classe: "credencial", motivo: "emite token de API" },
   "settings/api-tokens/[id]/revoke": { classe: "credencial", motivo: "revoga token de API" },
   "settings/assinatura": {
@@ -819,6 +879,28 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "settings/task-plans": {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_planos_de_tarefa"],
+  },
+  "voice/calls": { classe: "dia_a_dia", motivo: "ligar para um contato agora, pelo WhatsApp" },
+  "voice/calls/[id]": { classe: "dia_a_dia", motivo: "desligar a ligação em andamento" },
+  "voice/calls/[id]/accept": { classe: "dia_a_dia", motivo: "atender a ligação que está tocando" },
+  "voice/calls/[id]/reject": { classe: "dia_a_dia", motivo: "recusar a ligação que está tocando" },
+  "voice/calls/[id]/webrtc": {
+    classe: "dia_a_dia",
+    motivo: "a troca de oferta e resposta do áudio da ligação em andamento, no navegador",
+  },
+  "voice/sessions": {
+    classe: "credencial",
+    motivo:
+      "desconectar o aparelho da chamada de voz: o par de parear (como channel-sessions/[id])",
+  },
+  "voice/sessions/pair": {
+    classe: "credencial",
+    motivo:
+      "parear um segundo aparelho no número por QR Code: conectar número (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "voip/trunk": {
+    classe: "credencial",
+    motivo: "o trunk SIP: endereço, usuário e senha do provedor de telefonia",
   },
   "webhook-sources": {
     classe: "ferramenta",
@@ -1028,7 +1110,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "cadencias/[id]", // pede decisão
   "cadencias/[id]/inscricoes", // pede decisão
   "cadencias/configuracao", // lacuna
-  "calls",
   "campaign-suppressions", // lacuna
   "campaign-suppressions/[id]", // pede decisão
   "campaign-templates", // lacuna
@@ -1084,23 +1165,15 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "empresas/[id]/pessoas",
   "empresas/[id]/receita",
   "empresas/mesclar",
-  "extensions/[id]/configuration",
-  "extensions/[id]/consentimento",
-  "extensions/[id]/contexto",
-  "extensions/[id]/open",
-  "extensions/[id]/remove",
-  "extensions/[id]/revert",
-  "extensions/[id]/segredo",
-  "extensions/[id]/switch",
-  "extensions/catalogs",
-  "extensions/install",
-  "extensions/operations/[id]/cancel",
-  "external-db/connections",
-  "external-db/connections/[id]",
-  "external-db/connections/[id]/recipes",
-  "external-db/connections/[id]/recipes/preview",
-  "external-db/connections/[id]/sources",
-  "external-db/connections/[id]/test",
+  "extensions/[id]/configuration", // pede decisão (mcp-de-implantacao.md, módulo conectado)
+  "extensions/[id]/consentimento", // pede decisão (mcp-de-implantacao.md, módulo conectado)
+  "extensions/[id]/remove", // pede decisão (mcp-de-implantacao.md, módulo conectado)
+  "extensions/[id]/revert", // pede decisão (mcp-de-implantacao.md, módulo conectado)
+  "extensions/[id]/switch", // pede decisão (mcp-de-implantacao.md, módulo conectado)
+  "extensions/catalogs", // pede decisão (mcp-de-implantacao.md, módulo conectado)
+  "extensions/install", // pede decisão (mcp-de-implantacao.md, módulo conectado)
+  "extensions/operations/[id]/cancel", // pede decisão (mcp-de-implantacao.md, módulo conectado)
+  "external-db/connections/[id]/recipes/preview", // lacuna (não grava: a prévia lê o banco do cliente)
   "financeiro/catalogo/[tipo]", // lacuna
   "financeiro/comandas", // pede decisão
   "financeiro/comandas/[id]", // pede decisão
@@ -1129,13 +1202,11 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "message-template-groups/[id]",
   "message-template-groups/[id]/ordem",
   "metas",
-  "metrics/atrito",
+  "metrics/atrito", // lacuna
   "modulos/instalar",
   "notifications/push",
   "obrigacoes/tipos/[id]", // lacuna
   "onboarding/whatsapp/session",
-  "paineis/links",
-  "paineis/links/[id]",
   "people",
   "people/[id]",
   "phone-numbers", // a voz não tem fiação no fork
@@ -1164,16 +1235,9 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "proposals/[id]/preencher-com-conversa",
   "proposals/[id]/revise",
   "proposals/[id]/send",
-  "relatorios",
-  "relatorios/[id]",
-  "relatorios/calcular",
-  "relatorios/exportar",
-  "relatorios/lista",
-  "relatorios/paineis",
-  "relatorios/paineis/[id]",
-  "relatorios/paineis/[id]/itens",
-  "relatorios/paineis/[id]/itens/[itemId]",
-  "relatorios/valores",
+  "relatorios/exportar", // pede decisão (planilha com nome e telefone de cliente)
+  "relatorios/lista", // pede decisão (não grava: devolve nome e telefone de cliente)
+  "relatorios/valores", // lacuna (não grava: os valores de um filtro do editor)
   "servicos",
   "servicos/[id]",
   "settings/agenda-apresentacao",
@@ -1206,13 +1270,5 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "tenants/provision",
   "vendas",
   "vendas/[id]",
-  "voice/calls",
-  "voice/calls/[id]",
-  "voice/calls/[id]/accept",
-  "voice/calls/[id]/reject",
-  "voice/calls/[id]/webrtc",
-  "voice/opt-in",
-  "voice/sessions",
-  "voice/sessions/pair",
-  "voip/trunk",
+  "voice/opt-in", // pede decisão (ligar é aceitar o risco de bloqueio da conta)
 ];
