@@ -303,6 +303,16 @@ function resumo(ferramenta: Ferramenta, rodada: Rodada) {
  *   vínculos     3,240       3,040
  *   negócios     9,635       2,100
  *
+ * Os negócios desceram na MIA-505: a importação lê de uma vez o contato e o
+ * negócio de todo o lote, e a moeda do cliente uma vez por chamada (era uma
+ * busca de contato, uma do negócio e uma da moeda por item). O que sobra no
+ * negócio novo é o `createLeadHandler` do upstream, o escritor único de
+ * negócio: a etapa, o contato, a posição na coluna, a origem do atendimento, a
+ * gravação e a auditoria, uma de cada.
+ *
+ *              1ª rodada   2ª rodada
+ *   negócios     6,685       0,140   (rodada 46863454730, igual no pg15 e no pg17)
+ *
  * Subiu uma ferramenta? Ache a ida nova no "por destino" do log antes de mexer
  * no teto.
  */
@@ -310,7 +320,7 @@ const TETO_DE_IDAS_POR_ITEM: Record<Ferramenta, Record<Rodada, number>> = {
   empresas: { 1: 1.1, 2: 0.1 },
   contatos: { 1: 2.1, 2: 1.9 },
   vinculos: { 1: 3.3, 2: 3.1 },
-  negocios: { 1: 9.7, 2: 2.2 },
+  negocios: { 1: 6.7, 2: 0.2 },
 };
 
 const FERRAMENTAS: Ferramenta[] = ["empresas", "contatos", "vinculos", "negocios"];
