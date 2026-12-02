@@ -992,7 +992,9 @@ const RPC_CONHECIDAS: readonly RpcConhecida[] = [
       "O `googleRpc` e o `rpcDoServico` por cima dele alcançam 20 funções da agenda do Google e dos serviços, e todas devolvem UM valor: `jsonb` (o compromisso, o calendário, o catálogo e as fontes a atualizar num `jsonb` só), `boolean` ou `void`.",
   },
   {
-    arquivo: "lib/agenda/microsoft/calendar-executor.ts",
+    // FORK MIA (MIA-391): a nossa agenda do Outlook mudou para `lib/agenda-mia/microsoft/`;
+    // `lib/agenda/microsoft/` ficou com a do upstream (entrada logo abaixo).
+    arquivo: "lib/agenda-mia/microsoft/calendar-executor.ts",
     funcao: "nome",
     quantas: 1,
     classe: "escalar",
@@ -1006,6 +1008,15 @@ const RPC_CONHECIDAS: readonly RpcConhecida[] = [
         prova: "limit greatest(1, least(coalesce(p_limite, 50), 200))",
       },
     },
+  },
+  {
+    // FORK MIA (MIA-391): a agenda do Outlook do upstream (#1754, fatia 1, migration 9511).
+    arquivo: "lib/agenda/microsoft/sync.ts",
+    funcao: "fn_microsoft_calendar_save",
+    quantas: 1,
+    classe: "escalar",
+    motivo:
+      "Troca o espelho de ocupação de UMA agenda numa transação e devolve quantas linhas gravou (`returns integer`).",
   },
   {
     arquivo: "lib/cadencias/worker.ts",
@@ -1443,7 +1454,7 @@ describe("a função do banco (rpc) em worker e cron também tem teto (MIA-422)"
     // `rpcDoServico` recebe (com o ternário), e o `rpcMicrosoft` alcança o cron.
     const google = RPCS.find((r) => r.arquivo === "lib/agenda/google/sync-store.ts" && r.funcao === "name");
     expect(google?.possiveis).toEqual(expect.arrayContaining(["fn_google_calendar", "fn_appointment_change", "fn_calendar_service_book_group", "fn_calendar_service_book"]));
-    const microsoft = RPCS.find((r) => r.arquivo === "lib/agenda/microsoft/calendar-executor.ts" && r.funcao === "nome");
+    const microsoft = RPCS.find((r) => r.arquivo === "lib/agenda-mia/microsoft/calendar-executor.ts" && r.funcao === "nome");
     expect(microsoft?.possiveis).toContain("fn_mia_agenda_microsoft_a_publicar");
     const coexistencia = RPCS.find((r) => r.arquivo === "lib/channels/meta/coexistencia/gravar-lote.ts" && r.funcao === "nome");
     expect(coexistencia?.possiveis).toEqual(["emit_event", "fn_mia_coexistencia_recontar", "fn_upsert_wa_contact", "fn_upsert_wa_conversation_importada"]);
