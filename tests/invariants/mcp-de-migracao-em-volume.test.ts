@@ -294,13 +294,22 @@ function resumo(ferramenta: Ferramenta, rodada: Rodada) {
 
 /**
  * A CATRACA: idas ao banco por item, no conjunto das chamadas de cada
- * ferramenta. Medido em 02/12/2026 e arredondado para cima (os números de cada
- * rodada estão no corpo do PR da MIA-495).
+ * ferramenta. Medido no Postgres da CI em 02/12/2026 (rodada 46839997848, igual
+ * no pg15 e no pg17) e arredondado para cima na primeira casa:
+ *
+ *              1ª rodada   2ª rodada
+ *   empresas     1,033       0,040
+ *   contatos     2,068       1,830
+ *   vínculos     3,240       3,040
+ *   negócios     9,635       2,100
+ *
+ * Subiu uma ferramenta? Ache a ida nova no "por destino" do log antes de mexer
+ * no teto.
  */
 const TETO_DE_IDAS_POR_ITEM: Record<Ferramenta, Record<Rodada, number>> = {
   empresas: { 1: 1.1, 2: 0.1 },
-  contatos: { 1: 2.1, 2: 2.0 },
-  vinculos: { 1: 4.1, 2: 3.1 },
+  contatos: { 1: 2.1, 2: 1.9 },
+  vinculos: { 1: 3.3, 2: 3.1 },
   negocios: { 1: 9.7, 2: 2.2 },
 };
 
