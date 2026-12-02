@@ -40,6 +40,8 @@ import { lerConexoesDeBancoExterno, retratoDaConexao } from "@/lib/implantacao/b
 import { diasDaProspeccaoDe, lerAjustesDosCanais, lerCanais, lerPausasAgendadas } from "@/lib/implantacao/canal";
 import { lerFunisDeEntrada } from "@/lib/implantacao/funil-de-entrada";
 import { retratoDaOperacaoDoDia, retratoDoAvisoDeTransferencia } from "@/lib/implantacao/aviso-e-operacao-do-dia";
+// FORK MIA (MIA-469): o aviso de caso e o de agendamento, com o telefone só no final.
+import { lerAvisosDaEquipe } from "@/lib/implantacao/avisos-da-equipe";
 import { lerRegrasDosNumeros, retratoDaDistribuicao } from "@/lib/implantacao/distribuicao-do-numero";
 import { iaDecideLigadaNa } from "@/lib/implantacao/empresa";
 // FORK MIA (MIA-48): a chave do aviso da queda do número.
@@ -120,6 +122,8 @@ const SECOES_DE_CONFIGURACAO = [
   "planos_de_tarefa",
   "fontes_de_formulario",
   "banco_externo",
+  // FORK MIA (MIA-469): o aviso de caso (1.123, #4989) e o de agendamento (1.122, 9434)
+  "avisos_da_equipe",
 ] as const;
 
 /** O formato de cada ação de automação, para o modelo montar `acoes` sem adivinhar. */
@@ -785,8 +789,9 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
       "`agenda` (os tipos de agendamento, com os lugares e a capacidade de cada serviço, a lista de espera e a jornada de cada pessoa), `equipe` (membros com id, e-mail e a tela inicial de cada um, convites, os setores de atendimento com id e nome, e a tela inicial da empresa com as opções), `canais` (os números com id e situação), " +
       "`atendimento` (a distribuição, o freio do passo \"a IA decide\", o aviso de transferência à equipe e a Operação do dia), `mensagens` (respostas prontas e modelos oficiais), " +
       "`modelos_aprovados` (os modelos APROVADOS da Meta de cada número, com idioma, categoria e variáveis, se servem ao lembrete da agenda e ao aviso à equipe, e o modelo escolhido no aviso à equipe), " +
-      "`planos_de_tarefa` (as sequências de tarefa com os passos), `fontes_de_formulario` (destino, perguntas, endereço de captação e a autorização de IA, sem o segredo) " +
-      "e `banco_externo` (as conexões, só com o nome e a coluna do cliente; nunca endereço, usuário ou senha). " +
+      "`planos_de_tarefa` (as sequências de tarefa com os passos), `fontes_de_formulario` (destino, perguntas, endereço de captação e a autorização de IA, sem o segredo), " +
+      "`banco_externo` (as conexões, só com o nome e a coluna do cliente; nunca endereço, usuário ou senha) " +
+      "e `avisos_da_equipe` (o aviso de caso e o de agendamento: ligado, conexão, destino, o resumo das 7h, e cada pessoa com o WhatsApp e a marca \"não enviar aviso de caso\"; telefone só com os 4 últimos dígitos). " +
       "Em `canais`, cada número traz também os dias da prospecção, se guarda o histórico, se está pausado, as pausas agendadas, a distribuição do número (regra própria, modo, atendente padrão e responsáveis) e o funil de entrada. " +
       "QUANDO USAR: para ler antes de alterar, e para achar ids (de pessoa, de número, de fluxo) que outras ferramentas pedem. " +
       "Peça só as seções de que precisa: a resposta inteira é grande.",
@@ -1062,6 +1067,10 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
           // Só leitura: a escolha é de uma pessoa na tela (sessão com as duas etapas).
           aviso_da_equipe: await lerModeloDoAvisoDaEquipe(c.admin, c.orgId),
         };
+      }
+
+      if (pedidas.has("avisos_da_equipe")) {
+        r.avisos_da_equipe = await lerAvisosDaEquipe(c.admin, c.orgId, org.settings);
       }
 
       if (pedidas.has("mensagens")) {

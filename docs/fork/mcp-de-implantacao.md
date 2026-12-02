@@ -707,6 +707,8 @@ inteiro (o número da equipe que recebe o caso) não tem ferramenta: a porta do
 upstream (`fn_definir_aviso_de_caso`) exige uma pessoa admin com verificação em
 duas etapas, o número passa a ser INTERNO (o que chega dele deixa de virar
 contato), e a resposta dele retoma a IA com o cliente. Veja a seção 4.
+(Mudou na MIA-469: o aviso de caso, com o responder pelo WhatsApp, entrou em
+`plataforma_configurar_avisos_da_equipe`, pela cópia do fork da porta, migration 9180.)
 
 ### O que chegou do upstream 1.87 e 1.88 (.86)
 
@@ -736,7 +738,8 @@ Ficou de fora desta fusão, por decisão:
   (`fn_definir_aviso_de_agendamento`) exige uma pessoa admin com a verificação em duas
   etapas provada na sessão, e o número escolhido vira INTERNO (o que chega dele deixa de
   virar atendimento). É a mesma razão do aviso de caso (.84). Configurações › Sua
-  empresa › Aviso de agendamento;
+  empresa › Aviso de agendamento (mudou na MIA-469: entrou em
+  `plataforma_configurar_avisos_da_equipe`, pela cópia do fork das portas, migration 9180);
 - a PROGRAMAÇÃO do serviço da agenda (0716: individual por profissional ou turma com
   capacidade, horários, exceções, profissionais, recursos, bloqueios e o calendário
   Google de destino): a porta (`fn_calendar_service_configure`) confere o ator como
@@ -780,7 +783,7 @@ ferramenta nova, e a prova está no mesmo arquivo das novidades.
 | As etiquetas pelas quais a skill entra sem a palavra-chave (`matcher.any_tags`, 9230) | 1.107 | campo novo `skills_por_etiqueta: [{ skill, etiquetas }]` (a lista INTEIRA de cada skill; `[]` tira). É da SKILL, não do agente: vale NA HORA para todo agente que a usa. Grava pelo caminho do `PUT /api/v1/ai/skills/[name]` (versão nova da skill com manifesto e vínculo herdados, arquivos do pacote copiados antes do ponteiro, auditoria `ai.skill_saved`), em `lib/implantacao/skills-do-agente.ts`. Recusa, ANTES de qualquer escrita: a etiqueta que não existe no vocabulário da empresa, a skill de plataforma não instalada, a skill que não existe, a repetida e mais de 20 etiquetas. Etiquetas iguais às gravadas respondem `ja_estava` sem abrir versão. Avisa quando a skill não está nas `skills` do agente. A leitura (`skills_da_empresa`) devolve as etiquetas | `implantar_configuracao` |
 | O lembrete da agenda por MODELO APROVADO da Meta quando a janela de 24 h do cliente fechou (`calendar_event_types.reminder_meta_template_id`, 9092) | 1.100 | campo novo `modelo_do_lembrete` (id ou nome) em `plataforma_garantir_tipos_de_agendamento`, gravado pelo mesmo contrato da rota (`criarComRascunhoSchema`/`alterarSchema`); a conferência (`lib/implantacao/modelos-aprovados.ts`) usa as réguas do upstream (`isStatusSendable`, `variaveisQueOLembretePreenche`, o número dono da linha como o cron confere) e recusa o modelo não aprovado (a rota deixa para o cron; o MCP só escolhe entre aprovados), o de OUTRO número que o do lembrete e o de variável que o lembrete não preenche. `null` tira. A leitura (seção `agenda`) devolve `modelo_do_lembrete` de cada tipo, com `serve` e o porquê | `implantar_configuracao` |
 | Os modelos APROVADOS de cada número, para escolher | 1.100 | seção nova `modelos_aprovados` em `plataforma_ver_configuracao`: por número, os aprovados (`modelosDaConexao`, a mesma busca da tela do aviso) com id, nome, idioma, categoria, variáveis (onde, chave, o que espera), `serve_ao_lembrete` (com o porquê, quando não) e `serve_ao_aviso_da_equipe` (`avaliarModeloDoAviso`) | leitura |
-| O aviso à equipe por modelo aprovado (`config_aviso_de_caso.modelo_id`, 9094; o destino no WhatsApp de um membro, 9099) | 1.100 | SÓ LEITURA: `modelos_aprovados.aviso_da_equipe` devolve o número, o modelo escolhido e se ele ainda serve. Escolher fica na tela Aviso no WhatsApp (`/app/ai/cases/avisos`): a única porta que grava é `fn_definir_aviso_de_caso`, que exige pessoa logada (`auth.uid()`), papel admin e a verificação em duas etapas na sessão (`PUT /api/v1/ai/cases/alerta`). Um token não tem sessão, e gravar a coluna pelo cliente de serviço seria pular a porta (o mesmo motivo dos prazos da agenda) | leitura |
+| O aviso à equipe por modelo aprovado (`config_aviso_de_caso.modelo_id`, 9094; o destino no WhatsApp de um membro, 9099) | 1.100 | SÓ LEITURA: `modelos_aprovados.aviso_da_equipe` devolve o número, o modelo escolhido e se ele ainda serve. Escolher fica na tela Aviso no WhatsApp (`/app/ai/cases/avisos`): a única porta que grava é `fn_definir_aviso_de_caso`, que exige pessoa logada (`auth.uid()`), papel admin e a verificação em duas etapas na sessão (`PUT /api/v1/ai/cases/alerta`). Um token não tem sessão, e gravar a coluna pelo cliente de serviço seria pular a porta (o mesmo motivo dos prazos da agenda). Desde a MIA-469 o modelo se escolhe em `plataforma_configurar_avisos_da_equipe` (`aviso_de_caso.modelo_id`), pela cópia do fork da porta (9180) | leitura |
 | O follow-up envia mesmo com a conversa atribuída a uma pessoa (`followup_flow_pointers.send_when_assigned`, #3974) | 1.107 | campo novo `enviar_com_conversa_atribuida` em `plataforma_garantir_followup`, pela mesma conferência do PATCH da tela (`patchFollowupFlowSchema`); sem o campo, o fluxo nasce com o padrão do banco (desligado), como na tela; num fluxo publicado a chave vale na hora e é recusada até desligar, como o gatilho e `quando_humano_assume`; `plataforma_ver_followup` e a seção `followups` devolvem o valor; `plataforma_copiar_followup` leva a chave, como a importação da tela | `implantar_configuracao` |
 | Os SETORES de atendimento (`attendant_sectors`, #3881), que a ação `define_sector` pede | 1.103 | a seção `equipe` de `plataforma_ver_configuracao` ganhou `setores`, só da organização pedida, com id e nome (sem quem é de cada setor); a recusa do `sector_id` alheio em `plataforma_garantir_automacao` aponta essa leitura | leitura |
 | Servidores MCP POR AGENTE, com OAuth por contato (`ai_agent_mcp_servers`, 9095; módulo opcional `mcp_por_agente`, que nasce desligado) | 1.100 a 1.107 | campo novo `servidores_mcp` em `plataforma_garantir_agente`: cada item liga, troca ou tira (`apagar: true`) um servidor pelo NOME, pela mesma régua e pelas mesmas peças da ação da tela (`EntradaDoServidorSchema`, `conferirEndpointDoServidor`, `descobrir`, `registrarCliente`, `cifrar`, `revogarAcessosDoServidor`, auditorias `agent.mcp_servidor_salvo`/`_removido`); o cadastro vale na hora e as `ferramentas` de cada servidor vão para o rascunho (`mcp_externo:<servidor_id>:*`). A chave e o `client_secret` entram cifrados e nunca voltam (só "configurado" e os 4 últimos da chave), nem na trilha (`redigirParaAuditoria`). O que o OAuth pede de uma pessoa volta em `com_o_humano` e o MCP não faz: registrar o aplicativo à mão quando o sistema de fora não tem registro automático (o servidor NÃO é gravado, como na tela, e a resposta traz o endereço de retorno, estável entre as chamadas) e a autorização de cada contato no navegador. A leitura (`plataforma_ver_agentes`) devolve `servidores_mcp` de cada agente, com as ferramentas da versão vigente, e se o módulo está ligado. Módulo desligado e demonstração recusam antes de gravar. Prova em `tests/unit/mcp-de-implantacao-servidores-mcp-do-agente.test.ts` | `implantar_configuracao` |
@@ -940,12 +943,10 @@ A fusão entra sem ferramenta nova e sem ajuste no MCP de plataforma.
 |---|---|---|---|
 | Na véspera e no dia do feriado nacional, o agente marca pelos horários livres da Agenda quando "Não atender em feriado nacional" está desligada (#5039) | 1.123 | nada a gravar: no fork a opção não tem efeito (ver "Falta no MCP" da 1.108 a 1.116: o horário da IA zera o `business_hours`). O que a implantação faz para fechar no feriado é bloquear o dia na Agenda | |
 | A tarefa recorrente concluída pelo MCP gera a próxima (#5058, `lib/mcp/tools/tarefas.ts`) | 1.123 | nada a fazer: é ferramenta do MCP da EMPRESA | |
+| O "Não enviar aviso de caso" por pessoa da equipe (#4989, `settings.aviso_de_caso_nao_avisar`): no destino `responsavel` a cadeia para em quem está marcado e o caso vai ao número da empresa | 1.123 | (MIA-469) ferramenta nova `plataforma_configurar_avisos_da_equipe`, seção `aviso_de_caso`: `conexao`, `telefone`, `destino` ("fixo" ou "responsavel"), `ligado`, `rotulo`, `responder_pelo_whatsapp`, `modelo_id`, `whatsapp_da_equipe` (por e-mail; quem não vem fica como está, #3935) e `nao_avisar` (por e-mail). A porta do upstream (`fn_definir_aviso_de_caso`) exige sessão de admin com MFA; o MCP grava pela cópia do fork, `fn_mia_aviso_de_caso_pela_plataforma` (migration `9180`), com o token como ator, as mesmas recusas e a mesma trilha `ai.case_alert_settings_changed`. A marca vai pela MESMA `gravarMembrosSemAviso` da tela (só a marca não passa pelo RPC, como o `PATCH`), com a trilha `ai.case_alert_nao_avisar_changed`. Só o que vem muda; sem `ligado`, nada liga. Número que já é de cliente é recusado até `confirma_numero_de_cliente: true`; na demonstração, ligar é recusado. A leitura é a seção `avisos_da_equipe` de `plataforma_ver_configuracao` (telefone só com os 4 últimos dígitos). Remover o destinatário e enviar o teste ficam na tela | `implantar_configuracao` |
 
 Falta no MCP (cada item com o motivo):
 
-- o "Não enviar aviso de caso" por pessoa da equipe (#4989, `lib/escalacao/membros-sem-aviso.ts`):
-  o MCP de plataforma ainda não configura a cadeia do aviso de caso; a marca entra junto
-  quando ela entrar. Nasce desligada (todos recebem, como antes);
 - o módulo conectado na tela (grupo Módulos, rota `/app/m/[modulo]`, eventos 9445 e 9446):
   segue fora pelo mesmo motivo da 1.122. As rotas do fork entraram no mapa de áreas do
   token de módulo (`lib/auth/portas-de-token/areas.ts`, trechos `FORK MIA`) para o dia em
@@ -966,6 +967,7 @@ A fusão entra com um ajuste e sem ferramenta nova.
 | O funil aceita 100 campos do negócio, não mais 50 (#4780, `MAX_CAMPOS_DO_NEGOCIO`) | 1.122 | `plataforma_garantir_funil` passa a aceitar a lista `campos` até o mesmo teto, lido da constante do upstream (antes cortava em 50 por conta própria). A cota do negócio continua conferida por `gravarConfiguracaoDoFunil`, a gravação da tela | `implantar_configuracao` |
 | O módulo desligado por empresa passa a valer também em Propostas, Empresas, setores, avisos e nos crons de proposta (#4960, #4963, #4971) | 1.122 | já alcançava: `plataforma_definir_modulo_da_empresa` grava a mesma linha de `organization_modules`. O efeito dela fica maior. No fork a TELA de Empresas continua aberta sem o módulo (docs/fork/empresa-unica.md, seção 4); fecham as rotas do módulo | `gerir_modulo_opcional` |
 | `crm_send_whatsapp_message` aceita `media_storage_path` e `media_filename` (#5034) | 1.122 | nada a fazer: é ferramenta do MCP da EMPRESA, e o MCP de plataforma não envia mensagem | |
+| O resumo das 7h só nos dias com agendamento (`config_aviso_de_agendamento.resumo_so_com_agendamento`, 9434, #4988) | 1.122 | (MIA-469) `plataforma_configurar_avisos_da_equipe`, seção `aviso_de_agendamento`: `usar_numero_do_aviso_de_caso` ou `conexao` e `telefone` próprios, `grupo` (conferido no canal, como a tela), `ligado`, `lembrar_antes` (9326) e `resumo_so_com_agendamento`. As três portas do upstream (0753/9060, 9326, 9434) exigem sessão de admin com MFA; o MCP grava pela cópia do fork, `fn_mia_aviso_de_agendamento_pela_plataforma` (migration `9180`), as três numa transação só, com a trilha `agenda.aviso_whatsapp_configurado`. Ausente não mexe no lembrete nem no resumo, e o aviso novo nasce desligado. A leitura é a seção `avisos_da_equipe` de `plataforma_ver_configuracao` | `implantar_configuracao` |
 
 Falta no MCP (cada item com o motivo):
 
@@ -973,9 +975,6 @@ Falta no MCP (cada item com o motivo):
   evento `call.received` do WAHA): campo novo de segurança da empresa. Ligado, a ligação de
   voz do cliente final é recusada na hora, então pede decisão antes de a implantação
   ligar sozinha. Nasce desligado;
-- o resumo das 7h só nos dias com agendamento (9434, `fn_definir_resumo_do_aviso_de_agendamento`):
-  o MCP de plataforma ainda não configura o aviso de agendamento; o campo entra junto quando
-  ele entrar. Nasce desligado;
 - o módulo conectado (9436 a 9442: pacote, interruptor, consentimento por área, token de uma
   hora, rotas `/api/v1/extensions/*`): superfície nova de autorização, instalada pelo
   administrador da instalação. Fica fora até alguém decidir se a implantação de um cliente
@@ -1513,7 +1512,7 @@ O checklist (`plataforma_ver_implantacao`) lista cada item abaixo em
 | Enviar arquivo (PDF, planilha) ou site como conhecimento | IA › Conhecimento · `/app/ai/knowledge/sources` | upload não cabe numa chamada de ferramenta; por aqui entra o que é texto |
 | Modelo oficial com cabeçalho de imagem, vídeo ou documento | Configurações › Modelos · `/app/settings/templates` | a amostra de mídia é enviada por upload |
 | Segredo de webhook numa automação | Automações · `/app/webhooks` | segredo é credencial |
-| Aviso de caso (o número da equipe que recebe o caso que a IA abre) e, desde a v1.86, responder ao caso por esse WhatsApp | Configurações › Atendimento · aviso de caso | a porta do upstream exige uma pessoa admin com verificação em duas etapas; o número vira INTERNO (o que chega dele deixa de virar contato, e se ele já é cliente a tela pergunta); responder por ele retoma a IA com o cliente |
+| Remover o destinatário do aviso de caso e mandar o aviso de TESTE (o aviso em si e o de agendamento entram por `plataforma_configurar_avisos_da_equipe` desde a MIA-469) | Casos › Avisos · `/app/ai/cases/avisos` | remover devolve o número ao Inbox na hora; o teste manda WhatsApp, e o MCP de plataforma não envia mensagem |
 | Grupo de WhatsApp que recebe os avisos de passagem para humano | Admin › Número de avisos · `/admin` | o grupo é escolhido de uma lista; um id errado manda nome e resumo de lead para o lugar errado |
 | Apagar ou arquivar agente, funil e material | a tela de cada um | a implantação monta; desfazer é decisão de uma pessoa |
 
@@ -1574,7 +1573,10 @@ Também ficaram de fora, por desenho:
   `fn_mia_distribuicao_do_numero_pela_plataforma`), pelo mesmo motivo e no mesmo
   molde: a porta das regras por número (`fn_set_channel_routing`, 0663) exige
   sessão de gerente membro com MFA; a cópia leva o token como ator, e a cerca guarda
-  a impressão da função do upstream. O resto cabe nas tabelas que existem. Desde
+  a impressão da função do upstream. E a `9180` (MIA-469,
+  `fn_mia_aviso_de_caso_pela_plataforma` e `fn_mia_aviso_de_agendamento_pela_plataforma`),
+  no mesmo molde: as portas do aviso de caso e do aviso de agendamento (com o lembrete e
+  o resumo das 7h) exigem sessão de admin com MFA, e a cerca guarda a impressão das quatro. O resto cabe nas tabelas que existem. Desde
   a .72 as de conversões da Meta gravam na régua do UPSTREAM
   (`meta_ads_conversion_rules`, 0524), pela gravação da tela dele, e a volta dos
   leads de formulário na chave da 9017
@@ -1648,6 +1650,8 @@ Testes:
 | `tests/unit/link-do-dono-teto-e-resposta-neutra.test.ts` | o teto do link do dono é por IP, não por link (MIA-361): passado o teto, token bom, ruim, vencido e revogado recebem a mesma resposta sem ir ao banco; vencido, revogado, inexistente, de outra linha e de empresa parada dão o mesmo 404 pelo `resolverLink` de verdade; o contador não barra; a prévia não conta; cada troca de período conta |
 | `tests/invariants/desempenho-por-atendente-isola-a-empresa.test.ts` | `fn_attendant_metrics` sem RLS (o caminho do token): a Ana Exemplo em duas empresas, e a conta de uma não traz nada da outra em nenhuma das seis leituras; a janela meia-aberta `[de, até)` (MIA-361) |
 | `tests/unit/periodo-do-desempenho-e-da-evolucao.test.ts` | o período que a tela diz é o que a conta usa (MIA-361): Desempenho pede `[agora − 30 dias, agora)` na organização da sessão; na Evolução da IA, os dias dos campos são os dias que a rota lê e devolve, e o padrão da rota é o da página |
+| `tests/invariants/avisos-da-equipe-pela-plataforma.test.ts` | (MIA-469) as duas funções da 9180 no Postgres de verdade: o controle negativo (as portas do upstream recusam o ator da plataforma), o autor das colunas, a chave `whatsapp` ausente que não mexe, as recusas copiadas, o resumo e o lembrete na mesma gravação com o `null` que não mexe, as recusas do ator e que só o `service_role` executa |
+| `tests/unit/mcp-de-implantacao-avisos-da-equipe.test.ts` | (MIA-469) `plataforma_configurar_avisos_da_equipe` e a seção `avisos_da_equipe`: o que grava, a reexecução, sem o campo nada muda (nasce desligado), a pergunta do número de cliente, a marca que não regrava a configuração, a trava da demonstração, as trilhas da tela e o telefone só com o final |
 | `tests/invariants/dono-do-contato-pela-plataforma.test.ts` | a função da 9022 no Postgres de verdade: o controle negativo (a porta do upstream recusa o ator da plataforma), o mesmo efeito da porta do upstream, as recusas do ator e que só o `service_role` executa |
 | `tests/unit/produto-da-implantacao-se-edita-na-tela.test.ts` | o produto que entrou pela implantação ou pela demonstração abre editável na tela do upstream, e a lista de origens do fork não envelhece |
 | `tests/unit/mcp-de-implantacao-espelhos.test.ts` | as rotas espelhadas não mudaram sem alguém reler o espelho, e a função do upstream que a 9022 copia também não |
