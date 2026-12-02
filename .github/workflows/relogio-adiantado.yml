@@ -125,10 +125,13 @@ jobs:
           fi
           echo "Reprovados com ${RELOGIO_ADIANTADO_DIAS} dias:"; cat relogio/arquivos.txt; echo
           mapfile -t arquivos < relogio/arquivos.txt
+          # O `run` do Actions é `bash -e`: sem o `|| true`, a repetição que reprova
+          # (o caso normal aqui) encerraria o passo antes da classificação. Quem
+          # decide o vermelho é o node abaixo, pelos relatórios.
           node_modules/.bin/vitest run --config vitest.relogio-adiantado.config.ts \
-            --reporter=default --reporter=json --outputFile.json=relogio/repeticao.json "${arquivos[@]}"
+            --reporter=default --reporter=json --outputFile.json=relogio/repeticao.json "${arquivos[@]}" || true
           RELOGIO_ADIANTADO_DIAS=0 node_modules/.bin/vitest run --config vitest.relogio-adiantado.config.ts \
-            --reporter=default --reporter=json --outputFile.json=relogio/hoje.json "${arquivos[@]}"
+            --reporter=default --reporter=json --outputFile.json=relogio/hoje.json "${arquivos[@]}" || true
           node - <<'JS'
           const fs = require("node:fs");
           const raiz = process.cwd() + "/";

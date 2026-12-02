@@ -23,7 +23,9 @@
  * - `Date()` chamado como função devolve o texto desse mesmo agora;
  * - `new Date(x)` com argumento continua igual (data literal é literal);
  * - `instanceof Date`, `Date.prototype`, `Date.UTC`, `Date.parse` e subclasse de
- *   `Date` continuam os de sempre, porque é um Proxy sobre o `Date` real.
+ *   `Date` continuam os de sempre, porque é um Proxy sobre o `Date` real;
+ * - `vi.spyOn(Date, "now")` funciona como no `Date` real: o mock vale enquanto
+ *   estiver ligado (sem os N dias por cima) e não mexe no `new Date()`.
  *
  * Timers, `performance.now()` e `process.hrtime()` não mudam. Processo filho que o
  * teste abre (`node`, `bash`) vê o relógio real.
@@ -62,16 +64,71 @@ const DataReal = Date;
 const deslocamentoMs = diasDeAdiantamento(process.env.RELOGIO_ADIANTADO_DIAS) * DIA_MS;
 const agoraAdiantado = () => DataReal.now() + deslocamentoMs;
 
+// O `now` do Proxy mora aqui, e não no `Date` real: quem faz
+// `vi.spyOn(Date, "now")` (ou `Date.now = ...`) troca este descritor, e o
+// `mockRestore` devolve o adiantado. Se o spy caísse no `Date` real, o adiantado
+// somaria os N dias em cima do valor do mock, e o teste que congela o relógio
+// veria o relógio andar N dias (foi o vermelho falso da primeira rodada do PR).
+const NOW_PADRAO: PropertyDescriptor = { value: agoraAdiantado, writable: true, enumerable: false, configurable: true };
+let descritorDoNow: PropertyDescriptor = { ...NOW_PADRAO };
+
+function trocarNow(novo: PropertyDescriptor): void {
+  const acessor = "get" in novo || "set" in novo;
+  const base = { enumerable: descritorDoNow.enumerable, configurable: true };
+  descritorDoNow = acessor
+    ? { ...base, get: novo.get, set: novo.set }
+    : { ...base, value: "value" in novo ? novo.value : descritorDoNow.value, writable: novo.writable ?? descritorDoNow.writable ?? true };
+}
+
 const DataAdiantada: DateConstructor = new Proxy(DataReal, {
   construct(alvo, argumentos, novoAlvo) {
+    // Como no `Date` real: mock do `Date.now` não mexe no `new Date()`.
     return Reflect.construct(alvo, argumentos.length === 0 ? [agoraAdiantado()] : argumentos, novoAlvo);
   },
   apply() {
     return new DataReal(agoraAdiantado()).toString();
   },
   get(alvo, chave, receptor) {
-    if (chave === "now") return agoraAdiantado;
+    if (chave === "now") return descritorDoNow.get ? descritorDoNow.get.call(receptor) : descritorDoNow.value;
     return Reflect.get(alvo, chave, receptor);
+  },
+  set(alvo, chave, valor, receptor) {
+    if (chave === "now") {
+      // Subclasse que atribui o próprio `now` (o `ClockDate` dos fake timers
+      // estende o `Date` do momento e faz `ClockDate.now = ...`) chega aqui com
+      // ela como receptor: o `now` é dela, como num `Date` comum, e o nosso fica.
+      if (receptor !== DataAdiantada) {
+        if (descritorDoNow.set) {
+          descritorDoNow.set.call(receptor, valor);
+          return true;
+        }
+        if (!descritorDoNow.writable) return false;
+        return Reflect.defineProperty(receptor as object, chave, { value: valor, writable: true, enumerable: true, configurable: true });
+      }
+      if (descritorDoNow.set) descritorDoNow.set.call(receptor, valor);
+      else if (descritorDoNow.writable) trocarNow({ value: valor });
+      else return false;
+      return true;
+    }
+    return Reflect.set(alvo, chave, valor, receptor);
+  },
+  getOwnPropertyDescriptor(alvo, chave) {
+    if (chave === "now") return { ...descritorDoNow };
+    return Reflect.getOwnPropertyDescriptor(alvo, chave);
+  },
+  defineProperty(alvo, chave, descritor) {
+    if (chave === "now") {
+      trocarNow(descritor);
+      return true;
+    }
+    return Reflect.defineProperty(alvo, chave, descritor);
+  },
+  deleteProperty(alvo, chave) {
+    if (chave === "now") {
+      descritorDoNow = { ...NOW_PADRAO };
+      return true;
+    }
+    return Reflect.deleteProperty(alvo, chave);
   },
 });
 
