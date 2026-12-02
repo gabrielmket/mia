@@ -321,6 +321,15 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo: "revisar uma decisão do roteador numa conversa",
   },
   "ai/skills/[name]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
+  "automation-rules": { classe: "ferramenta", ferramentas: ["plataforma_garantir_automacao"] },
+  "automation-rules/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_automacao", "plataforma_ligar_automacao"],
+  },
+  "cadencias/[id]/inscricoes/[inscricaoId]": {
+    classe: "dia_a_dia",
+    motivo: "tirar um negócio de uma cadência: os próximos passos não saem",
+  },
   "channel-schedules": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
   "channel-schedules/[id]": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
   "channel-sessions": { classe: "credencial", motivo: "conectar um número novo por QR Code" },
@@ -403,6 +412,10 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "channels/webchat": { classe: "pendente", tarefa: "MIA-498" },
   "channels/webchat/girar": { classe: "credencial", motivo: "troca a chave do chat no site" },
   contacts: { classe: "ferramenta", ferramentas: ["plataforma_importar_contatos"] },
+  "cold-call/resultado": {
+    classe: "dia_a_dia",
+    motivo: "registrar o que aconteceu numa ligação, movendo ou encerrando o negócio",
+  },
   "contacts/[id]": {
     classe: "dia_a_dia",
     motivo: "editar ou excluir um contato pela ficha (o DELETE é de um contato só)",
@@ -536,8 +549,42 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "dia_a_dia",
     motivo: "abrir a conversa com um contato compartilhado",
   },
+  "conversions/meta-clicks/[id]/retry": {
+    classe: "fica_na_tela",
+    motivo:
+      "reprocessar uma conversão pendente é operação do dia e envia dado do cliente final à plataforma de anúncio (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
   "extensions/token": { classe: "credencial", motivo: "emite token de módulo" },
   leads: { classe: "ferramenta", ferramentas: ["plataforma_importar_negocios"] },
+  "integrations/amigo": {
+    classe: "credencial",
+    motivo: "o token do sistema Amigo (a configuração vai na mesma escrita) e desconectar",
+  },
+  "integrations/amigo/execute": {
+    classe: "dia_a_dia",
+    motivo: "consultar ou marcar paciente e atendimento no sistema Amigo",
+  },
+  "integrations/amigo/links": {
+    classe: "dia_a_dia",
+    motivo: "ligar um contato a um paciente do Amigo",
+  },
+  "integrations/amigo/sync": {
+    classe: "dia_a_dia",
+    motivo: "conferir agora os vínculos com o Amigo",
+  },
+  "integrations/amigo/test": {
+    classe: "credencial",
+    motivo: "testar a conexão com o token do Amigo",
+  },
+  "leads-da-meta/ler-agora": {
+    classe: "dia_a_dia",
+    motivo: "rodar agora a leitura que a rotina faz de 5 em 5 minutos",
+  },
+  "leads-da-meta/paginas/escolha": {
+    classe: "credencial",
+    motivo:
+      "assumir ou soltar uma Página pela conta própria da Meta da empresa, conferida com o token dela",
+  },
   "leads/[id]": { classe: "dia_a_dia", motivo: "editar um negócio" },
   "leads/[id]/attachments": {
     classe: "dia_a_dia",
@@ -626,6 +673,41 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "dia_a_dia",
     motivo: "revelar numa conversa o texto que o contato apagou, com a trilha do clique",
   },
+  prospecting: {
+    classe: "fica_na_tela",
+    motivo:
+      "a prospecção é operação de campanha e o MCP de plataforma não tem ferramenta de prospecção (docs/fork/mcp-de-implantacao.md, seção 4, 'Prospecção')",
+  },
+  "prospecting/agents": {
+    classe: "fica_na_tela",
+    motivo:
+      "a prospecção é operação de campanha e o MCP de plataforma não tem ferramenta de prospecção (docs/fork/mcp-de-implantacao.md, seção 4, 'Prospecção')",
+  },
+  "prospecting/agents/chat": {
+    classe: "fica_na_tela",
+    motivo:
+      "a prospecção é operação de campanha e o MCP de plataforma não tem ferramenta de prospecção (docs/fork/mcp-de-implantacao.md, seção 4, 'Prospecção')",
+  },
+  "prospecting/agents/prepare": {
+    classe: "fica_na_tela",
+    motivo:
+      "a prospecção é operação de campanha e o MCP de plataforma não tem ferramenta de prospecção (docs/fork/mcp-de-implantacao.md, seção 4, 'Prospecção')",
+  },
+  "prospecting/agents/session": {
+    classe: "fica_na_tela",
+    motivo:
+      "a prospecção é operação de campanha e o MCP de plataforma não tem ferramenta de prospecção (docs/fork/mcp-de-implantacao.md, seção 4, 'Prospecção')",
+  },
+  "prospecting/arquivo": {
+    classe: "fica_na_tela",
+    motivo:
+      "a prospecção é operação de campanha e o MCP de plataforma não tem ferramenta de prospecção (docs/fork/mcp-de-implantacao.md, seção 4, 'Prospecção')",
+  },
+  "prospecting/importar": {
+    classe: "fica_na_tela",
+    motivo:
+      "a prospecção é operação de campanha e o MCP de plataforma não tem ferramenta de prospecção (docs/fork/mcp-de-implantacao.md, seção 4, 'Prospecção')",
+  },
   "settings/api-tokens": { classe: "credencial", motivo: "emite token de API" },
   "settings/api-tokens/[id]/revoke": { classe: "credencial", motivo: "revoga token de API" },
   "settings/assinatura": {
@@ -652,6 +734,14 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "settings/task-plans": {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_planos_de_tarefa"],
+  },
+  "webhook-sources": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_fonte_de_formulario"],
+  },
+  "webhook-sources/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_fonte_de_formulario"],
   },
 };
 
@@ -842,29 +932,26 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "attendants/sector/[user_id]",
   "attendants/sectors",
   "attendants/sectors/[id]",
-  "automation-rules",
-  "automation-rules/[id]",
-  "automation-rules/runs/[runId]/disparar",
-  "automation-rules/runs/[runId]/resend",
+  "automation-rules/runs/[runId]/disparar", // pede decisão
+  "automation-rules/runs/[runId]/resend", // pede decisão
   "avisos",
-  "broadcasts",
-  "broadcasts/[id]",
-  "broadcasts/[id]/disparar",
-  "broadcasts/midia",
-  "cadencias",
-  "cadencias/[id]",
-  "cadencias/[id]/inscricoes",
-  "cadencias/[id]/inscricoes/[inscricaoId]",
-  "cadencias/configuracao",
+  "broadcasts", // lacuna
+  "broadcasts/[id]", // lacuna
+  "broadcasts/[id]/disparar", // pede decisão
+  "broadcasts/midia", // lacuna
+  "cadencias", // lacuna
+  "cadencias/[id]", // pede decisão
+  "cadencias/[id]/inscricoes", // pede decisão
+  "cadencias/configuracao", // lacuna
   "calls",
-  "campaign-suppressions",
-  "campaign-suppressions/[id]",
-  "campaign-templates",
-  "campaign-templates/[id]",
-  "campaigns",
-  "campaigns/[id]",
-  "campaigns/[id]/[acao]",
-  "campaigns/preview",
+  "campaign-suppressions", // lacuna
+  "campaign-suppressions/[id]", // pede decisão
+  "campaign-templates", // lacuna
+  "campaign-templates/[id]", // lacuna
+  "campaigns", // lacuna
+  "campaigns/[id]", // lacuna
+  "campaigns/[id]/[acao]", // pede decisão
+  "campaigns/preview", // lacuna (não grava: é a prévia, por POST)
   "carteira/compras",
   "carteira/compras/[id]/conferir",
   "channel-sessions/[id]/ai-access", // pede decisão
@@ -889,8 +976,7 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "cobranca/pagamento-inicial/gerar",
   "cobranca/pagamento-inicial/plano",
   "cobranca/pagamento-inicial/setup",
-  "cold-call",
-  "cold-call/resultado",
+  "cold-call", // lacuna
   "companies",
   "companies/[id]",
   "companies/[id]/contatos",
@@ -899,7 +985,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "company-people/[id]",
   "contacts/import/agenda",
   "contacts/merge",
-  "conversions/meta-clicks/[id]/retry",
   "demandas/[id]",
   "email-marketing/campanhas",
   "email-marketing/campanhas/[id]",
@@ -956,23 +1041,16 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "honorarios/contratos",
   "honorarios/contratos/[id]/parcelas",
   "honorarios/parcelas/[id]/pagar",
-  "imports",
-  "integrations/amigo",
-  "integrations/amigo/execute",
-  "integrations/amigo/links",
-  "integrations/amigo/sync",
-  "integrations/amigo/test",
-  "leads-da-meta",
-  "leads-da-meta/formularios",
-  "leads-da-meta/ler-agora",
-  "leads-da-meta/paginas/escolha",
+  "imports", // lacuna
+  "leads-da-meta", // lacuna (MIA-481)
+  "leads-da-meta/formularios", // lacuna (MIA-481)
   "leads/bulk",
   "lgpd/anonymize",
   "lgpd/requests/[id]/approve",
   "lgpd/requests/[id]/art12",
   "marca/logo",
-  "mensagens-agendadas",
-  "mensagens-agendadas/[id]",
+  "mensagens-agendadas", // pede decisão
+  "mensagens-agendadas/[id]", // pede decisão
   "message-template-groups",
   "message-template-groups/[id]",
   "message-template-groups/[id]/ordem",
@@ -1022,13 +1100,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "proposals/[id]/preencher-com-conversa",
   "proposals/[id]/revise",
   "proposals/[id]/send",
-  "prospecting",
-  "prospecting/agents",
-  "prospecting/agents/chat",
-  "prospecting/agents/prepare",
-  "prospecting/agents/session",
-  "prospecting/arquivo",
-  "prospecting/importar",
   "relatorios",
   "relatorios/[id]",
   "relatorios/calcular",
@@ -1080,6 +1151,4 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "voice/sessions",
   "voice/sessions/pair",
   "voip/trunk",
-  "webhook-sources",
-  "webhook-sources/[id]",
 ];
