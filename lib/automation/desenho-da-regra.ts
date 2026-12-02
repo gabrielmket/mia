@@ -242,8 +242,8 @@ export const PROBLEMA_DO_CAMPO: Record<string, string> = {
   atribuir_a: "Escolha quem recebe a tarefa.",
   prioridade: "Escolha a prioridade.",
   plano_id: "Escolha o plano de tarefas.",
-  // FORK MIA — o aviso ao time num grupo (`notify_group`): canal e grupo vão juntos.
-  chat_id: "Informe canal e grupo juntos, ou nenhum dos dois.",
+  // FORK MIA — o "Aviso no grupo" (`notify_group`): o id do grupo é obrigatório.
+  chat_id: "Informe o id do grupo do WhatsApp (termina em @g.us).",
 };
 
 /* ───────────────────────── gatilho ───────────────────────── */
