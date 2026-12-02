@@ -88,6 +88,125 @@ export const PREFIXOS_DE_INFRAESTRUTURA: readonly PrefixoDeInfraestrutura[] = [
  * de `AINDA_SEM_CLASSE` e baixe o teto no teste.
  */
 export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
+  "admin/assistente/melhorias": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_anotar_melhoria_do_produto"],
+  },
+  "admin/carteira": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_lancar_credito", "plataforma_definir_preco"],
+  },
+  "admin/chamados/[id]": { classe: "ferramenta", ferramentas: ["plataforma_responder_chamado"] },
+  "admin/cobranca/conexao": {
+    classe: "credencial",
+    motivo: "a única escritora das credenciais do provedor de cobrança",
+  },
+  "admin/cobranca/planos": { classe: "ferramenta", ferramentas: ["plataforma_garantir_planos"] },
+  "admin/cobranca/planos/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_planos"],
+  },
+  "admin/coexistencia": { classe: "ferramenta", ferramentas: ["plataforma_ligar_coexistencia"] },
+  "admin/cupons": { classe: "ferramenta", ferramentas: ["plataforma_garantir_cupom"] },
+  "admin/cupons/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_cupom"] },
+  "admin/custo-da-meta": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_definir_precos_da_meta"],
+  },
+  "admin/empresas-do-cadastro/[id]/apagar": {
+    classe: "fica_na_tela",
+    motivo:
+      "apagar um cadastro sem pagamento é da Time, na tela, com a verificação em duas etapas (docs/fork/mcp-de-implantacao.md, 'A área de cobrança')",
+  },
+  "admin/modelo-de-ia": {
+    classe: "fica_na_tela",
+    motivo:
+      "trocar o modelo padrão da plataforma é ato de pessoa com MFA, sem ferramenta de troca (docs/fork/ia-da-plataforma.md, seção 6)",
+  },
+  "admin/modulos": { classe: "ferramenta", ferramentas: ["plataforma_liberar_modulo"] },
+  "admin/numero-de-avisos/conectar": {
+    classe: "credencial",
+    motivo: "pareia o número de avisos da plataforma",
+  },
+  "admin/numero-de-avisos/grupo": {
+    classe: "fica_na_tela",
+    motivo:
+      "o grupo é escolhido de uma lista, e um id errado manda nome e resumo de lead para o lugar errado (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "admin/paginas-da-meta": {
+    classe: "fica_na_tela",
+    motivo:
+      "quem define o dono de cada Página e a conexão emprestada é o dono da plataforma, no painel (docs/fork/leads-da-meta.md)",
+  },
+  "admin/parceiros": { classe: "ferramenta", ferramentas: ["plataforma_garantir_parceiro"] },
+  "admin/parceiros/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_parceiro"] },
+  "admin/parceiros/[id]/anonimizar": {
+    classe: "fica_na_tela",
+    motivo:
+      "o MCP não anonimiza parceiro (docs/fork/mcp-de-implantacao.md, 'Cupons, parceiros e comissão')",
+  },
+  "admin/planos-mia/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_planos"] },
+  "admin/planos-mia/[id]/setup": {
+    classe: "fica_na_tela",
+    motivo:
+      "o preço do setup é só do painel, o MCP não mexe nele (docs/fork/mcp-de-implantacao.md, 'O rastro de cada mudança de plano')",
+  },
+  "admin/raio-x": { classe: "ferramenta", ferramentas: ["plataforma_criar_raio_x"] },
+  "admin/raio-x/[id]/encerrar": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_encerrar_raio_x"],
+  },
+  "admin/raio-x/[id]/ler-de-novo": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_reler_raio_x"],
+  },
+  "admin/raio-x/[id]/link-do-dono": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_publicar_raio_x"],
+  },
+  "admin/raio-x/[id]/relatorio": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_publicar_raio_x"],
+  },
+  "admin/raio-x/precos": { classe: "ferramenta", ferramentas: ["plataforma_precos_do_raio_x"] },
+  "admin/repasses/[id]/anexo": {
+    classe: "fica_na_tela",
+    motivo:
+      "a nota ou o recibo do repasse só se anexa pela tela, com o arquivo (docs/fork/mcp-de-implantacao.md, 'Cupons, parceiros e comissão')",
+  },
+  "admin/repasses/[id]/pago": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_marcar_repasse_pago"],
+  },
+  "admin/tenants": { classe: "ferramenta", ferramentas: ["plataforma_criar_cliente"] },
+  "admin/tenants/[id]": { classe: "ferramenta", ferramentas: ["plataforma_configurar_empresa"] },
+  "admin/tenants/[id]/assinatura": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_atribuir_plano", "plataforma_ajustar_cobranca"],
+  },
+  "admin/tenants/[id]/assinatura/checkout": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_gerar_link_de_pagamento"],
+  },
+  "admin/tenants/[id]/assinatura/prazo": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_ajustar_cobranca"],
+  },
+  "admin/tenants/[id]/cupom-e-parceiro": {
+    classe: "fica_na_tela",
+    motivo:
+      "pôr ou trocar o cupom ou o parceiro de um cliente é na ficha da empresa, com a verificação em duas etapas (docs/fork/mcp-de-implantacao.md, 'Cupons, parceiros e comissão')",
+  },
+  "admin/tenants/[id]/delete": {
+    classe: "fica_na_tela",
+    motivo:
+      "excluir organização ficou fora do MCP por decisão na fusão da .76 (docs/fork/mcp-de-implantacao.md, seção 3, 'O que chegou do upstream 1.85')",
+  },
+  "admin/tenants/[id]/members/[userId]/email": {
+    classe: "fica_na_tela",
+    motivo:
+      "trocar o e-mail de login de alguém ficou fora do MCP por decisão na fusão da .76 (docs/fork/mcp-de-implantacao.md, seção 3, 'O que chegou do upstream 1.85')",
+  },
   "ai/agents": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
   "ai/agents/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
   "ai/agents/[id]/pause": { classe: "ferramenta", ferramentas: ["plataforma_pausar_agente"] },
@@ -346,63 +465,26 @@ export function julgarCoberturaDasRotas(entrada: {
 export const AINDA_SEM_CLASSE: readonly string[] = [
   "admin/ai-saldo",
   "admin/ai-saldo/[id]",
-  "admin/assistente/melhorias",
-  "admin/cadastro-incorporado",
-  "admin/cadastro-incorporado/numeros",
-  "admin/carteira",
-  "admin/chamados/[id]",
+  "admin/cadastro-incorporado", // espera a MIA-402
+  "admin/cadastro-incorporado/numeros", // espera a MIA-402
   "admin/cobranca/comissao",
-  "admin/cobranca/conexao",
-  "admin/cobranca/nota-fiscal",
-  "admin/cobranca/planos",
-  "admin/cobranca/planos/[id]",
+  "admin/cobranca/nota-fiscal", // pede decisão
   "admin/cobranca/regua",
-  "admin/coexistencia",
-  "admin/cupons",
-  "admin/cupons/[id]",
-  "admin/custo-da-meta",
-  "admin/empresas-do-cadastro/[id]/apagar",
   "admin/fila-morta",
-  "admin/impersonate/end",
+  "admin/impersonate/end", // pede decisão
   "admin/incidents/[id]/resolve",
-  "admin/modelo-de-ia",
-  "admin/modulos",
   "admin/numero-de-avisos",
-  "admin/numero-de-avisos/conectar",
-  "admin/numero-de-avisos/grupo",
   "admin/numero-de-avisos/origem",
   "admin/numero-de-avisos/report",
-  "admin/paginas-da-meta",
-  "admin/parceiros",
-  "admin/parceiros/[id]",
-  "admin/parceiros/[id]/anonimizar",
-  "admin/planos-mia/[id]",
-  "admin/planos-mia/[id]/setup",
-  "admin/platform-admins",
-  "admin/raio-x",
+  "admin/platform-admins", // pede decisão
   "admin/raio-x/[id]",
   "admin/raio-x/[id]/desconectar",
-  "admin/raio-x/[id]/encerrar",
-  "admin/raio-x/[id]/ler-de-novo",
   "admin/raio-x/[id]/link-de-conexao",
-  "admin/raio-x/[id]/link-do-dono",
-  "admin/raio-x/[id]/relatorio",
-  "admin/raio-x/precos",
-  "admin/repasses/[id]/anexo",
-  "admin/repasses/[id]/pago",
   "admin/repasses/extratos",
-  "admin/tenants",
-  "admin/tenants/[id]",
-  "admin/tenants/[id]/agencia",
-  "admin/tenants/[id]/assinatura",
-  "admin/tenants/[id]/assinatura/checkout",
-  "admin/tenants/[id]/assinatura/prazo",
-  "admin/tenants/[id]/cupom-e-parceiro",
-  "admin/tenants/[id]/delete",
-  "admin/tenants/[id]/impersonate",
-  "admin/tenants/[id]/members/[userId]/email",
-  "admin/tenants/[id]/reactivate",
-  "admin/tenants/[id]/suspend",
+  "admin/tenants/[id]/agencia", // pede decisão
+  "admin/tenants/[id]/impersonate", // pede decisão
+  "admin/tenants/[id]/reactivate", // pede decisão
+  "admin/tenants/[id]/suspend", // pede decisão
   "agencia/clientes",
   "agencia/clientes/[id]/abrir",
   "agencia/sessao/encerrar",
