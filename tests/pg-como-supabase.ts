@@ -301,6 +301,22 @@ class ConsultaPg<T> implements PromiseLike<RespostaFalsa<T[]>> {
     return this;
   }
 
+  /**
+   * `like` — SEXTA vez que o `naoImplementado` se paga: `plataforma_ver_importacao`
+   * conta os contatos e os negócios vindos de importação por
+   * `.like("source", "importacao:%")` (`lib/mcp-plataforma/importacao/leitura.ts`),
+   * e o invariante da migração em volume (MIA-495) estourou aqui. Um `like` que
+   * não filtrasse contaria a base inteira como importada, e a conferência
+   * "fecha com as contagens" passaria sem ter medido.
+   *
+   * O PostgREST aceita `*` como curinga (é o que a URL suporta sem escapar);
+   * o `%` também passa. Os dois viram `%`.
+   */
+  like(coluna: string, padrao: string): this {
+    this.filtros.push(["like", coluna, padrao.replace(/\*/g, "%")]);
+    return this;
+  }
+
   /** Presentes para ESTOURAR: o código que os usar precisa de implementação real. */
   neq(): never {
     return naoImplementado("neq");

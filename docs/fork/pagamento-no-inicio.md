@@ -265,7 +265,7 @@ Nenhuma ferramenta nova (a lista segue com 99): pagar é sempre do cliente.
 - `app/admin/(protected)/cobranca/page.tsx`: a nota na aba Conexão.
 - `lib/auth/public-paths.ts`: as duas consultas públicas.
 - `lib/audit/actions.ts`, `lib/i18n/dicionario.ts`, `lib/mcp-plataforma/ferramentas/plataforma.ts`.
-- `FORK MIA (.99)`, a cópia dos dados de cobrança (seção 2): `lib/lgpd/export-collector.ts`
+- `FORK MIA (.99)`, a cópia dos dados de cobrança (seção 2): `lib/lgpd/export-collector.ts` (só as tabelas; a cópia mora em `export-collector-mia.ts`)
   (`exportarDadosDeCobrancaDaEmpresa`, um bloco no fim), `app/admin/(protected)/tenants/[id]/page.tsx`
   (o card) e `lib/audit/actions.ts`. Do fork: a rota `app/api/v1/admin/tenants/[id]/dados-de-cobranca`
   e `components/admin/tenants/DadosDeCobrancaDoTenant.tsx`.

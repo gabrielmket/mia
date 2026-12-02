@@ -1,0 +1,1409 @@
+/**
+ * FORK MIA (MIA-463, dívida 19) · A COBERTURA DAS ROTAS DE ESCRITA NO MCP DE PLATAFORMA.
+ *
+ * ── A regra que este mapa confere ────────────────────────────────────────
+ *
+ * "Toda função nova entra no MCP de plataforma na mesma versão"
+ * (`docs/fork/mcp-de-implantacao.md`). Até aqui ela era conferida à mão, lendo
+ * o CHANGELOG depois de cada fusão. Desde 29/11 foram seis tarefas achadas assim
+ * (MIA-408, 410, 414, 419, 424, 442). Agora a CI confere:
+ * `tests/unit/mcp-cobertura-das-rotas.test.ts` lista todo
+ * `app/api/v1/**\/route.ts` que exporta `POST`, `PATCH`, `PUT` ou `DELETE` e
+ * exige que cada um esteja num destes três lugares:
+ *
+ * 1. `PREFIXOS_DE_INFRAESTRUTURA`: o prefixo inteiro fica fora da regra, com o
+ *    motivo (webhook, cron, página pública, o próprio MCP). O `webchat` é só o
+ *    navegador do visitante: rota de admin do chat no site vai em
+ *    `/api/v1/channels/webchat`, nunca em `/api/v1/webchat/*` (o prefixo a
+ *    deixaria passar sem classe).
+ * 2. `CLASSE_DA_ROTA`: a rota tem uma classe (ver `ClasseDaRota`).
+ * 3. `AINDA_SEM_CLASSE`: as rotas que já existiam em 01/12/2026, congeladas. A
+ *    lista SÓ DIMINUI (é a catraca). O teto mora no teste.
+ *
+ * ── Rota nova reprovou. E agora? ─────────────────────────────────────────
+ *
+ * Dê uma classe em `CLASSE_DA_ROTA`, neste arquivo. NÃO ponha a rota em
+ * `AINDA_SEM_CLASSE`: subir o teto da catraca para caber rota nova desfaz a
+ * regra. Se ainda não dá para decidir, use `pendente` com o número da tarefa
+ * que vai decidir.
+ *
+ * ── A chave ──────────────────────────────────────────────────────────────
+ *
+ * O caminho a partir de `app/api/v1/`, sem `/route.ts`, com os colchetes do
+ * Next: `"settings/api-tokens/[id]/revoke"`. A classe vale para a rota toda
+ * (todos os métodos de escrita dela).
+ *
+ * ── Por que este arquivo não importa a lista de ferramentas ──────────────
+ *
+ * O juiz (`julgarCoberturaDasRotas`) recebe os nomes das ferramentas como
+ * argumento. Quem passa `FERRAMENTA_POR_NOME` de `./ferramentas` é o teste. Assim
+ * o mapa não carrega o servidor do MCP inteiro, e o teste prova o juiz com uma
+ * árvore inventada.
+ */
+
+/** Classe de uma rota de escrita diante da regra do MCP de plataforma. */
+export type ClasseDaRota =
+  /** Coberta por uma ou mais ferramentas; cada nome tem de existir em `FERRAMENTA_POR_NOME`. */
+  | { classe: "ferramenta"; ferramentas: readonly string[] }
+  /** Decidido que fica só na tela (ex.: ato de pessoa com MFA). O motivo é obrigatório. */
+  | { classe: "fica_na_tela"; motivo: string }
+  /** Credencial e acesso (conectar número, token, chave de IA, SMTP): a regra deixa de fora. */
+  | { classe: "credencial"; motivo?: string }
+  /** Operação do atendimento no dia a dia (mandar mensagem, mover card), não configuração. */
+  | { classe: "dia_a_dia"; motivo?: string }
+  /** Ainda sem decisão, com a tarefa que vai decidir. */
+  | { classe: "pendente"; tarefa: string };
+
+export type PrefixoDeInfraestrutura = { prefixo: string; motivo: string };
+
+/**
+ * Prefixos que saem da regra inteiros. Casam por segmento: `"cron"` pega
+ * `cron/x`, não `cronograma`. Cada um precisa casar com ao menos uma rota de
+ * hoje (o teste cobra), senão a lista apodrece.
+ */
+export const PREFIXOS_DE_INFRAESTRUTURA: readonly PrefixoDeInfraestrutura[] = [
+  {
+    prefixo: "cron",
+    motivo: "chamado pelo agendador com o segredo do cron, não por pessoa nem por token",
+  },
+  {
+    prefixo: "webhooks",
+    motivo: "entrada de provedor (canal, pagamento, formulário), não é função do sistema",
+  },
+  { prefixo: "channels/official/webhook", motivo: "webhook da Meta para a conexão oficial" },
+  {
+    prefixo: "publico",
+    motivo: "páginas públicas sem login (cadastro, cupom, CEP, CNPJ, raio-x do visitante)",
+  },
+  { prefixo: "mcp", motivo: "o próprio MCP (consentimento OAuth da conexão ao MCP da empresa)" },
+  {
+    prefixo: "webchat",
+    motivo:
+      "o navegador do visitante do chat no site (chave pública wck_ e token de visitante, sem login): entrada do canal, não é função do sistema",
+  },
+];
+
+/**
+ * A classe de cada rota já decidida. Comece por aqui ao classificar: tire a rota
+ * de `AINDA_SEM_CLASSE` e baixe o teto no teste.
+ */
+export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
+  "admin/assistente/melhorias": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_anotar_melhoria_do_produto"],
+  },
+  "admin/carteira": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_lancar_credito", "plataforma_definir_preco"],
+  },
+  "admin/chamados/[id]": { classe: "ferramenta", ferramentas: ["plataforma_responder_chamado"] },
+  "admin/cobranca/conexao": {
+    classe: "credencial",
+    motivo: "a única escritora das credenciais do provedor de cobrança",
+  },
+  "admin/cobranca/planos": { classe: "ferramenta", ferramentas: ["plataforma_garantir_planos"] },
+  "admin/cobranca/planos/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_planos"],
+  },
+  "admin/coexistencia": { classe: "ferramenta", ferramentas: ["plataforma_ligar_coexistencia"] },
+  "admin/cupons": { classe: "ferramenta", ferramentas: ["plataforma_garantir_cupom"] },
+  "admin/cupons/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_cupom"] },
+  "admin/custo-da-meta": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_definir_precos_da_meta"],
+  },
+  "admin/empresas-do-cadastro/[id]/apagar": {
+    classe: "fica_na_tela",
+    motivo:
+      "apagar um cadastro sem pagamento é da Time, na tela, com a verificação em duas etapas (docs/fork/mcp-de-implantacao.md, 'A área de cobrança')",
+  },
+  "admin/modelo-de-ia": {
+    classe: "fica_na_tela",
+    motivo:
+      "trocar o modelo padrão da plataforma é ato de pessoa com MFA, sem ferramenta de troca (docs/fork/ia-da-plataforma.md, seção 6)",
+  },
+  "admin/modulos": { classe: "ferramenta", ferramentas: ["plataforma_liberar_modulo"] },
+  "admin/numero-de-avisos/conectar": {
+    classe: "credencial",
+    motivo: "pareia o número de avisos da plataforma",
+  },
+  "admin/numero-de-avisos/grupo": {
+    classe: "fica_na_tela",
+    motivo:
+      "o grupo é escolhido de uma lista, e um id errado manda nome e resumo de lead para o lugar errado (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "admin/paginas-da-meta": {
+    classe: "fica_na_tela",
+    motivo:
+      "quem define o dono de cada Página e a conexão emprestada é o dono da plataforma, no painel (docs/fork/leads-da-meta.md)",
+  },
+  "admin/parceiros": { classe: "ferramenta", ferramentas: ["plataforma_garantir_parceiro"] },
+  "admin/parceiros/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_parceiro"] },
+  "admin/parceiros/[id]/anonimizar": {
+    classe: "fica_na_tela",
+    motivo:
+      "o MCP não anonimiza parceiro (docs/fork/mcp-de-implantacao.md, 'Cupons, parceiros e comissão')",
+  },
+  "admin/planos-mia/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_planos"] },
+  "admin/planos-mia/[id]/setup": {
+    classe: "fica_na_tela",
+    motivo:
+      "o preço do setup é só do painel, o MCP não mexe nele (docs/fork/mcp-de-implantacao.md, 'O rastro de cada mudança de plano')",
+  },
+  "admin/raio-x": { classe: "ferramenta", ferramentas: ["plataforma_criar_raio_x"] },
+  "admin/raio-x/[id]/desconectar": {
+    classe: "credencial",
+    motivo:
+      "derrubar a conexão do aparelho do dono agora (logout e sessão apagada no leitor): o par de conectar (como channel-sessions/[id])",
+  },
+  "admin/raio-x/[id]/encerrar": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_encerrar_raio_x"],
+  },
+  "admin/raio-x/[id]/ler-de-novo": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_reler_raio_x"],
+  },
+  "admin/raio-x/[id]/link-de-conexao": {
+    classe: "credencial",
+    motivo:
+      "o link para o dono conectar o número ao raio-X: o código troca e o anterior deixa de valer (conectar número, como channel-sessions/[id]/pairing-code)",
+  },
+  "admin/raio-x/[id]/link-do-dono": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_publicar_raio_x"],
+  },
+  "admin/raio-x/[id]/relatorio": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_publicar_raio_x"],
+  },
+  "admin/raio-x/precos": { classe: "ferramenta", ferramentas: ["plataforma_precos_do_raio_x"] },
+  "admin/repasses/[id]/anexo": {
+    classe: "fica_na_tela",
+    motivo:
+      "a nota ou o recibo do repasse só se anexa pela tela, com o arquivo (docs/fork/mcp-de-implantacao.md, 'Cupons, parceiros e comissão')",
+  },
+  "admin/repasses/[id]/pago": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_marcar_repasse_pago"],
+  },
+  "admin/tenants": { classe: "ferramenta", ferramentas: ["plataforma_criar_cliente"] },
+  "admin/tenants/[id]": { classe: "ferramenta", ferramentas: ["plataforma_configurar_empresa"] },
+  "admin/tenants/[id]/assinatura": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_atribuir_plano", "plataforma_ajustar_cobranca"],
+  },
+  "admin/tenants/[id]/assinatura/checkout": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_gerar_link_de_pagamento"],
+  },
+  "admin/tenants/[id]/assinatura/prazo": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_ajustar_cobranca"],
+  },
+  "admin/tenants/[id]/cupom-e-parceiro": {
+    classe: "fica_na_tela",
+    motivo:
+      "pôr ou trocar o cupom ou o parceiro de um cliente é na ficha da empresa, com a verificação em duas etapas (docs/fork/mcp-de-implantacao.md, 'Cupons, parceiros e comissão')",
+  },
+  "admin/tenants/[id]/delete": {
+    classe: "fica_na_tela",
+    motivo:
+      "excluir organização ficou fora do MCP por decisão na fusão da .76 (docs/fork/mcp-de-implantacao.md, seção 3, 'O que chegou do upstream 1.85')",
+  },
+  "admin/tenants/[id]/members/[userId]/email": {
+    classe: "fica_na_tela",
+    motivo:
+      "trocar o e-mail de login de alguém ficou fora do MCP por decisão na fusão da .76 (docs/fork/mcp-de-implantacao.md, seção 3, 'O que chegou do upstream 1.85')",
+  },
+  "ai/agents": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
+  "ai/agents/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
+  "ai/agents/[id]/pause": { classe: "ferramenta", ferramentas: ["plataforma_pausar_agente"] },
+  "ai/agents/[id]/publish": { classe: "ferramenta", ferramentas: ["plataforma_publicar_agente"] },
+  "ai/agents/[id]/versions": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
+  "ai/agents/[id]/versions/[vid]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_agente"],
+  },
+  "ai/budget": { classe: "ferramenta", ferramentas: ["plataforma_definir_teto_de_ia"] },
+  "ai/cases/[id]/chat": { classe: "dia_a_dia", motivo: "conversa com a IA sobre um caso aberto" },
+  "ai/cases/[id]/close": { classe: "dia_a_dia", motivo: "fechar um caso" },
+  "ai/cases/[id]/reply": { classe: "dia_a_dia", motivo: "responder ao cliente de um caso" },
+  "ai/cases/alerta": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_avisos_da_equipe"],
+  },
+  "ai/cases/alerta/teste": {
+    classe: "fica_na_tela",
+    motivo:
+      "o aviso de teste manda WhatsApp, e o MCP de plataforma não envia mensagem (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "ai/credentials": { classe: "credencial", motivo: "cadastra chave de IA" },
+  "ai/credentials/[id]": { classe: "credencial", motivo: "troca ou remove chave de IA" },
+  "ai/credentials/[id]/revalidate": { classe: "credencial", motivo: "revalida chave de IA" },
+  "ai/credentials/test": { classe: "credencial", motivo: "testa chave de IA" },
+  "ai/followup-flows": { classe: "ferramenta", ferramentas: ["plataforma_garantir_followup"] },
+  "ai/followup-flows/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_followup"] },
+  "ai/followup-flows/[id]/disable": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_publicar_followup"],
+  },
+  "ai/followup-flows/[id]/duplicate": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_copiar_followup"],
+  },
+  "ai/followup-flows/[id]/publish": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_publicar_followup"],
+  },
+  "ai/followup-flows/from-model": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_followup"],
+  },
+  "ai/followup-flows/import": { classe: "ferramenta", ferramentas: ["plataforma_copiar_followup"] },
+  "ai/followups/enrollments": { classe: "dia_a_dia", motivo: "inscrever um negócio num follow-up" },
+  "ai/followups/enrollments/[id]/cancel": { classe: "dia_a_dia", motivo: "cancelar uma inscrição" },
+  "ai/followups/enrollments/[id]/pause": { classe: "dia_a_dia", motivo: "pausar uma inscrição" },
+  "ai/followups/enrollments/[id]/resume": { classe: "dia_a_dia", motivo: "retomar uma inscrição" },
+  "ai/followups/enrollments/[id]/skip": {
+    classe: "dia_a_dia",
+    motivo: "pular um passo de uma inscrição",
+  },
+  "ai/followups/enrollments/[id]/snooze": { classe: "dia_a_dia", motivo: "adiar uma inscrição" },
+  "ai/followups/promises/[id]/cancel": {
+    classe: "dia_a_dia",
+    motivo: "cancelar o retorno prometido a um cliente",
+  },
+  "ai/guardrail-layers": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
+  "ai/inbox/[id]": {
+    classe: "dia_a_dia",
+    motivo: "marcar um aviso do agente como visto ou resolvido",
+  },
+  "ai/inbox/resolve-all": { classe: "dia_a_dia", motivo: "resolver os avisos abertos do agente" },
+  "ai/jev": {
+    classe: "fica_na_tela",
+    motivo:
+      "as tarefas do Jev dependem da chave dele e do aceite de mandar a conversa a um fornecedor de fora: atos de pessoa (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "ai/knowledge/sources": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_conhecimento"],
+  },
+  "ai/knowledge/sources/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_conhecimento"],
+  },
+  "ai/knowledge/sources/upload": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_importar_conhecimento"],
+  },
+  "ai/mapas": { classe: "credencial", motivo: "grava ou remove a chave de mapas" },
+  "ai/mapas/testar": { classe: "credencial", motivo: "testa a chave de mapas" },
+  "ai/memory": { classe: "ferramenta", ferramentas: ["plataforma_gravar_memoria"] },
+  "ai/memory/entries": { classe: "ferramenta", ferramentas: ["plataforma_gravar_memoria"] },
+  "ai/pacing": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
+  "ai/providers": {
+    classe: "fica_na_tela",
+    motivo:
+      "trocar provedor e modelo é ato de pessoa com MFA, sem ferramenta de troca (docs/fork/ia-da-plataforma.md, seção 6)",
+  },
+  "ai/replies/[id]": {
+    classe: "dia_a_dia",
+    motivo: "aprovar ou recusar a resposta sugerida numa conversa",
+  },
+  "ai/routers": { classe: "ferramenta", ferramentas: ["plataforma_garantir_roteador"] },
+  "ai/routers/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_roteador", "plataforma_ligar_roteador"],
+  },
+  "ai/routers/[id]/members": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_roteador"],
+  },
+  "ai/routers/[id]/test": {
+    classe: "fica_na_tela",
+    motivo:
+      "o teste chama o classificador com a mensagem digitada na tela (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "ai/routing-results/[id]": {
+    classe: "dia_a_dia",
+    motivo: "revisar uma decisão do roteador numa conversa",
+  },
+  "ai/skills/[name]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
+  "assistente/chamados": {
+    classe: "dia_a_dia",
+    motivo:
+      "a pessoa abre um chamado à Time pelo assistente; o MCP fica do outro lado (plataforma_responder_chamado)",
+  },
+  "assistente/chat": { classe: "dia_a_dia", motivo: "a pessoa pergunta ao assistente da MIA" },
+  "assistente/empresa": {
+    classe: "ferramenta",
+    ferramentas: [
+      "plataforma_configurar_assistente",
+      "plataforma_garantir_conhecimento_do_assistente",
+    ],
+  },
+  "assistente/o-que-falta": {
+    classe: "fica_na_tela",
+    motivo:
+      "o retrato é guardado a cada rodada do 'o que falta' de quem administra, na tela; a leitura do MCP não grava nada, nem retrato (docs/fork/assistente.md, seção 9; docs/fork/mcp-de-implantacao.md, seção .91)",
+  },
+  "assistente/pedir": {
+    classe: "dia_a_dia",
+    motivo: "o 'Pedir à pessoa': quem não pode pede a quem pode, como aviso na Central",
+  },
+  "assistente/preferencias": {
+    classe: "fica_na_tela",
+    motivo:
+      "o resumo da manhã: cada pessoa liga o seu; o MCP só diz se nasce ligado (docs/fork/assistente.md, seção 6; docs/fork/mcp-de-implantacao.md, plataforma_configurar_assistente)",
+  },
+  "assistente/propostas/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_decidir_proposta_do_assistente"],
+  },
+  "assistente/propostas/[id]/ajustar": {
+    classe: "fica_na_tela",
+    motivo:
+      "ajustar prepara a proposta de novo, e o MCP não propõe: propor é do assistente, na conversa de quem administra ou gere (docs/fork/mcp-de-implantacao.md, seção .91)",
+  },
+  "assistente/propostas/[id]/desfazer": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_desfazer_proposta_do_assistente"],
+  },
+  "assistente/propostas/[id]/pedir": {
+    classe: "fica_na_tela",
+    motivo:
+      "mandar o cartão pronto a quem aprova é parte de propor, e o MCP não propõe (docs/fork/mcp-de-implantacao.md, seção .91; docs/fork/assistente.md, seção 12)",
+  },
+  "assistente/trilhas": {
+    classe: "dia_a_dia",
+    motivo: "o progresso da própria pessoa numa trilha do 'Me mostra como'",
+  },
+  "attendants/availability/[user_id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_definir_jornada"],
+  },
+  "attendants/presence": {
+    classe: "dia_a_dia",
+    motivo: "o sinal de presença do atendente com a tela aberta",
+  },
+  "automation-rules": { classe: "ferramenta", ferramentas: ["plataforma_garantir_automacao"] },
+  "automation-rules/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_automacao", "plataforma_ligar_automacao"],
+  },
+  avisos: {
+    classe: "dia_a_dia",
+    motivo:
+      "o administrador publica um aviso à equipe, que sai na hora como push nos aparelhos dela",
+  },
+  "cadencias/[id]/inscricoes/[inscricaoId]": {
+    classe: "dia_a_dia",
+    motivo: "tirar um negócio de uma cadência: os próximos passos não saem",
+  },
+  calls: {
+    classe: "dia_a_dia",
+    motivo: "ligar para um contato agora, pelo trunk SIP: ato do atendimento",
+  },
+  "channel-schedules": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
+  "channel-schedules/[id]": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
+  "channel-sessions": { classe: "credencial", motivo: "conectar um número novo por QR Code" },
+  "channel-sessions/[id]": {
+    classe: "credencial",
+    motivo: "excluir a conexão desliga o número no provedor: é o par de conectar",
+  },
+  "channel-sessions/[id]/acervo": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_canal"],
+  },
+  "channel-sessions/[id]/disabled": {
+    classe: "fica_na_tela",
+    motivo:
+      "pausar um número agora é operação do dia; a pausa agendada é ferramenta (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "channel-sessions/[id]/entrada": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_canal"],
+  },
+  "channel-sessions/[id]/name": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_canal"],
+  },
+  "channel-sessions/[id]/pairing-code": {
+    classe: "credencial",
+    motivo: "conectar número por código",
+  },
+  "channel-sessions/[id]/reconnect": { classe: "credencial", motivo: "reconectar um número caído" },
+  "channel-sessions/disabled": {
+    classe: "fica_na_tela",
+    motivo:
+      "pausar ou retomar vários números agora é operação do dia (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "channels/bot": { classe: "credencial", motivo: "token do robô e registro do webhook" },
+  "channels/graph-partner": {
+    classe: "credencial",
+    motivo: "token e segredo de assinatura do canal parceiro",
+  },
+  "channels/official": { classe: "credencial", motivo: "token da Meta do número oficial" },
+  "channels/official/coexistencia": {
+    classe: "credencial",
+    motivo:
+      "conectar o número pelo app da Meta (a chave da empresa é plataforma_ligar_coexistencia)",
+  },
+  "channels/official/embedded-signup": { classe: "credencial", motivo: "conectar número oficial" },
+  "channels/partner": { classe: "credencial", motivo: "chave do provedor parceiro" },
+  "channels/partner/templates/media": {
+    classe: "fica_na_tela",
+    motivo:
+      "a imagem do cabeçalho do modelo sobe por upload (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "channels/partner/um-clique": {
+    classe: "credencial",
+    motivo: "conectar o número oficial com um clique, com verificação em duas etapas",
+  },
+  "channels/social": {
+    classe: "credencial",
+    motivo: "chave do intermediário social e autorização das contas de rede social",
+  },
+  "channels/templates": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_submeter_modelo_whatsapp"],
+  },
+  "channels/templates/criar": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_submeter_modelo_whatsapp"],
+  },
+  "channels/templates/media": {
+    classe: "fica_na_tela",
+    motivo:
+      "a imagem do cabeçalho do modelo sobe por upload (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "channels/templates/midia": {
+    classe: "fica_na_tela",
+    motivo:
+      "a amostra de mídia do modelo oficial é enviada por upload (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  // Chat no site (v1.126). Fora do MCP até a MIA-498 decidir: o módulo nasce travado.
+  "channels/webchat": { classe: "pendente", tarefa: "MIA-498" },
+  "channels/webchat/girar": { classe: "credencial", motivo: "troca a chave do chat no site" },
+  companies: { classe: "ferramenta", ferramentas: ["plataforma_importar_empresas"] },
+  "companies/[id]": { classe: "ferramenta", ferramentas: ["plataforma_importar_empresas"] },
+  "companies/[id]/contatos": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_importar_contatos"],
+  },
+  "companies/[id]/enrich": {
+    classe: "fica_na_tela",
+    motivo:
+      "a consulta à Receita é só pela tela, por uma pessoa (docs/fork/empresa-unica.md, seção 3; docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "company-people": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_vincular_pessoas_a_empresas"],
+  },
+  "company-people/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_vincular_pessoas_a_empresas"],
+  },
+  contacts: { classe: "ferramenta", ferramentas: ["plataforma_importar_contatos"] },
+  "cold-call/resultado": {
+    classe: "dia_a_dia",
+    motivo: "registrar o que aconteceu numa ligação, movendo ou encerrando o negócio",
+  },
+  "cobranca/area/cartao": {
+    classe: "fica_na_tela",
+    motivo:
+      "trocar o cartão é do cliente, na tela (docs/fork/mcp-de-implantacao.md, 'A área de cobrança (.96, segunda frente)')",
+  },
+  "cobranca/area/dados-fiscais": {
+    classe: "fica_na_tela",
+    motivo:
+      "corrigir os dados fiscais é do cliente, na tela (docs/fork/mcp-de-implantacao.md, 'A área de cobrança (.96, segunda frente)')",
+  },
+  "cobranca/area/nota-errada": {
+    classe: "fica_na_tela",
+    motivo:
+      "o pedido do cliente vira chamado, e a Time responde com plataforma_responder_chamado (docs/fork/mcp-de-implantacao.md, 'A área de cobrança (.96, segunda frente)')",
+  },
+  "cobranca/assinatura/cancelar": {
+    classe: "fica_na_tela",
+    motivo:
+      "cancelar a assinatura é decisão do cliente, na tela dele (docs/fork/mcp-de-implantacao.md, 'A cobrança da jornada de assinatura (.90)')",
+  },
+  "cobranca/assinatura/checkout": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_gerar_link_de_pagamento"],
+  },
+  "cobranca/assinatura/gerenciar": {
+    classe: "fica_na_tela",
+    motivo:
+      "o portal do provedor é onde o cliente troca o cartão; o MCP não troca cartão (docs/fork/mcp-de-implantacao.md, 'A área de cobrança (.96, segunda frente)')",
+  },
+  "cobranca/assinatura/plano": { classe: "ferramenta", ferramentas: ["plataforma_atribuir_plano"] },
+  "cobranca/pagamento-inicial/cartao": {
+    classe: "fica_na_tela",
+    motivo:
+      "pagar e cadastrar o cartão são sempre do cliente (docs/fork/pagamento-no-inicio.md, seção 8)",
+  },
+  "cobranca/pagamento-inicial/dados-fiscais": {
+    classe: "fica_na_tela",
+    motivo:
+      "o MCP não muda os dados fiscais (docs/fork/mcp-de-implantacao.md, 'O pagamento no início (.96)')",
+  },
+  "cobranca/pagamento-inicial/gerar": {
+    classe: "fica_na_tela",
+    motivo:
+      "pagar e escolher a forma são sempre do cliente; o MCP não gera cobrança (docs/fork/pagamento-no-inicio.md, seção 8)",
+  },
+  "cobranca/pagamento-inicial/setup": {
+    classe: "fica_na_tela",
+    motivo:
+      "a cobrança avulsa da implantação é paga pelo cliente no passo do pagamento; o MCP não gera cobrança (docs/fork/pagamento-no-inicio.md, seção 8)",
+  },
+  "contacts/[id]": {
+    classe: "dia_a_dia",
+    motivo: "editar ou excluir um contato pela ficha (o DELETE é de um contato só)",
+  },
+  "contacts/[id]/always-human": {
+    classe: "dia_a_dia",
+    motivo: "marcar ou desmarcar um contato como sempre atendido por pessoa",
+  },
+  "contacts/[id]/carteira": {
+    classe: "dia_a_dia",
+    motivo: "pôr ou tirar um cliente da carteira de um vendedor",
+  },
+  "contacts/[id]/consentimento-de-email": {
+    classe: "dia_a_dia",
+    motivo: "registrar na ficha o aceite ou a recusa de e-mail que a pessoa deu",
+  },
+  "contacts/[id]/empresa-da-prospeccao": {
+    classe: "dia_a_dia",
+    motivo: "transformar o contato da prospecção em empresa, pelo botão da ficha",
+  },
+  "contacts/[id]/mesma-pessoa": {
+    classe: "dia_a_dia",
+    motivo:
+      "juntar ou separar números da mesma pessoa; o DELETE desfaz e cada número segue com a sua conversa",
+  },
+  "contacts/[id]/person": { classe: "dia_a_dia", motivo: "ligar um contato a uma pessoa" },
+  "contacts/[id]/personal": {
+    classe: "fica_na_tela",
+    motivo:
+      "marcar um contato como pessoal é decisão do gerente sobre um contato, não montagem (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "contacts/[id]/phones": { classe: "dia_a_dia", motivo: "pôr um telefone a mais num contato" },
+  "contacts/[id]/phones/[phoneId]": {
+    classe: "dia_a_dia",
+    motivo: "editar ou tirar um telefone de um contato",
+  },
+  "contacts/[id]/phones/[phoneId]/primary": {
+    classe: "dia_a_dia",
+    motivo: "escolher o telefone principal de um contato",
+  },
+  "contacts/[id]/proposals/[proposal_id]": {
+    classe: "dia_a_dia",
+    motivo: "aceitar ou recusar o dado do contato que a IA ouviu",
+  },
+  "contacts/[id]/roteiros/[enrollmentId]/negocio": {
+    classe: "dia_a_dia",
+    motivo: "escolher o negócio de uma execução de roteiro",
+  },
+  "contacts/[id]/sem-interesse": {
+    classe: "dia_a_dia",
+    motivo: 'registrar o "não tenho interesse" que o atendente ouviu, e desfazer',
+  },
+  "contacts/[id]/unblock": { classe: "dia_a_dia", motivo: "desfazer o descadastro de um contato" },
+  "contacts/bulk": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_etiquetar_contatos", "plataforma_importar_contatos"],
+  },
+  "contacts/bulk/filtro": { classe: "ferramenta", ferramentas: ["plataforma_etiquetar_contatos"] },
+  "contacts/duplicates/dismiss": {
+    classe: "dia_a_dia",
+    motivo: "dispensar um par da lista de duplicados",
+  },
+  "contacts/import": { classe: "ferramenta", ferramentas: ["plataforma_importar_contatos"] },
+  "conversations/[id]": {
+    classe: "dia_a_dia",
+    motivo: "mudar o status ou as etiquetas de uma conversa",
+  },
+  "conversations/[id]/claim": { classe: "dia_a_dia", motivo: "assumir uma conversa" },
+  "conversations/[id]/close": { classe: "dia_a_dia", motivo: "fechar uma conversa" },
+  "conversations/[id]/draft-reply": {
+    classe: "dia_a_dia",
+    motivo: "pedir à IA uma sugestão de resposta numa conversa",
+  },
+  "conversations/[id]/drafts": {
+    classe: "dia_a_dia",
+    motivo: "deixar um rascunho de resposta numa conversa",
+  },
+  "conversations/[id]/drafts/consume": {
+    classe: "dia_a_dia",
+    motivo: "usar o rascunho de resposta de uma conversa",
+  },
+  "conversations/[id]/ia-com-dono": {
+    classe: "dia_a_dia",
+    motivo: "ligar ou desligar a IA numa conversa que tem dono",
+  },
+  "conversations/[id]/mark-read": { classe: "dia_a_dia", motivo: "marcar uma conversa como lida" },
+  "conversations/[id]/media": { classe: "dia_a_dia", motivo: "enviar arquivo numa conversa" },
+  "conversations/[id]/notes": {
+    classe: "dia_a_dia",
+    motivo: "escrever nota interna numa conversa",
+  },
+  "conversations/[id]/notes/[noteId]": {
+    classe: "dia_a_dia",
+    motivo: "apagar uma nota interna de uma conversa",
+  },
+  "conversations/[id]/notes/media": {
+    classe: "dia_a_dia",
+    motivo: "anexar arquivo a uma nota interna",
+  },
+  "conversations/[id]/pagamentos": {
+    classe: "dia_a_dia",
+    motivo: "registrar um recebimento numa conversa",
+  },
+  "conversations/[id]/participants": {
+    classe: "dia_a_dia",
+    motivo: "pôr ou tirar alguém do atendimento conjunto de uma conversa",
+  },
+  "conversations/[id]/pause-ai": { classe: "dia_a_dia", motivo: "pausar a IA numa conversa" },
+  "conversations/[id]/reactivate-bot": { classe: "dia_a_dia", motivo: "devolver a conversa à IA" },
+  "conversations/[id]/release": { classe: "dia_a_dia", motivo: "soltar uma conversa assumida" },
+  "conversations/[id]/reopen": { classe: "dia_a_dia", motivo: "reabrir uma conversa" },
+  "conversations/[id]/sector": { classe: "dia_a_dia", motivo: "pôr uma conversa num setor" },
+  "conversations/[id]/snooze": { classe: "dia_a_dia", motivo: "adiar uma conversa, e desfazer" },
+  "conversations/[id]/transfer": {
+    classe: "dia_a_dia",
+    motivo: "transferir uma conversa para outro atendente",
+  },
+  "conversations/[id]/transferir-agente": {
+    classe: "dia_a_dia",
+    motivo: "passar uma conversa de um agente de IA para outro",
+  },
+  "conversations/[id]/usable-for-rag": {
+    classe: "dia_a_dia",
+    motivo: "marcar uma conversa como fonte do conhecimento do agente, e desmarcar",
+  },
+  "conversations/bulk": {
+    classe: "dia_a_dia",
+    motivo: "fechar, arquivar, ler, pausar, devolver à IA ou transferir as conversas marcadas",
+  },
+  "conversations/open-with-contact": {
+    classe: "dia_a_dia",
+    motivo: "abrir a conversa com um contato compartilhado",
+  },
+  "conversions/meta-clicks/[id]/retry": {
+    classe: "fica_na_tela",
+    motivo:
+      "reprocessar uma conversão pendente é operação do dia e envia dado do cliente final à plataforma de anúncio (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "demandas/[id]": {
+    classe: "dia_a_dia",
+    motivo: "marcar o próximo passo de uma demanda aberta, ou encerrá-la",
+  },
+  empresas: { classe: "ferramenta", ferramentas: ["plataforma_importar_empresas"] },
+  "empresas/[id]": { classe: "ferramenta", ferramentas: ["plataforma_importar_empresas"] },
+  "empresas/[id]/pessoas": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_vincular_pessoas_a_empresas"],
+  },
+  "empresas/[id]/receita": {
+    classe: "fica_na_tela",
+    motivo:
+      "a consulta à Receita é só pela tela, por uma pessoa (docs/fork/empresa-unica.md, seção 3; docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "extensions/[id]/contexto": {
+    classe: "credencial",
+    motivo:
+      "emite o JWT de contexto de 5 minutos da pessoa logada para a tela do módulo (o par de extensions/token)",
+  },
+  "extensions/[id]/open": {
+    classe: "dia_a_dia",
+    motivo: "o clique de quem usa no card do módulo: devolve o endereço da tela, não grava",
+  },
+  "extensions/[id]/segredo": {
+    classe: "credencial",
+    motivo:
+      "gera ou gira o segredo da instalação do módulo, que sai uma vez na resposta (segredo é credencial: docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "extensions/token": { classe: "credencial", motivo: "emite token de módulo" },
+  "external-db/connections": {
+    classe: "credencial",
+    motivo:
+      "criar a conexão com o banco do cliente: endereço, usuário e senha (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "external-db/connections/[id]": {
+    classe: "credencial",
+    motivo:
+      "trocar endereço, usuário ou senha e apagar a conexão (docs/fork/mcp-de-implantacao.md, seção 4); a coluna do cliente nas conversas é plataforma_configurar_banco_externo",
+  },
+  "external-db/connections/[id]/recipes": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_banco_externo"],
+  },
+  "external-db/connections/[id]/sources": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_banco_externo"],
+  },
+  "external-db/connections/[id]/test": {
+    classe: "credencial",
+    motivo:
+      "testar a conexão com a credencial do banco do cliente (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  leads: { classe: "ferramenta", ferramentas: ["plataforma_importar_negocios"] },
+  "integrations/amigo": {
+    classe: "credencial",
+    motivo: "o token do sistema Amigo (a configuração vai na mesma escrita) e desconectar",
+  },
+  "integrations/amigo/execute": {
+    classe: "dia_a_dia",
+    motivo: "consultar ou marcar paciente e atendimento no sistema Amigo",
+  },
+  "integrations/amigo/links": {
+    classe: "dia_a_dia",
+    motivo: "ligar um contato a um paciente do Amigo",
+  },
+  "integrations/amigo/sync": {
+    classe: "dia_a_dia",
+    motivo: "conferir agora os vínculos com o Amigo",
+  },
+  "integrations/amigo/test": {
+    classe: "credencial",
+    motivo: "testar a conexão com o token do Amigo",
+  },
+  "leads-da-meta/ler-agora": {
+    classe: "dia_a_dia",
+    motivo: "rodar agora a leitura que a rotina faz de 5 em 5 minutos",
+  },
+  "leads-da-meta/paginas/escolha": {
+    classe: "credencial",
+    motivo:
+      "assumir ou soltar uma Página pela conta própria da Meta da empresa, conferida com o token dela",
+  },
+  "leads/[id]": { classe: "dia_a_dia", motivo: "editar um negócio" },
+  "leads/[id]/attachments": {
+    classe: "dia_a_dia",
+    motivo: "anexar ou tirar arquivo de um negócio",
+  },
+  "leads/[id]/campos-confirmados": {
+    classe: "dia_a_dia",
+    motivo: "confirmar o campo do negócio que a IA preencheu",
+  },
+  "leads/[id]/checklist/[tarefaId]": {
+    classe: "dia_a_dia",
+    motivo: "marcar um item do checklist de uma tarefa do negócio",
+  },
+  "leads/[id]/classificacao-comercial": {
+    classe: "dia_a_dia",
+    motivo: "marcar um negócio como não comercial, e devolver",
+  },
+  "leads/[id]/clone": { classe: "dia_a_dia", motivo: "copiar um negócio para um funil" },
+  "leads/[id]/contact": { classe: "dia_a_dia", motivo: "criar o contato de um negócio" },
+  "leads/[id]/contatos-relacionados": {
+    classe: "dia_a_dia",
+    motivo: "ligar ou desligar outra pessoa de um negócio",
+  },
+  "leads/[id]/conversion/retry": {
+    classe: "fica_na_tela",
+    motivo:
+      "reprocessar uma conversão pendente é operação do dia sobre uma venda e envia dado do cliente final à plataforma de anúncio (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "leads/[id]/envolvidos": {
+    classe: "dia_a_dia",
+    motivo: "pôr ou tirar um envolvido de um negócio, com o papel",
+  },
+  "leads/[id]/field-proposals/[pid]": {
+    classe: "dia_a_dia",
+    motivo: "aceitar ou recusar o campo do negócio que a IA leu",
+  },
+  "leads/[id]/itens": { classe: "dia_a_dia", motivo: "os produtos ou serviços de um negócio" },
+  "leads/[id]/lose": { classe: "dia_a_dia", motivo: "dar um negócio como perdido" },
+  "leads/[id]/move": { classe: "dia_a_dia", motivo: "mover um negócio de etapa" },
+  "leads/[id]/next-action": { classe: "dia_a_dia", motivo: "marcar a próxima ação de um negócio" },
+  "leads/[id]/notas": { classe: "dia_a_dia", motivo: "escrever nota num negócio" },
+  "leads/[id]/reactivation": {
+    classe: "dia_a_dia",
+    motivo: "aceitar ou recusar a reativação sugerida de um negócio",
+  },
+  "leads/[id]/retomar": {
+    classe: "dia_a_dia",
+    motivo: "retomar um negócio perdido como negócio novo",
+  },
+  "leads/[id]/win": { classe: "dia_a_dia", motivo: "dar um negócio como ganho" },
+  "leads/import": { classe: "ferramenta", ferramentas: ["plataforma_importar_negocios"] },
+  "message-templates": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_respostas_prontas"],
+  },
+  "message-templates/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_respostas_prontas"],
+  },
+  "message-templates/[id]/midias": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_respostas_prontas"],
+  },
+  "message-templates/[id]/ordem": {
+    classe: "fica_na_tela",
+    motivo:
+      "mudar o lugar de uma resposta pronta que já existe é escolha de quem usa a tela; a ferramenta só põe as novas no topo (docs/fork/mcp-de-implantacao.md, 'O que chegou do upstream 1.87 e 1.88')",
+  },
+  "message-templates/importar": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_respostas_prontas"],
+  },
+  messages: { classe: "dia_a_dia", motivo: "enviar mensagem na conversa" },
+  "messages/[id]": {
+    classe: "dia_a_dia",
+    motivo: "editar ou apagar uma mensagem que o atendente enviou",
+  },
+  "messages/[id]/forward": { classe: "dia_a_dia", motivo: "encaminhar uma mensagem" },
+  "messages/[id]/hide": {
+    classe: "dia_a_dia",
+    motivo: "esconder ou mostrar de novo uma mensagem na conversa",
+  },
+  "messages/[id]/reactions": { classe: "dia_a_dia", motivo: "reagir a uma mensagem" },
+  "messages/[id]/retry": { classe: "dia_a_dia", motivo: "reenviar uma mensagem que falhou" },
+  "messages/[id]/texto-retido": {
+    classe: "dia_a_dia",
+    motivo: "revelar numa conversa o texto que o contato apagou, com a trilha do clique",
+  },
+  metas: { classe: "ferramenta", ferramentas: ["plataforma_configurar_empresa"] },
+  "notifications/push": {
+    classe: "dia_a_dia",
+    motivo: "a inscrição do aparelho de cada pessoa no push e os tipos de aviso que ela calou",
+  },
+  obrigacoes: { classe: "ferramenta", ferramentas: ["plataforma_garantir_obrigacoes"] },
+  "obrigacoes/[id]": {
+    classe: "dia_a_dia",
+    motivo: "editar ou arquivar um item de Documentos e obrigações pela ficha",
+  },
+  "obrigacoes/[id]/arquivo": {
+    classe: "dia_a_dia",
+    motivo: "anexar ou trocar o arquivo do documento de um item",
+  },
+  "obrigacoes/[id]/feita": { classe: "dia_a_dia", motivo: "marcar feita uma atividade de um item" },
+  "obrigacoes/[id]/pedir": {
+    classe: "dia_a_dia",
+    motivo: "registrar que o documento de um item foi pedido ao cliente (não envia nada)",
+  },
+  "obrigacoes/[id]/receber": {
+    classe: "dia_a_dia",
+    motivo: "marcar recebido o documento de um item, com o arquivo e o válido até",
+  },
+  "obrigacoes/propostas/[id]": {
+    classe: "dia_a_dia",
+    motivo:
+      "uma pessoa confirma ou recusa o documento que o agente achou na conversa (docs/fork/obrigacoes.md, seção 6)",
+  },
+  "obrigacoes/tipos": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_tipos_de_obrigacao"],
+  },
+  "onboarding/whatsapp/session": {
+    classe: "credencial",
+    motivo: "conecta o número de WhatsApp pelo QR no passo a passo",
+  },
+  "operacao/configuracao": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_atendimento"],
+  },
+  "operacao/relatorios": {
+    classe: "dia_a_dia",
+    motivo: "gerar de novo o relatório de um dia da Operação do dia (o agendador gera o do dia)",
+  },
+  "paineis/links": { classe: "ferramenta", ferramentas: ["plataforma_garantir_link_do_dono"] },
+  "paineis/links/[id]": { classe: "ferramenta", ferramentas: ["plataforma_revogar_link_do_dono"] },
+  "people/[id]": { classe: "dia_a_dia", motivo: "editar uma pessoa pela ficha" },
+  pipelines: { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
+  "pipelines/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
+  "pipelines/[id]/agent-mapping": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_funil"],
+  },
+  "pipelines/[id]/negocios": {
+    classe: "fica_na_tela",
+    motivo:
+      "levar ou apagar os negócios de um funil que vai ser arquivado ou excluído: desfazer é decisão de uma pessoa (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "pipelines/[id]/stages": { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
+  "pipelines/[id]/stages/[stageId]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_funil"],
+  },
+  "pipelines/importar": { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
+  products: { classe: "ferramenta", ferramentas: ["plataforma_garantir_produtos"] },
+  "products/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_produtos"] },
+  "products/[id]/fotos": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_importar_fotos_de_produto"],
+  },
+  "products/import": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_produtos", "plataforma_importar_fotos_de_produto"],
+  },
+  proposals: { classe: "dia_a_dia", motivo: "abrir o rascunho de uma proposta de um negócio" },
+  "proposals/[id]": {
+    classe: "dia_a_dia",
+    motivo: "editar ou descartar o rascunho de uma proposta",
+  },
+  "proposals/[id]/assistant": {
+    classe: "dia_a_dia",
+    motivo: "pedir à IA mudanças numa proposta em rascunho",
+  },
+  "proposals/[id]/assistant/apply": {
+    classe: "dia_a_dia",
+    motivo: "aplicar as mudanças que a IA sugeriu numa proposta",
+  },
+  "proposals/[id]/decide": {
+    classe: "dia_a_dia",
+    motivo: "registrar que o cliente aceitou ou recusou a proposta",
+  },
+  "proposals/[id]/documento": {
+    classe: "dia_a_dia",
+    motivo: "editar o texto do documento de uma proposta",
+  },
+  "proposals/[id]/modelo": {
+    classe: "dia_a_dia",
+    motivo: "escolher o modelo do documento de uma proposta",
+  },
+  "proposals/[id]/preencher-com-conversa": {
+    classe: "dia_a_dia",
+    motivo: "preencher a proposta com o que o cliente disse na conversa",
+  },
+  "proposals/[id]/revise": {
+    classe: "dia_a_dia",
+    motivo: "abrir a revisão de uma proposta enviada",
+  },
+  "proposals/[id]/send": { classe: "dia_a_dia", motivo: "enviar a proposta ao cliente" },
+  prospecting: {
+    classe: "fica_na_tela",
+    motivo:
+      "a prospecção é operação de campanha e o MCP de plataforma não tem ferramenta de prospecção (docs/fork/mcp-de-implantacao.md, seção 4, 'Prospecção')",
+  },
+  "prospecting/agents": {
+    classe: "fica_na_tela",
+    motivo:
+      "a prospecção é operação de campanha e o MCP de plataforma não tem ferramenta de prospecção (docs/fork/mcp-de-implantacao.md, seção 4, 'Prospecção')",
+  },
+  "prospecting/agents/chat": {
+    classe: "fica_na_tela",
+    motivo:
+      "a prospecção é operação de campanha e o MCP de plataforma não tem ferramenta de prospecção (docs/fork/mcp-de-implantacao.md, seção 4, 'Prospecção')",
+  },
+  "prospecting/agents/prepare": {
+    classe: "fica_na_tela",
+    motivo:
+      "a prospecção é operação de campanha e o MCP de plataforma não tem ferramenta de prospecção (docs/fork/mcp-de-implantacao.md, seção 4, 'Prospecção')",
+  },
+  "prospecting/agents/session": {
+    classe: "fica_na_tela",
+    motivo:
+      "a prospecção é operação de campanha e o MCP de plataforma não tem ferramenta de prospecção (docs/fork/mcp-de-implantacao.md, seção 4, 'Prospecção')",
+  },
+  "prospecting/arquivo": {
+    classe: "fica_na_tela",
+    motivo:
+      "a prospecção é operação de campanha e o MCP de plataforma não tem ferramenta de prospecção (docs/fork/mcp-de-implantacao.md, seção 4, 'Prospecção')",
+  },
+  "prospecting/importar": {
+    classe: "fica_na_tela",
+    motivo:
+      "a prospecção é operação de campanha e o MCP de plataforma não tem ferramenta de prospecção (docs/fork/mcp-de-implantacao.md, seção 4, 'Prospecção')",
+  },
+  relatorios: { classe: "ferramenta", ferramentas: ["plataforma_garantir_relatorios"] },
+  "relatorios/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_relatorios"] },
+  "relatorios/calcular": { classe: "ferramenta", ferramentas: ["plataforma_ver_relatorios"] },
+  "relatorios/paineis": { classe: "ferramenta", ferramentas: ["plataforma_garantir_relatorios"] },
+  "relatorios/paineis/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_relatorios"],
+  },
+  "relatorios/paineis/[id]/itens": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_relatorios"],
+  },
+  "relatorios/paineis/[id]/itens/[itemId]": {
+    classe: "fica_na_tela",
+    motivo:
+      "o tamanho, a ordem e o que sai do painel são do cliente: o MCP só completa o que falta (docs/fork/mcp-de-implantacao.md, seção 3, plataforma_garantir_relatorios)",
+  },
+  "settings/api-tokens": { classe: "credencial", motivo: "emite token de API" },
+  "settings/api-tokens/[id]/revoke": { classe: "credencial", motivo: "revoga token de API" },
+  "settings/assinatura": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_atendimento"],
+  },
+  "settings/atendimento": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_atendimento"],
+  },
+  "settings/proposal-templates": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_importar_modelo_de_proposta"],
+  },
+  "settings/proposal-templates/importar": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_importar_modelo_de_proposta"],
+  },
+  "settings/routing": { classe: "ferramenta", ferramentas: ["plataforma_configurar_atendimento"] },
+  "settings/routing/channels": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_canal"],
+  },
+  "settings/task-plans": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_planos_de_tarefa"],
+  },
+  "tags/vocabulario": { classe: "ferramenta", ferramentas: ["plataforma_garantir_etiquetas"] },
+  tasks: { classe: "dia_a_dia", motivo: "criar uma tarefa de uma pessoa da equipe" },
+  "tasks/[id]": { classe: "dia_a_dia", motivo: "editar ou apagar uma tarefa" },
+  "team/invite": { classe: "ferramenta", ferramentas: ["plataforma_convidar_pessoas"] },
+  "team/invites/[id]/link-curto": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_convidar_pessoas"],
+  },
+  "team/invites/[id]/resend": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_convidar_pessoas"],
+  },
+  "team/users": {
+    classe: "fica_na_tela",
+    motivo:
+      "criar pessoa com senha provisória é acesso, e a resposta traria a senha; a equipe entra pelo convite (docs/fork/mcp-de-implantacao.md, 'Fica de fora por natureza')",
+  },
+  vendas: { classe: "dia_a_dia", motivo: "registrar uma venda de um negócio ou de um contato" },
+  "vendas/[id]": { classe: "dia_a_dia", motivo: "apagar uma venda registrada" },
+  "voice/calls": { classe: "dia_a_dia", motivo: "ligar para um contato agora, pelo WhatsApp" },
+  "voice/calls/[id]": { classe: "dia_a_dia", motivo: "desligar a ligação em andamento" },
+  "voice/calls/[id]/accept": { classe: "dia_a_dia", motivo: "atender a ligação que está tocando" },
+  "voice/calls/[id]/reject": { classe: "dia_a_dia", motivo: "recusar a ligação que está tocando" },
+  "voice/calls/[id]/webrtc": {
+    classe: "dia_a_dia",
+    motivo: "a troca de oferta e resposta do áudio da ligação em andamento, no navegador",
+  },
+  "voice/sessions": {
+    classe: "credencial",
+    motivo:
+      "desconectar o aparelho da chamada de voz: o par de parear (como channel-sessions/[id])",
+  },
+  "voice/sessions/pair": {
+    classe: "credencial",
+    motivo:
+      "parear um segundo aparelho no número por QR Code: conectar número (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "voip/trunk": {
+    classe: "credencial",
+    motivo: "o trunk SIP: endereço, usuário e senha do provedor de telefonia",
+  },
+  "webhook-sources": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_fonte_de_formulario"],
+  },
+  "webhook-sources/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_fonte_de_formulario"],
+  },
+};
+
+/** Conjunto de nomes de ferramenta; `FERRAMENTA_POR_NOME` (um `Map`) serve. */
+export type NomesDeFerramenta = { has(nome: string): boolean };
+
+const ONDE = "lib/mcp-plataforma/cobertura-das-rotas.ts";
+
+function casaPrefixo(rota: string, prefixo: string): boolean {
+  return rota === prefixo || rota.startsWith(`${prefixo}/`);
+}
+
+/**
+ * Confere uma árvore de rotas contra o mapa e devolve os problemas, um por
+ * linha, cada um dizendo onde corrigir. Lista vazia é árvore coberta.
+ */
+export function julgarCoberturaDasRotas(entrada: {
+  rotas: readonly string[];
+  ferramentas: NomesDeFerramenta;
+  prefixos?: readonly PrefixoDeInfraestrutura[];
+  classes?: Readonly<Record<string, ClasseDaRota>>;
+  semClasse?: readonly string[];
+}): string[] {
+  const prefixos = entrada.prefixos ?? PREFIXOS_DE_INFRAESTRUTURA;
+  const classes = entrada.classes ?? CLASSE_DA_ROTA;
+  const semClasse = entrada.semClasse ?? AINDA_SEM_CLASSE;
+  const rotas = new Set(entrada.rotas);
+  const congeladas = new Set(semClasse);
+  const problemas: string[] = [];
+  const infra = (r: string) => prefixos.some((p) => casaPrefixo(r, p.prefixo));
+
+  for (const p of prefixos) {
+    if (!p.motivo.trim())
+      problemas.push(`Prefixo de infraestrutura "${p.prefixo}" sem motivo em ${ONDE}.`);
+    if (![...rotas].some((r) => casaPrefixo(r, p.prefixo))) {
+      problemas.push(
+        `Prefixo de infraestrutura "${p.prefixo}" não casa com nenhuma rota de escrita: tire de PREFIXOS_DE_INFRAESTRUTURA em ${ONDE}.`,
+      );
+    }
+  }
+
+  for (const rota of [...rotas].sort()) {
+    if (infra(rota) || rota in classes || congeladas.has(rota)) continue;
+    problemas.push(
+      `Rota nova de escrita sem classe: /api/v1/${rota}. Dê uma classe em CLASSE_DA_ROTA (${ONDE}): ` +
+        `"ferramenta" com o nome da ferramenta do MCP de plataforma, "fica_na_tela" com motivo, ` +
+        `"credencial", "dia_a_dia" ou "pendente" com o número da tarefa. Não ponha em AINDA_SEM_CLASSE: essa lista só diminui.`,
+    );
+  }
+
+  for (const [rota, c] of Object.entries(classes)) {
+    if (!rotas.has(rota)) {
+      problemas.push(
+        `CLASSE_DA_ROTA tem "${rota}", que não é rota de escrita em app/api/v1: tire de ${ONDE}.`,
+      );
+    } else if (infra(rota)) {
+      problemas.push(
+        `"${rota}" está em CLASSE_DA_ROTA e num prefixo de infraestrutura: fique com um só, em ${ONDE}.`,
+      );
+    }
+    if (congeladas.has(rota)) {
+      problemas.push(
+        `"${rota}" ganhou classe: tire de AINDA_SEM_CLASSE (${ONDE}) e baixe o teto no teste.`,
+      );
+    }
+    if (c.classe === "ferramenta") {
+      if (c.ferramentas.length === 0)
+        problemas.push(`"${rota}" é "ferramenta" sem nenhum nome, em ${ONDE}.`);
+      for (const nome of c.ferramentas) {
+        if (!entrada.ferramentas.has(nome)) {
+          problemas.push(
+            `"${rota}" aponta a ferramenta "${nome}", que não existe em FERRAMENTA_POR_NOME (lib/mcp-plataforma/ferramentas.ts). Corrija o nome em ${ONDE}.`,
+          );
+        }
+      }
+    } else if (c.classe === "fica_na_tela" && !c.motivo.trim()) {
+      problemas.push(`"${rota}" é "fica_na_tela" sem motivo, em ${ONDE}.`);
+    } else if (c.classe === "pendente" && !/^MIA-\d+$/.test(c.tarefa)) {
+      problemas.push(`"${rota}" é "pendente" sem o número da tarefa (MIA-123), em ${ONDE}.`);
+    }
+  }
+
+  const vistas = new Set<string>();
+  for (const rota of semClasse) {
+    if (vistas.has(rota))
+      problemas.push(`"${rota}" aparece duas vezes em AINDA_SEM_CLASSE (${ONDE}).`);
+    vistas.add(rota);
+    if (!rotas.has(rota)) {
+      problemas.push(
+        `AINDA_SEM_CLASSE tem "${rota}", que não é mais rota de escrita: tire de ${ONDE} e baixe o teto no teste.`,
+      );
+    } else if (infra(rota)) {
+      problemas.push(
+        `"${rota}" está em AINDA_SEM_CLASSE e num prefixo de infraestrutura: tire da lista, em ${ONDE}.`,
+      );
+    }
+  }
+
+  return problemas;
+}
+
+/**
+ * As rotas de escrita que existiam em 01/12/2026 sem classe, congeladas. SÓ
+ * DIMINUI: rota que ganha classe sai daqui, e o teto do teste desce junto.
+ */
+export const AINDA_SEM_CLASSE: readonly string[] = [
+  "admin/ai-saldo", // pede decisão (dinheiro: o livro do saldo de IA e a cotação do dólar da instalação)
+  "admin/ai-saldo/[id]", // pede decisão (dinheiro: apaga um lançamento do livro do saldo de IA)
+  "admin/cadastro-incorporado", // espera a MIA-402
+  "admin/cadastro-incorporado/numeros", // espera a MIA-402
+  "admin/cobranca/comissao", // pede decisão (dinheiro: a alíquota e o calendário do repasse aos parceiros)
+  "admin/cobranca/nota-fiscal", // pede decisão
+  "admin/cobranca/regua", // pede decisão (quantos dias de atraso até suspender o cliente)
+  "admin/fila-morta", // pede decisão (o agente responde agora mensagens de horas atrás)
+  "admin/impersonate/end", // pede decisão
+  "admin/incidents/[id]/resolve", // lacuna
+  "admin/numero-de-avisos", // pede decisão (o número que manda os avisos a todos os clientes)
+  "admin/numero-de-avisos/origem", // pede decisão (o número que manda os avisos ao grupo do cliente)
+  "admin/numero-de-avisos/report", // lacuna
+  "admin/platform-admins", // pede decisão
+  "admin/raio-x/[id]", // lacuna
+  "admin/repasses/extratos", // pede decisão (manda e-mail ao parceiro)
+  "admin/tenants/[id]/agencia", // pede decisão
+  "admin/tenants/[id]/impersonate", // pede decisão
+  "admin/tenants/[id]/reactivate", // pede decisão
+  "admin/tenants/[id]/suspend", // pede decisão
+  "agencia/clientes", // pede decisão
+  "agencia/clientes/[id]/abrir", // pede decisão
+  "agencia/sessao/encerrar", // pede decisão
+  "agenda/agendamentos",
+  "agenda/agendamentos/[id]/google/meet/deliver",
+  "agenda/agendamentos/[id]/google/meet/resend",
+  "agenda/agendamentos/[id]/google/meet/retry",
+  "agenda/agendamentos/[id]/google/resolver",
+  "agenda/agendamentos/[id]/google/retry",
+  "agenda/agendamentos/[id]/microsoft/resolver",
+  "agenda/aviso",
+  "agenda/aviso/teste",
+  "agenda/configuracao",
+  "agenda/enderecos",
+  "agenda/excecoes",
+  "agenda/google/calendarios",
+  "agenda/google/calendarios/atualizar",
+  "agenda/google/desconectar",
+  "agenda/lista-de-espera",
+  "agenda/lista-de-espera/[id]",
+  "agenda/microsoft/calendarios",
+  "agenda/microsoft/calendarios/atualizar",
+  "agenda/microsoft/desconectar",
+  "agenda/microsoft/notificacoes",
+  "agenda/servicos",
+  "agenda/servicos/atualizar",
+  "agenda/tipos",
+  "agenda/tipos/reativar",
+  "ai/agents/[id]/duplicate", // lacuna
+  "ai/agents/[id]/proposals/[pid]/apply", // pede decisão (publica a versão nova do agente)
+  "ai/agents/[id]/reconcile", // pede decisão (põe o agente no ar)
+  "ai/agents/[id]/versions/[vid]/test", // pede decisão (gasta IA no saldo real da conta)
+  "ai/followup-flows/[id]/rollback", // pede decisão (volta a versão de um fluxo ligado)
+  "ai/knowledge/busca", // lacuna (só registra a busca)
+  "ai/knowledge/provedor", // pede decisão (escolha de IA: a família da base)
+  "ai/knowledge/reindex-all", // lacuna
+  "ai/knowledge/sources/[id]/reindex", // lacuna
+  "ai/knowledge/sources/[id]/texto", // lacuna
+  "ai/memory/entries/[id]", // lacuna
+  "ai/pacing/teto-de-respostas", // pede decisão (muda o envio)
+  "ai/skills/[name]/install", // pede decisão (vale para todo agente)
+  "ai/skills/[name]/restore", // pede decisão (vale para todo agente)
+  "ai/skills/import", // pede decisão (vale para todo agente)
+  "ai/style-adjustments", // pede decisão (muda o texto que sai)
+  "ai/voz", // pede decisão (escolha de IA: a voz e o modelo)
+  "ai/voz/preview", // lacuna (não grava: a prévia da voz)
+  "attendants/sector/[user_id]", // lacuna
+  "attendants/sectors", // lacuna
+  "attendants/sectors/[id]", // lacuna
+  "automation-rules/runs/[runId]/disparar", // pede decisão
+  "automation-rules/runs/[runId]/resend", // pede decisão
+  "broadcasts", // lacuna
+  "broadcasts/[id]", // lacuna
+  "broadcasts/[id]/disparar", // pede decisão
+  "broadcasts/midia", // lacuna
+  "cadencias", // lacuna
+  "cadencias/[id]", // pede decisão
+  "cadencias/[id]/inscricoes", // pede decisão
+  "cadencias/configuracao", // lacuna
+  "campaign-suppressions", // lacuna
+  "campaign-suppressions/[id]", // pede decisão
+  "campaign-templates", // lacuna
+  "campaign-templates/[id]", // lacuna
+  "campaigns", // lacuna
+  "campaigns/[id]", // lacuna
+  "campaigns/[id]/[acao]", // pede decisão
+  "campaigns/preview", // lacuna (não grava: é a prévia, por POST)
+  "carteira/compras", // pede decisão
+  "carteira/compras/[id]/conferir", // pede decisão
+  "channel-sessions/[id]/ai-access", // pede decisão
+  "channel-sessions/[id]/groups", // pede decisão
+  "channel-sessions/[id]/historico", // pede decisão (cria contatos em volume, com teto de custo)
+  "channel-sessions/[id]/negocio-da-conversa", // lacuna (ferramenta só no #202)
+  "channels/graph-partner/templates", // pede decisão
+  "channels/partner/templates", // pede decisão
+  "channels/templates/[id]", // pede decisão
+  "cobranca/assinatura/sincronizar", // pede decisão
+  "cobranca/pagamento-inicial/conferir", // pede decisão
+  "cobranca/pagamento-inicial/cupom", // pede decisão
+  "cobranca/pagamento-inicial/plano", // pede decisão
+  "cold-call", // lacuna
+  "contacts/import/agenda", // lacuna
+  "contacts/merge", // pede decisão
+  "email-marketing/campanhas",
+  "email-marketing/campanhas/[id]",
+  "email-marketing/campanhas/[id]/acoes",
+  "email-marketing/campanhas/[id]/conferencia",
+  "email-marketing/campanhas/[id]/confirmar",
+  "email-marketing/campanhas/[id]/controle",
+  "email-marketing/campanhas/[id]/teste",
+  "email-marketing/configuracao",
+  "email-marketing/consentimentos/importar",
+  "email-marketing/dominio",
+  "email-marketing/imagens",
+  "email-marketing/publico",
+  "email-marketing/remetentes",
+  "email-marketing/remetentes/[id]",
+  "email-marketing/segmentos",
+  "email-marketing/segmentos/[id]",
+  "email-marketing/supressao",
+  "email-marketing/supressao/importar",
+  "email-marketing/textos",
+  "empresas/mesclar", // pede decisão
+  "extensions/[id]/configuration", // pede decisão (mcp-de-implantacao.md, módulo conectado)
+  "extensions/[id]/consentimento", // pede decisão (mcp-de-implantacao.md, módulo conectado)
+  "extensions/[id]/remove", // pede decisão (mcp-de-implantacao.md, módulo conectado)
+  "extensions/[id]/revert", // pede decisão (mcp-de-implantacao.md, módulo conectado)
+  "extensions/[id]/switch", // pede decisão (mcp-de-implantacao.md, módulo conectado)
+  "extensions/catalogs", // pede decisão (mcp-de-implantacao.md, módulo conectado)
+  "extensions/install", // pede decisão (mcp-de-implantacao.md, módulo conectado)
+  "extensions/operations/[id]/cancel", // pede decisão (mcp-de-implantacao.md, módulo conectado)
+  "external-db/connections/[id]/recipes/preview", // lacuna (não grava: a prévia lê o banco do cliente)
+  "financeiro/catalogo/[tipo]", // lacuna
+  "financeiro/comandas", // pede decisão
+  "financeiro/comandas/[id]", // pede decisão
+  "financeiro/comandas/[id]/estornar", // pede decisão
+  "financeiro/comandas/[id]/finalizar", // pede decisão
+  "financeiro/comandas/[id]/itens", // pede decisão
+  "financeiro/comandas/[id]/itens/[itemId]", // pede decisão
+  "financeiro/comandas/faturar-lote", // pede decisão
+  "financeiro/fidelidade", // pede decisão
+  "financeiro/lancamentos", // pede decisão
+  "financeiro/lancamentos/[id]", // pede decisão
+  "honorarios/contratos", // pede decisão
+  "honorarios/contratos/[id]/parcelas", // pede decisão
+  "honorarios/parcelas/[id]/pagar", // pede decisão
+  "imports", // lacuna
+  "leads-da-meta", // lacuna (MIA-481)
+  "leads-da-meta/formularios", // lacuna (MIA-481)
+  "leads/bulk", // pede decisão
+  "lgpd/anonymize", // pede decisão
+  "lgpd/requests/[id]/approve", // pede decisão
+  "lgpd/requests/[id]/art12", // pede decisão
+  "marca/logo", // pede decisão
+  "mensagens-agendadas", // pede decisão
+  "mensagens-agendadas/[id]", // pede decisão
+  "message-template-groups", // lacuna
+  "message-template-groups/[id]", // lacuna
+  "message-template-groups/[id]/ordem", // lacuna
+  "metrics/atrito", // lacuna
+  "modulos/instalar", // pede decisão
+  "obrigacoes/tipos/[id]", // lacuna
+  "people", // lacuna
+  "phone-numbers", // a voz não tem fiação no fork
+  "phone-numbers/[id]", // a voz não tem fiação no fork
+  "products/[id]/ai-presentation", // lacuna
+  "products/[id]/ai-presentation/audio", // lacuna
+  "products/feed", // pede decisão
+  "relatorios/exportar", // pede decisão (planilha com nome e telefone de cliente)
+  "relatorios/lista", // pede decisão (não grava: devolve nome e telefone de cliente)
+  "relatorios/valores", // lacuna (não grava: os valores de um filtro do editor)
+  "servicos", // lacuna
+  "servicos/[id]", // lacuna
+  "settings/agenda-apresentacao", // lacuna
+  "settings/art15", // lacuna
+  "settings/campanhas", // pede decisão (o ritmo do envio)
+  "settings/catalogo", // pede decisão (a IA passa a apresentar o catálogo)
+  "settings/links-de-contato", // lacuna (ferramenta só no #202)
+  "settings/proposal-templates/[slug]", // lacuna
+  "settings/proposals", // pede decisão (as condições e o aviso no WhatsApp)
+  "settings/prospeccao", // pede decisão (o texto da abordagem)
+  "settings/sons", // lacuna
+  "system/agent", // pede decisão (rota de máquina)
+  "system/relogio/tick", // pede decisão (rota de máquina)
+  "system/update", // pede decisão
+  "tabelas-de-valores", // ferramenta só no #209
+  "tabelas-de-valores/[id]/importar", // ferramenta só no #209
+  "team/[user_id]", // pede decisão
+  "team/[user_id]/interface", // lacuna
+  "team/[user_id]/reactivate", // pede decisão
+  "team/[user_id]/revoke", // pede decisão
+  "team/[user_id]/role", // pede decisão
+  "team/invites/[id]/revoke", // pede decisão
+  "tenants/provision", // pede decisão
+  "voice/opt-in", // pede decisão (ligar é aceitar o risco de bloqueio da conta)
+];

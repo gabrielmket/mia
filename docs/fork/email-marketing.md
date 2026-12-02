@@ -209,7 +209,8 @@ Provedor gratuito (gmail.com, hotmail.com...) não serve de remetente.
   solta o contato; apaga origem, evidência e texto aceito dos registros. O **hash** e
   o **veto da supressão** ficam: quem pediu para sair não volta a receber por um
   cadastro novo.
-- O relatório de acesso do titular (`lib/lgpd/export-collector.ts`) entrega os
+- O relatório de acesso do titular (`emailMarketingDoTitular` em `lib/lgpd/export-collector-mia.ts`,
+  chamada em `lib/lgpd/export-collector.ts`) entrega os
   e-mails que chegaram a ele (campanha, assunto, entregue, aberto, clicado e em quais
   links, descadastro) e cada aceite e recusa (sem o id da pessoa da equipe).
 
@@ -265,8 +266,8 @@ cliente. Duas operações novas no token: `importar_consentimentos` e
 
 ### Onde o código do upstream foi tocado (marcado `FORK MIA`)
 
-`lib/lgpd/export-collector.ts` e `lib/lgpd/copia-do-titular.ts` (as duas seções
-novas do relatório do titular), `lib/navigation/catalogo.ts` (o item do menu),
+`lib/lgpd/export-collector.ts` (a chamada; a leitura mora em `export-collector-mia.ts`) e
+`lib/lgpd/copia-do-titular.ts` (as duas seções novas do relatório do titular), `lib/navigation/catalogo.ts` (o item do menu),
 `lib/navigation/interface.ts` (a tela que abre por mais de um módulo),
 `lib/recursos-opcionais/*` (as duas linhas), `lib/auth/public-paths.ts` (a página
 de preferências), `lib/audit/actions.ts` (as ações `email_marketing.*`),
