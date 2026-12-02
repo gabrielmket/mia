@@ -104,7 +104,10 @@ export const OPERACOES: readonly OperacaoDePlataforma[] = [
       "gastando IA, até alguém perceber. " +
       // FORK MIA (.109): o produto no negócio.
       "E a palavra do produto no negócio e as duas opções do funil: ligar \"pedir o produto no ganho\" faz a equipe deixar " +
-      "de fechar como ganho o negócio sem item, e esconder o valor recorrente passa a contar o funil como avulso nas metas.",
+      "de fechar como ganho o negócio sem item, e esconder o valor recorrente passa a contar o funil como avulso nas metas. " +
+      // FORK MIA (MIA-469): os avisos da equipe do cliente.
+      "E os avisos no WhatsApp da equipe (o de caso e o de agendamento): para onde vão e quem não recebe. O número que recebe vira " +
+      "interno: o que chegar dele deixa de virar contato e atendimento. Ligar um aviso faz o sistema mandar WhatsApp à equipe do cliente.",
   },
   {
     chave: "colocar_no_ar",

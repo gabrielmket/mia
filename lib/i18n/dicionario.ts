@@ -8552,7 +8552,9 @@ export const DICIONARIO: Traducoes = {
   "Abrir um card novo aqui": { es: "Abrir una tarjeta nueva aquí" },
   "O negócio de origem continua onde está — é cópia, não mudança de funil.": { es: "El negocio de origen se queda donde está — es copia, no cambio de embudo." },
   "Quando uma reunião for marcada": { es: "Cuando se agende una reunión" },
-  "Avisar o time num grupo do WhatsApp": { es: "Avisar al equipo en un grupo de WhatsApp" },
+  // FORK MIA (MIA-487) — o nome próprio da ação `notify_group`.
+  "Aviso no grupo": { es: "Aviso en el grupo" },
+  "Informe o id do grupo do WhatsApp (termina em @g.us).": { es: "Informa el id del grupo de WhatsApp (termina en @g.us)." },
   "Tipo de compromisso": { es: "Tipo de cita" },
   "Id do grupo": { es: "Id del grupo" },
   "Precisa ser um número conectado por QR Code — a API oficial da Meta não envia para grupo.": { es: "Tiene que ser un número conectado por código QR — la API oficial de Meta no envía a grupos." },
@@ -17460,11 +17462,11 @@ export const DICIONARIO: Traducoes = {
   "Convite reenviado.": { es: "Invitación reenviada." },
   "Convite revogado.": { es: "Invitación revocada." },
 
-  // ---- número de avisos da plataforma (o aviso de bastão no grupo) ----
+  // ---- número de avisos da plataforma (o aviso da queda no grupo do cliente, MIA-487) ----
   "Avisos no grupo": { es: "Avisos en el grupo" },
   "Não consegui carregar o número de avisos agora.": { es: "No pude cargar el número de avisos ahora." },
   "Número que avisa os grupos": { es: "Número que avisa a los grupos" },
-  "Um número só para toda a plataforma. Conecte-o como um canal comum e adicione-o aos grupos dos clientes; é por ele que sai o aviso de lead qualificado.": { es: "Un único número para toda la plataforma. Conéctalo como un canal común y agrégalo a los grupos de los clientes; es por él que sale el aviso de lead calificado." },
+  "Um número só para toda a plataforma. Conecte-o como um canal comum e adicione-o aos grupos dos clientes; é por ele que sai o aviso da queda: o recado no grupo do cliente quando o WhatsApp dele cai, com o passo a passo para reconectar.": { es: "Un único número para toda la plataforma. Conéctalo como un canal común y agrégalo a los grupos de los clientes; es por él que sale el aviso de caída: el mensaje en el grupo del cliente cuando su WhatsApp se cae, con el paso a paso para reconectar." },
   "Conectado.": { es: "Conectado." },
   "FORA DO AR — enquanto estiver assim, nenhum cliente recebe aviso.": { es: "FUERA DE SERVICIO — mientras siga así, ningún cliente recibe aviso." },
   "Desmarcar": { es: "Desmarcar" },
@@ -17641,8 +17643,6 @@ export const DICIONARIO: Traducoes = {
   "escolha o arquivo abaixo, ou cole um endereço público": { es: "elige el archivo abajo, o pega una dirección pública" },
   "O mesmo número, falando com a gente: crédito de IA acabando, número fora do ar e um resumo por dia. Cada aviso sai no máximo uma vez por dia enquanto o problema durar.": { es: "El mismo número, hablando con nosotros: crédito de IA acabándose, número fuera del aire y un resumen por día. Cada aviso sale como máximo una vez al día mientras el problema dure." },
   "Vincular a uma empresa": { es: "Vincular a una empresa" },
-  "Usar o número e o grupo do painel": { es: "Usar el número y el grupo del panel" },
-  "O aviso sai pelo número da plataforma, no grupo escolhido para este cliente no painel administrativo.": { es: "El aviso sale por el número de la plataforma, al grupo elegido para este cliente en el panel administrativo." },
   "O e-mail do encarregado não parece um e-mail.": {
     es: "El correo del encargado no parece un correo.",
   },

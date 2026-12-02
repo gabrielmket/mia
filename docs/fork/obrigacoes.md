@@ -289,7 +289,7 @@ Poucas linhas, todas marcadas `FORK MIA`:
 | `lib/audit/actions.ts` | as ações `obrigacao.*` |
 | `lib/navigation/catalogo.ts` | o item "Obrigações" (hub e busca) |
 | `lib/mcp/tools/index.ts`, `lib/leads/escopo-de-funil.ts` | as duas ferramentas do agente |
-| `lib/lgpd/export-collector.ts` | as obrigações no relatório de acesso |
+| `lib/lgpd/export-collector-mia.ts` (`obrigacoesDoTitular`), chamada em `export-collector.ts` | as obrigações no relatório de acesso |
 | `app/app/settings/tenant/pipelines/page.tsx` | o cartão do catálogo de tipos |
 
 ### Provas

@@ -74,7 +74,11 @@ export async function gerarIconeDoApp(
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: imagem || produto ? NEUTROS_DE_SAIDA.fundo : marca.accent,
+          background: imagem
+            ? NEUTROS_DE_SAIDA.fundo
+            : produto
+              ? CORES_DA_MARCA.simbolo.fundo
+              : marca.accent,
           color: marca.accentFg,
           fontSize: Math.round(caixa * 0.62),
         }}
@@ -84,15 +88,12 @@ export async function gerarIconeDoApp(
           // eslint-disable-next-line @next/next/no-img-element
           <img src={imagem} alt="" width={caixa} height={caixa} style={{ objectFit: "contain" }} />
         ) : produto ? (
-          <svg
-            viewBox={SIMBOLO.viewBox}
-            width={Math.round(caixa * 0.78)}
-            height={Math.round(caixa * 0.78)}
-          >
-            <g fill={CORES_DA_MARCA.claro.simbolo} transform={SIMBOLO.transform}>
-              <path d={SIMBOLO.d} />
-              <rect {...SIMBOLO.modulo} />
-            </g>
+          // FORK MIA (MIA-437): o "M" da MIA sobre o ladrilho grafite, que aqui é
+          // o fundo do ícone inteiro (o sistema recorta os cantos). O ladrilho
+          // vai junto no SVG e some no fundo da mesma cor.
+          <svg viewBox={SIMBOLO.viewBox} width={caixa} height={caixa}>
+            <rect {...SIMBOLO.fundo} fill={CORES_DA_MARCA.simbolo.fundo} />
+            <path transform={SIMBOLO.transform} d={SIMBOLO.d} fill={CORES_DA_MARCA.simbolo.desenho} />
           </svg>
         ) : (
           (letraDoIcone(marca.nome) ?? "")

@@ -734,31 +734,24 @@ const acoesFixas = [
     type: z.literal("notify_group"),
     config: z.object({
       /**
-       * Canal e grupo são OPCIONAIS — e essa é a mudança que faz a régua ser
-       * montável por quem implanta.
-       *
-       * Sem os dois, o aviso sai pelo número da PLATAFORMA e cai no grupo que
-       * o operador escolheu para este cliente no painel administrativo
-       * (`lib/avisos/destino-do-aviso.ts`). Quem monta a régua só liga a chave.
-       *
-       * Com os dois, vale o que está escrito: canal da própria organização e id
-       * digitado. Continua aceito porque as regras salvas antes desta mudança
-       * têm os dois campos, e apagá-los mudaria calado para onde vai um aviso
-       * que já estava no ar.
-       *
-       * O que NÃO se aceita é meio par: canal sem grupo (ou o contrário) é
-       * quase sempre um formulário salvo pela metade, e adivinhar a metade que
-       * falta é justamente como um aviso interno vai parar no lugar errado.
+       * FORK MIA — o "Aviso no grupo". Canal e grupo são OBRIGATÓRIOS desde a
+       * MIA-487: o canal é da própria organização e o id do grupo é o que está
+       * escrito. O modo sem os dois (número da plataforma + grupo do painel)
+       * saiu na fronteira com o aviso de caso do upstream; o número da
+       * plataforma ficou só para o report interno e o aviso da queda.
        */
-      channel_session_id: z.string().uuid().optional(),
+      // As frases são as que o MCP de plataforma mostra na recusa; o editor tem
+      // as dele por campo (`PROBLEMA_DO_CAMPO` em lib/automation/desenho-da-regra.ts).
+      channel_session_id: z
+        .string({ error: "o «Aviso no grupo» precisa do número da própria empresa (channel_session_id)" })
+        .uuid({ error: "o «Aviso no grupo» precisa do id do número da própria empresa (channel_session_id)" }),
       /** O id do grupo no WhatsApp (`...@g.us`). */
-      chat_id: z.string().min(6).max(120).optional(),
+      chat_id: z
+        .string({ error: "o «Aviso no grupo» precisa do id do grupo (chat_id, termina em @g.us)" })
+        .min(6, { error: "o «Aviso no grupo» precisa do id do grupo (chat_id, termina em @g.us)" })
+        .max(120),
       template: z.string().min(1).max(2000),
-    })
-      .refine((c) => Boolean(c.channel_session_id) === Boolean(c.chat_id), {
-        message: "Informe canal e grupo juntos, ou nenhum dos dois.",
-        path: ["chat_id"],
-      }),
+    }),
   }),
   // #1540 — a ação que NUNCA fala com o cliente: grava `crm_tasks` e avisa o
   // responsável. Advocacia, saúde e serviços regulados precisam do lembrete e

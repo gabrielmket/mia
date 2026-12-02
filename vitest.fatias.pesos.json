@@ -58,6 +58,7 @@
     "tests/invariants/limite-de-envios-por-turno.test.ts": 24,
     "tests/invariants/marca-da-organizacao.test.ts": 6,
     "tests/invariants/marca-logo.test.ts": 5,
+    "tests/invariants/mcp-de-migracao-em-volume.test.ts": 126,
     "tests/invariants/mcp-oauth-servidor.test.ts": 11,
     "tests/invariants/metricas-cortam-pela-janela.test.ts": 12,
     "tests/invariants/midia-tardia-depois-da-leitura.test.ts": 24,
