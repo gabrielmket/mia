@@ -85,6 +85,15 @@ import {
   lerLinhasDoNumeroDeAvisos,
   type LeituraDoNumeroDeAvisos,
 } from "@/lib/avisos/numero-de-avisos-na-saude";
+// FORK MIA (MIA-440): os números por QR caíram juntos, ou um está preso sem QR?
+import {
+  avaliarNumerosPorQr,
+  COLUNAS_DOS_NUMEROS_POR_QR_NA_SAUDE,
+  FILTRO_DOS_NUMEROS_POR_QR_NA_SAUDE,
+  lerLinhasDosNumerosPorQr,
+  TETO_DOS_NUMEROS_POR_QR,
+  type LeituraDosNumerosPorQr,
+} from "@/lib/channels/numeros-por-qr-na-saude";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -721,8 +730,44 @@ async function lerNumeroDeAvisos(): Promise<LeituraDoNumeroDeAvisos> {
   }
 }
 
+/**
+ * FORK MIA (MIA-440) — os números por QR caíram juntos, ou um está preso sem QR?
+ *
+ * Em 01/12/2026 o WhatsApp recusou a versão do WhatsApp Web que o WAHA
+ * anunciava, os números por QR caíram todos, e esta saúde seguiu verde com
+ * `waha: ok`. A régua e o que sai moram em `lib/channels/numeros-por-qr-na-saude.ts`.
+ *
+ * Mesmo caminho do número de avisos: `fetch` cru no PostgREST do SERVIDOR, com
+ * o `service_role` e o mesmo teto de tempo. Pede só estado e datas; o recorte
+ * (provedor, tem telefone, não arquivado) é filtro, e essas colunas não vêm.
+ *
+ * Nada aqui muda o `status`: logo depois de todo deploy os números ficam uns 3
+ * minutos `STOPPED`, e o passo de conferência da implantação lê o `status`.
+ * Lenta ou com erro, a leitura vira `alerta: null` com o motivo.
+ */
+async function lerNumerosPorQr(): Promise<LeituraDosNumerosPorQr> {
+  const url = urlDoSupabaseNoServidor(env.SUPABASE_SERVER_URL, env.NEXT_PUBLIC_SUPABASE_URL);
+  const chave = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !chave) return { falha: "banco_nao_configurado" };
+  try {
+    const res = await withTimeout(
+      fetch(
+        `${url}/rest/v1/channel_sessions?select=${COLUNAS_DOS_NUMEROS_POR_QR_NA_SAUDE}&${FILTRO_DOS_NUMEROS_POR_QR_NA_SAUDE}&limit=${TETO_DOS_NUMEROS_POR_QR}`,
+        {
+          headers: { apikey: chave, Authorization: `Bearer ${chave}`, "Accept-Profile": "public" },
+          cache: "no-store",
+        },
+      ),
+    );
+    if (!res.ok) return { falha: "falha_de_leitura" };
+    return lerLinhasDosNumerosPorQr(await withTimeout(res.json() as Promise<unknown>));
+  } catch {
+    return { falha: "falha_de_leitura" };
+  }
+}
+
 export async function GET(req: NextRequest) {
-  const [supabase, redis, waha, carimbo, backup, batimentoDoVigia, iaDasEmpresasNaSaude, numeroDeAvisos] =
+  const [supabase, redis, waha, carimbo, backup, batimentoDoVigia, iaDasEmpresasNaSaude, numeroDeAvisos, numerosPorQr] =
     await Promise.all([
       checkSupabase(),
       checkRedis(),
@@ -732,6 +777,7 @@ export async function GET(req: NextRequest) {
       lerBatimentoDoVigia(),
       lerIaDasEmpresas(),
       lerNumeroDeAvisos(),
+      lerNumerosPorQr(),
     ]);
 
   const verboso = req.nextUrl.searchParams.get("verbose") === "1" && segredoInternoConfere(req);
@@ -791,6 +837,10 @@ export async function GET(req: NextRequest) {
         // FORK MIA (MIA-406). Igual com e sem o segredo: dois booleanos e uma
         // data. `conectado: null` = desconhecido. Não entra no `status`.
         numero_de_avisos: avaliarNumeroDeAvisos(numeroDeAvisos),
+        // FORK MIA (MIA-440). Igual com e sem o segredo: só contagens e
+        // booleanos dos números por QR. `alerta: null` = desconhecido. Não
+        // entra no `status` (todo deploy deixa os números ~3 min fora).
+        canais: avaliarNumerosPorQr(numerosPorQr, new Date()),
         timestamp: new Date().toISOString(),
         checks,
       },

@@ -1985,7 +1985,7 @@ grant select, insert, update on table public.schema_baseline to service_role;
 -- é aquele que vale no dia a dia — este aqui serve ao banco que aplica as
 -- migrations uma a uma.
 insert into public.schema_baseline (id, migration_mais_nova, aplicado_em)
-values (1, '20261128120000_9177_indices_do_piso_ocioso', now())
+values (1, '20261201120000_9178_relogio_do_numero_fora', now())
 on conflict (id) do update
   set migration_mais_nova = excluded.migration_mais_nova,
       aplicado_em = now();
@@ -24515,6 +24515,64 @@ create index if not exists idx_mia_followup_enrollments_vencidas
 create index if not exists idx_mia_webhook_events_log_aceitas
   on public.webhook_events_log (provider, received_at)
   where status = 'received' and valid_signature;
+
+
+-- ─── 9178 · o relógio do número fora ───
+--
+-- FORK MIA (MIA-440). Espelho EXATO da migration 9178 (supabase/migrations-mia/), onde
+-- está o porquê inteiro (a linha `-- manifest:`). Duas colunas e um gatilho NOSSOS em
+-- `channel_sessions`; nos bancos que já os têm, o `if not exists` e o `drop trigger if
+-- exists` deixam tudo como está.
+--
+-- 9178 · o relógio do número fora
+--
+-- Coluna e gatilho NOSSOS (`mia_*`) numa tabela do upstream: estender, nunca
+-- redefinir (docs/FORK-MIA.md, regra 3). docs/fork/whatsapp-por-qr.md.
+
+alter table public.channel_sessions
+  add column if not exists mia_fora_desde timestamptz;
+
+alter table public.channel_sessions
+  add column if not exists mia_qr_no_episodio boolean not null default false;
+
+comment on column public.channel_sessions.mia_fora_desde is
+  'MIA (9178): quando o status saiu de WORKING. Nulo enquanto o numero esta de pe. Mantido pelo gatilho trg_mia_relogio_do_numero_fora; nao anda quando o status troca entre dois estados de fora (o laco STARTING/FAILED).';
+
+comment on column public.channel_sessions.mia_qr_no_episodio is
+  'MIA (9178): o numero mostrou QR (SCAN_QR_CODE) desde que saiu de WORKING. Volta a false quando ele volta.';
+
+create or replace function public.fn_mia_relogio_do_numero_fora()
+returns trigger
+language plpgsql
+set search_path = ''
+as $f$
+begin
+  if new.status = 'WORKING' then
+    new.mia_fora_desde := null;
+    new.mia_qr_no_episodio := false;
+    return new;
+  end if;
+  -- Abre, nunca move: o relógio é do episódio, não do status.
+  if new.mia_fora_desde is null then
+    new.mia_fora_desde := now();
+  end if;
+  if new.status = 'SCAN_QR_CODE' then
+    new.mia_qr_no_episodio := true;
+  end if;
+  return new;
+end
+$f$;
+
+comment on function public.fn_mia_relogio_do_numero_fora() is
+  'MIA (9178): o relogio do numero fora. WORKING fecha o relogio e limpa a marca do QR; qualquer outro status abre o relogio se estiver fechado (nunca o move); SCAN_QR_CODE acende a marca.';
+
+revoke all on function public.fn_mia_relogio_do_numero_fora() from public;
+revoke execute on function public.fn_mia_relogio_do_numero_fora() from anon, authenticated;
+
+drop trigger if exists trg_mia_relogio_do_numero_fora on public.channel_sessions;
+create trigger trg_mia_relogio_do_numero_fora
+  before insert or update of status on public.channel_sessions
+  for each row execute function public.fn_mia_relogio_do_numero_fora();
 
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
