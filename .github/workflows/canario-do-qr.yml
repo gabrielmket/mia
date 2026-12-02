@@ -1,0 +1,165 @@
+# O CANÁRIO DO QR: todo dia às 07h de Brasília, o WhatsApp ainda mostra QR para a
+# imagem do WAHA que a CI e a produção usam?
+#
+# ── Por que existe ──────────────────────────────────────────────────────────────
+#
+# Em 01/12/2026 o WhatsApp passou a recusar (405) a versão que a imagem
+# `devlikeapro/waha:latest-2026.7.2` anunciava: o QR sumiu, número novo deixou de
+# conectar, e quem avisou foi a parte 4 do e2e, vermelha em todo PR (MIA-448). O
+# aviso veio por acaso, dentro de PR, e só para a imagem da CI. Este canário
+# separa as duas coisas: testa fora de PR, todo dia, as duas imagens.
+#
+# ── O que testa ─────────────────────────────────────────────────────────────────
+#
+# A imagem é LIDA, não copiada (scripts/canario-do-qr.sh imagens):
+#   - a do `WAHA_IMAGE` do passo "Subir WAHA e o par Redis da VPS fresca" do e2e.yml;
+#   - o padrão do serviço `waha` da docker-compose.easypanel.yml
+#     (`${WAHA_IMAGE:-...}`). A produção pode sobrescrever `WAHA_IMAGE` no
+#     EasyPanel: o canário testa o PADRÃO DO ARQUIVO, não o que está no ar.
+# São testadas as duas quando forem diferentes. Quem troca a imagem num desses
+# arquivos não precisa mexer aqui. Se o formato mudar e a imagem não for achada,
+# fica vermelho dizendo onde procurou (nunca verde calado).
+#
+# Para cada imagem: sobe SÓ o WAHA, com a receita do passo do e2e.yml (NOWEB,
+# `WAHA_NOWEB_WA_VERSION=auto-web`, sem chave), cria a sessão e espera. Verde é a
+# sessão em `SCAN_QR_CODE` com o QR servido em /api/<sessão>/auth/qr; vermelho é
+# `FAILED`, ou 3 min sem QR. Uns 2 a 3 min de runner por imagem.
+#
+# `workflow_dispatch` aceita uma imagem: ensaio de uma tag nova antes de trocar.
+# Com imagem de entrada, só ela é testada e a issue não é tocada.
+#
+# ── O aviso ─────────────────────────────────────────────────────────────────────
+#
+# Na `main` (o `schedule`, ou `workflow_dispatch` sem imagem): vermelho abre ou
+# atualiza UMA issue, "Canário do QR: o WhatsApp recusou a imagem", com a imagem,
+# o estado e o link da rodada; verde depois de vermelho comenta e fecha. Na issue
+# vai só o estado: nada de log do WAHA, e o QR não sai do runner (nem em
+# artefato, nem no log: o corpo vai para /dev/null).
+#
+# ── O que NÃO faz ───────────────────────────────────────────────────────────────
+#
+# Não conecta conta, não lê sessão de número real, não guarda QR, não repete
+# sozinho quando fica vermelho e não mexe no e2e.yml nem na compose. A parte 4 do
+# e2e continua no PR.
+#
+# Este arquivo é SÓ do fork (o upstream não o tem). MIA-496.
+name: canario-do-qr
+
+on:
+  schedule:
+    # 07:00 em Brasília (10:00 UTC), todo dia.
+    - cron: "0 10 * * *"
+  workflow_dispatch:
+    inputs:
+      imagem:
+        description: "Imagem do WAHA para ensaiar (vazio: as do e2e.yml e da compose)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: canario-do-qr-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  imagens:
+    # O fork público de quem copiar este repositório herdaria o `schedule`. Só o
+    # nosso roda sozinho; nos outros, só quem pedir (`workflow_dispatch`).
+    if: github.event_name != 'schedule' || github.repository == 'gabrielmket/mia'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      lista: ${{ steps.ler.outputs.lista }}
+      erro: ${{ steps.ler.outputs.erro }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/workflows/e2e.yml
+            docker-compose.easypanel.yml
+            scripts/canario-do-qr.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Ler as imagens
+        id: ler
+        env:
+          CANARIO_IMAGEM: ${{ inputs.imagem }}
+        run: |
+          set -uo pipefail
+          if bash scripts/canario-do-qr.sh imagens > lista.json 2> erro.txt; then
+            echo "lista=$(cat lista.json)" >> "$GITHUB_OUTPUT"
+            echo "Imagens a testar:"; jq . lista.json
+          else
+            # O erro vai para a issue pelo job `avisar`: uma linha por arquivo.
+            { echo "erro<<FIM"; cat erro.txt; echo "FIM"; } >> "$GITHUB_OUTPUT"
+            while read -r linha; do echo "::error::$linha"; done < erro.txt
+            exit 1
+          fi
+
+  canario:
+    needs: imagens
+    name: canario (${{ matrix.origem }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.imagens.outputs.lista) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/canario-do-qr.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Subir o WAHA e esperar o QR (${{ matrix.imagem }})
+        env:
+          IMAGEM: ${{ matrix.imagem }}
+          CANARIO_ORIGEM: ${{ matrix.origem }}
+          CANARIO_RESULTADO: canario/resultado.json
+        run: bash scripts/canario-do-qr.sh testar "$IMAGEM"
+
+      - name: Guardar o veredito (sem QR, sem log)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: canario-do-qr-${{ strategy.job-index }}
+          path: canario/resultado.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  avisar:
+    needs: [imagens, canario]
+    # Só na `main` e sem imagem de entrada (ensaio não abre nem fecha issue). Roda
+    # no verde também: é ele que fecha a issue quando o vermelho passa.
+    if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.imagem == '')) && needs.imagens.result != 'cancelled' && needs.imagens.result != 'skipped' && needs.canario.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/canario-do-qr.sh
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v8
+        # Sem nenhum veredito (o leitor falhou), a issue diz o porquê em vez de
+        # o passo cair aqui.
+        continue-on-error: true
+        with:
+          pattern: canario-do-qr-*
+          path: canario
+
+      - name: Abrir, atualizar ou fechar a issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          IMAGENS_RESULT: ${{ needs.imagens.result }}
+          CANARIO_RESULT: ${{ needs.canario.result }}
+          ERRO_IMAGENS: ${{ needs.imagens.outputs.erro }}
+          CANARIO_RESULTADOS: canario
+          RODADA: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash scripts/canario-do-qr.sh avisar
