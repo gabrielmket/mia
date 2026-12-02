@@ -67,6 +67,12 @@ const ESCRITA_JUSTIFICADA: Record<string, string> = {
     "ou cria — e cria o rótulo `sincronizar-upstream` se faltar); é o único escopo de escrita " +
     "do workflow, que só dispara por `schedule`/`workflow_dispatch`, não roda código de PR, " +
     "não funde, não commita e não empurra — ver docs/FORK-MIA.md, regra 4",
+  // FORK: o upstream não tem este workflow (MIA-462).
+  "relogio-adiantado.yml::issues: write":
+    "mantém UMA issue rolante, \"Relógio adiantado: teste que vence\" (edita a aberta e comenta o link " +
+    "da rodada, ou cria — e cria o rótulo `relogio-adiantado` se faltar); só no job `avisar`, que não " +
+    "faz checkout, só roda na `main` por `schedule`/`workflow_dispatch` e escreve arquivo e nome do caso, " +
+    "nunca a mensagem do assert",
 };
 
 interface Workflow {
