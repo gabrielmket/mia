@@ -321,11 +321,84 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo: "revisar uma decisão do roteador numa conversa",
   },
   "ai/skills/[name]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
+  "channel-schedules": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
+  "channel-schedules/[id]": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
+  "channel-sessions": { classe: "credencial", motivo: "conectar um número novo por QR Code" },
+  "channel-sessions/[id]": {
+    classe: "credencial",
+    motivo: "excluir a conexão desliga o número no provedor: é o par de conectar",
+  },
+  "channel-sessions/[id]/acervo": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_canal"],
+  },
+  "channel-sessions/[id]/disabled": {
+    classe: "fica_na_tela",
+    motivo:
+      "pausar um número agora é operação do dia; a pausa agendada é ferramenta (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "channel-sessions/[id]/entrada": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_canal"],
+  },
+  "channel-sessions/[id]/name": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_canal"],
+  },
   "channel-sessions/[id]/pairing-code": {
     classe: "credencial",
     motivo: "conectar número por código",
   },
+  "channel-sessions/[id]/reconnect": { classe: "credencial", motivo: "reconectar um número caído" },
+  "channel-sessions/disabled": {
+    classe: "fica_na_tela",
+    motivo:
+      "pausar ou retomar vários números agora é operação do dia (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "channels/bot": { classe: "credencial", motivo: "token do robô e registro do webhook" },
+  "channels/graph-partner": {
+    classe: "credencial",
+    motivo: "token e segredo de assinatura do canal parceiro",
+  },
+  "channels/official": { classe: "credencial", motivo: "token da Meta do número oficial" },
+  "channels/official/coexistencia": {
+    classe: "credencial",
+    motivo:
+      "conectar o número pelo app da Meta (a chave da empresa é plataforma_ligar_coexistencia)",
+  },
   "channels/official/embedded-signup": { classe: "credencial", motivo: "conectar número oficial" },
+  "channels/partner": { classe: "credencial", motivo: "chave do provedor parceiro" },
+  "channels/partner/templates/media": {
+    classe: "fica_na_tela",
+    motivo:
+      "a imagem do cabeçalho do modelo sobe por upload (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "channels/partner/um-clique": {
+    classe: "credencial",
+    motivo: "conectar o número oficial com um clique, com verificação em duas etapas",
+  },
+  "channels/social": {
+    classe: "credencial",
+    motivo: "chave do intermediário social e autorização das contas de rede social",
+  },
+  "channels/templates": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_submeter_modelo_whatsapp"],
+  },
+  "channels/templates/criar": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_submeter_modelo_whatsapp"],
+  },
+  "channels/templates/media": {
+    classe: "fica_na_tela",
+    motivo:
+      "a imagem do cabeçalho do modelo sobe por upload (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "channels/templates/midia": {
+    classe: "fica_na_tela",
+    motivo:
+      "a amostra de mídia do modelo oficial é enviada por upload (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
   // Chat no site (v1.126). Fora do MCP até a MIA-498 decidir: o módulo nasce travado.
   "channels/webchat": { classe: "pendente", tarefa: "MIA-498" },
   "channels/webchat/girar": { classe: "credencial", motivo: "troca a chave do chat no site" },
@@ -516,7 +589,43 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   },
   "leads/[id]/win": { classe: "dia_a_dia", motivo: "dar um negócio como ganho" },
   "leads/import": { classe: "ferramenta", ferramentas: ["plataforma_importar_negocios"] },
+  "message-templates": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_respostas_prontas"],
+  },
+  "message-templates/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_respostas_prontas"],
+  },
+  "message-templates/[id]/midias": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_respostas_prontas"],
+  },
+  "message-templates/[id]/ordem": {
+    classe: "fica_na_tela",
+    motivo:
+      "mudar o lugar de uma resposta pronta que já existe é escolha de quem usa a tela; a ferramenta só põe as novas no topo (docs/fork/mcp-de-implantacao.md, 'O que chegou do upstream 1.87 e 1.88')",
+  },
+  "message-templates/importar": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_respostas_prontas"],
+  },
   messages: { classe: "dia_a_dia", motivo: "enviar mensagem na conversa" },
+  "messages/[id]": {
+    classe: "dia_a_dia",
+    motivo: "editar ou apagar uma mensagem que o atendente enviou",
+  },
+  "messages/[id]/forward": { classe: "dia_a_dia", motivo: "encaminhar uma mensagem" },
+  "messages/[id]/hide": {
+    classe: "dia_a_dia",
+    motivo: "esconder ou mostrar de novo uma mensagem na conversa",
+  },
+  "messages/[id]/reactions": { classe: "dia_a_dia", motivo: "reagir a uma mensagem" },
+  "messages/[id]/retry": { classe: "dia_a_dia", motivo: "reenviar uma mensagem que falhou" },
+  "messages/[id]/texto-retido": {
+    classe: "dia_a_dia",
+    motivo: "revelar numa conversa o texto que o contato apagou, com a trilha do clique",
+  },
   "settings/api-tokens": { classe: "credencial", motivo: "emite token de API" },
   "settings/api-tokens/[id]/revoke": { classe: "credencial", motivo: "revoga token de API" },
   "settings/assinatura": {
@@ -758,35 +867,13 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "campaigns/preview",
   "carteira/compras",
   "carteira/compras/[id]/conferir",
-  "channel-schedules",
-  "channel-schedules/[id]",
-  "channel-sessions",
-  "channel-sessions/[id]",
-  "channel-sessions/[id]/acervo",
-  "channel-sessions/[id]/ai-access",
-  "channel-sessions/[id]/disabled",
-  "channel-sessions/[id]/entrada",
-  "channel-sessions/[id]/groups",
+  "channel-sessions/[id]/ai-access", // pede decisão
+  "channel-sessions/[id]/groups", // pede decisão
   "channel-sessions/[id]/historico",
-  "channel-sessions/[id]/name",
   "channel-sessions/[id]/negocio-da-conversa",
-  "channel-sessions/[id]/reconnect",
-  "channel-sessions/disabled",
-  "channels/bot",
-  "channels/graph-partner",
-  "channels/graph-partner/templates",
-  "channels/official",
-  "channels/official/coexistencia",
-  "channels/partner",
-  "channels/partner/templates",
-  "channels/partner/templates/media",
-  "channels/partner/um-clique",
-  "channels/social",
-  "channels/templates",
-  "channels/templates/[id]",
-  "channels/templates/criar",
-  "channels/templates/media",
-  "channels/templates/midia",
+  "channels/graph-partner/templates", // pede decisão
+  "channels/partner/templates", // pede decisão
+  "channels/templates/[id]", // pede decisão
   "cobranca/area/cartao",
   "cobranca/area/dados-fiscais",
   "cobranca/area/nota-errada",
@@ -889,17 +976,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "message-template-groups",
   "message-template-groups/[id]",
   "message-template-groups/[id]/ordem",
-  "message-templates",
-  "message-templates/[id]",
-  "message-templates/[id]/midias",
-  "message-templates/[id]/ordem",
-  "message-templates/importar",
-  "messages/[id]",
-  "messages/[id]/forward",
-  "messages/[id]/hide",
-  "messages/[id]/reactions",
-  "messages/[id]/retry",
-  "messages/[id]/texto-retido",
   "metas",
   "metrics/atrito",
   "modulos/instalar",
@@ -920,8 +996,8 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "paineis/links/[id]",
   "people",
   "people/[id]",
-  "phone-numbers",
-  "phone-numbers/[id]",
+  "phone-numbers", // a voz não tem fiação no fork
+  "phone-numbers/[id]", // a voz não tem fiação no fork
   "pipelines",
   "pipelines/[id]",
   "pipelines/[id]/agent-mapping",
