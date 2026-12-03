@@ -261,6 +261,10 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   { rota: "app/api/v1/ai/cases/alerta/route.ts", espelho: "lib/implantacao/avisos-da-equipe.ts", impressao: "c84401f9d855a238" },
   // FORK MIA (MIA-469): o aviso de agendamento. O espelho segue o PUT: o grupo conferido no canal (confereGrupoDaConexao), as três portas (aviso, lembrete 9326, resumo 9434) numa transação só pela cópia do fork (9180), o ausente que não mexe no lembrete nem no resumo, a limpeza do memo do número interno e a auditoria agenda.aviso_whatsapp_configurado.
   { rota: "app/api/v1/agenda/aviso/route.ts", espelho: "lib/implantacao/avisos-da-equipe.ts", impressao: "fa91c7a723ba6c1e" },
+  // FORK MIA (MIA-562): o funil de cold call (upstream #3933). O espelho segue o POST (um funil só, o nome que não colide, os funis inteiros
+  // para o slug, as etapas e os motivos de perda de `lib/cold-call/regras.ts`, o funil desfeito se as etapas falham, `pipeline.created`) e o
+  // PATCH (o resto do `settings` fica, `cold_call.script_updated`). A trava do módulo pergunta também pela empresa, de propósito.
+  { rota: "app/api/v1/cold-call/route.ts", espelho: "lib/implantacao/cold-call.ts", impressao: "3666bd8f5563f8a0" },
 ];
 
 describe("a regra copiada: gatilhos de follow-up que têm motor", () => {
