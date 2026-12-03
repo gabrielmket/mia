@@ -48,9 +48,14 @@
  * grupo. O vigia de conexão atualiza o estado em minutos; a partir daí a reserva
  * assume sozinha.
  *
- * Função pura de propósito: os dois motores de passagem (Supabase e `pg`) e a
- * ação `notify_group` leem o banco cada um com a sua biblioteca, e a REGRA não
+ * Função pura de propósito: quem lê o banco (o envio do aviso da queda, por
+ * `destinoDoAviso`, e a tela do admin) usa cada um a sua consulta, e a REGRA não
  * pode ter duas cópias que divergem no dia em que uma mudar.
+ *
+ * MIA-487: a passagem de bastão não avisa mais o grupo (o caso aberto pela IA
+ * avisa pelo caminho do upstream, `lib/escalacao/`), e a ação `notify_group`
+ * ("Aviso no grupo") não usa mais o número da plataforma: exige o canal da
+ * própria empresa. Quem passa por aqui hoje é o aviso da queda.
  */
 import { entregaEmGrupo } from "@/lib/channels";
 import { STATUS_SAUDAVEL } from "@/lib/channels/health";

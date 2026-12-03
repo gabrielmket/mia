@@ -1,3 +1,5 @@
+import { ICONE_DESENHADO } from "@/lib/branding/icone";
+
 import { NOTIFY_KINDS, type NotifyKind } from "./kinds";
 import { areAlertsEnabled, getPermission } from "./permission";
 import { ensureNotifyServiceWorker } from "./service_worker";
@@ -52,7 +54,10 @@ export function emitNotification(input: EmitNotificationInput): void {
   const sound = input.sound ?? spec.sound;
   const body = truncateNotifyBody(input.body);
   const tag = input.tag ? `${spec.tagPrefix}:${input.tag}` : `${spec.tagPrefix}:${Date.now()}`;
-  const marca = absUrl("/icon");
+  // FORK MIA (MIA-445): o MESMO endereço com versão do ícone da aba
+  // (`ICONE_DESENHADO`). Com `/icon` cru, o navegador servia do cache o "D"
+  // do upstream no aviso mesmo depois de a aba já mostrar o símbolo da MIA.
+  const marca = absUrl(ICONE_DESENHADO);
   const icon = absUrl(input.icon || marca);
   const href = input.href ? absUrl(input.href) : "";
   const opts: NotificationOptions & { renotify?: boolean } = {
