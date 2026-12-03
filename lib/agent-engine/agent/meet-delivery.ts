@@ -16,7 +16,7 @@ import {
 } from "@/lib/agenda/meet-delivery";
 import { meetVideoUrl } from "@/lib/agenda/google/meet";
 import { textoDoCompromisso, type MotivoDaEntrega } from "@/lib/agenda/texto-do-compromisso";
-import { teamsVideoUrl } from "@/lib/agenda/microsoft/teams";
+import { teamsVideoUrl } from "@/lib/agenda-mia/microsoft/teams";
 import { normalizarIdioma, type Idioma } from "@/lib/i18n/idiomas";
 
 export function createMeetDeliveryHandler(deps: {

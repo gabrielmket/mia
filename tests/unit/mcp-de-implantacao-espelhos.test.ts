@@ -198,7 +198,8 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // Espelhado na .83 (upstream 1.85, 0663, #2331): as regras de atendimento POR NÚMERO (responsáveis, modo do número e destino padrão), na mesma gravação. A rota chama fn_set_channel_routing; o MCP chama a cópia do fork (9045), com o token como ator, e deixa a mesma auditoria routing.config_changed.
   // Relido na fusão da 1.116: grava também o prazo de espera pela IA do número (`ai_wait_minutes`, `fn_set_channel_ai_wait`). O espelho não mexe nele: nada a levar (fica para a tarefa do MCP).
   // Relido na fusão da 1.121: a rota passou a aceitar token `dsk_` (`resolveAuthDual`, `config:read`/`config:write`, papel admin) e o audit leva `actorApiTokenId`. Nenhuma regra de negócio mudou; o espelho entra pela plataforma, com a autorização dele: nada a levar.
-  { rota: "app/api/v1/settings/routing/channels/route.ts", espelho: "lib/implantacao/distribuicao-do-numero.ts", impressao: "9bce5f1a3fba488a" },
+  // Relido na fusão da 1.129 (9513, #5374): o PATCH aceita `sector_id` (a fila de entrada do número, só com o módulo Setores) e, quando vem, grava por `fn_set_channel_routing_with_sector`. Sem o campo a rota chama a mesma `fn_set_channel_routing` de antes e a fila gravada fica como está. O espelho não manda fila (o MCP não configura Setores): nada a levar; a fila está em "Falta no MCP" (docs/fork/mcp-de-implantacao.md).
+  { rota: "app/api/v1/settings/routing/channels/route.ts", espelho: "lib/implantacao/distribuicao-do-numero.ts", impressao: "a7ed51f60359dc27" },
   // Espelhado na .73 (upstream 1.70, #2079): quem fala, em negrito, na mensagem. O espelho confere com o mesmo assinaturaEntradaSchema e grava a mesma chave de settings.
   // Relido na .86 (upstream 1.88, #3318): `por_agente` (cada agente assina com o próprio nome), e o ausente mantém o gravado. O espelho ganhou `nome_de_cada_agente` e passou a manter o gravado quando o campo não vem.
   { rota: "app/api/v1/settings/assinatura/route.ts", espelho: "lib/implantacao/empresa.ts", impressao: "9802b14502f9d3fa" },
@@ -255,7 +256,10 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   { rota: "app/api/v1/metrics/funil/route.ts", espelho: "lib/implantacao/analise-do-funil.ts", impressao: "d3a61e7f7e14aecb" },
   // MIA-442 (upstream 1.119, 9410): a meta de vendas por vendedor da tela Metas. A ação é presa à sessão; o espelho
   // segue a sequência dela (tetos, vendedor membro ativo, ler a linha pela chave do índice parcial, atualizar ou inserir, a mesma trilha).
-  { rota: "app/actions/settings/definirMetaMensal.ts", espelho: "lib/implantacao/metas-por-vendedor.ts", impressao: "2e200239c675bc12" },
+  // Relido na fusão da 1.127 a 1.129 (#4796 e as correções das metas, MIA-550): a ação grava também a meta do funil e trata a corrida do
+  // índice único (23505: relê a linha nascida e a corrige, `crm_meta.updated`). Levado: a corrida e o `pipeline_id` na trilha. A meta do
+  // funil fica fora (cobertura da 1.128: nada a configurar na implantação); a do vendedor segue sem funil, como a ação exige.
+  { rota: "app/actions/settings/definirMetaMensal.ts", espelho: "lib/implantacao/metas-por-vendedor.ts", impressao: "a88000b54bccf393" },
   // MIA-442 (upstream 1.117, #4094): a cor por canal no aviso de mensagem nova (a mescla de `settings.notificacoes` e a trilha).
   { rota: "app/actions/settings/definirCorPorCanal.ts", espelho: "lib/implantacao/empresa.ts", impressao: "8e50d27f75b28b5c" },
   // FORK MIA (MIA-469): o aviso de caso. O espelho segue o PUT e o PATCH: a mesma conferência do modelo (carregarModeloDoAviso), a gravação pela cópia do fork (9180) com as recusas do RPC, o WhatsApp da equipe com a chave ausente que não mexe (#3935), a marca "Não enviar aviso de caso" pela mesma gravarMembrosSemAviso (só a marca não passa pelo RPC, como o PATCH) e as duas auditorias. O DELETE (remover o destinatário) fica na tela.

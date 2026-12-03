@@ -161,6 +161,13 @@ export const ADMIN_DESTINATIONS: readonly AdminDestination[] = [
     icon: CalendarBlank,
   },
   {
+    href: "/admin/microsoft",
+    label: "Agenda do Outlook",
+    description: "Aplicativo da Microsoft: cliente e segredo para a agenda",
+    group: "canais",
+    icon: CalendarBlank,
+  },
+  {
     href: "/admin/meta",
     label: "API Oficial (Meta)",
     description: "App da Meta: chave secreta e token do webhook do WhatsApp oficial",
@@ -251,7 +258,7 @@ export const ADMIN_DESTINATIONS: readonly AdminDestination[] = [
     icon: ShieldCheck,
   },
   {
-    href: "/admin/microsoft",
+    href: "/admin/microsoft-365",
     label: "Microsoft 365",
     description: "App da Microsoft para a agenda do Outlook e as reuniões do Teams",
     group: "canais",

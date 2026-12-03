@@ -30,7 +30,7 @@
  */
 import type { Queryable } from "../queue/queue";
 // FORK MIA (9015): o link do Teams é um "Link de vídeo" e também chega ao contexto da IA.
-import { teamsVideoUrl } from "@/lib/agenda/microsoft/teams";
+import { teamsVideoUrl } from "@/lib/agenda-mia/microsoft/teams";
 import { isoLocalComOffset, rotuloLocal } from "@/lib/tempo/agora";
 import { FUSO_PADRAO, fusoValido } from "@/lib/tempo/fusos";
 import { rotuloDoLocal } from "@/lib/agenda/locais";

@@ -50,6 +50,7 @@ const SEM_FILTRO: Record<string, string> = {
   "agenda-google-push": "sincronia com o Google Agenda: deliberadamente não gatilhada (spec §4)",
   "agenda-google-refresh": "renova token do Google Agenda: deliberadamente não gatilhado (spec §4)",
   "agenda-google-sync": "sincronia com o Google Agenda: deliberadamente não gatilhada (spec §4)",
+  "agenda-microsoft-sync": "só lê a ocupação do Outlook, como a sincronia do Google (spec §4)",
   "agent-dispatcher": "no-op permanente desde a convergência; não há o que filtrar",
   "canal-mudo-watcher": "só abre aviso na Central da própria org; sem custo nem saída",
   "case-stale-watcher": "só reabre aviso de caso na Central; sem custo nem saída",
@@ -86,13 +87,13 @@ const SEM_FILTRO: Record<string, string> = {
   // (`obrigacoes-avisos`) e, desde a .89, o motor do disparo de e-mail
   // (`email-marketing`, que filtra pelo status embutido e por `ehOperante` em
   // lib/email-marketing/motor.ts) USAM a régua e não estão aqui.
-  "agenda-microsoft-assinaturas":
+  "agenda-outlook-mia-assinaturas":
     "FORK MIA: renova a assinatura de avisos do Outlook, o par do agenda-google-refresh; deliberadamente não gatilhada (spec §4)",
-  "agenda-microsoft-push":
+  "agenda-outlook-mia-push":
     "FORK MIA: publica compromisso no Outlook, o par do agenda-google-push; deliberadamente não gatilhada (spec §4)",
-  "agenda-microsoft-refresh":
+  "agenda-outlook-mia-refresh":
     "FORK MIA: renova o token do Outlook, o par do agenda-google-refresh; deliberadamente não gatilhado (spec §4)",
-  "agenda-microsoft-sync":
+  "agenda-outlook-mia-sync":
     "FORK MIA: sincronia com o Outlook, o par do agenda-google-sync; deliberadamente não gatilhada (spec §4)",
   coexistencia:
     "FORK MIA: fecha o pedido da sincronização do app (contatos e histórico da própria empresa, prazo de 24 h da Meta); nada sai para cliente",

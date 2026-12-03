@@ -7,7 +7,7 @@
  *
  *   · `lib/followup/silence-sweep.ts`, `followup_flow_pointers`: o fluxo de
  *     silêncio depois da linha 1000 nunca era varrido;
- *   · `agenda-microsoft-sync`, `mia_agenda_microsoft_conexoes`: a conta do
+ *   · `agenda-outlook-mia-sync`, `mia_agenda_microsoft_conexoes`: a conta do
  *     Outlook depois da linha 1000 nunca tinha o catálogo relido nem as agendas
  *     lidas;
  *   · `contact-proposals-watcher`, `contact_field_proposals` e
@@ -55,11 +55,11 @@ vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
-vi.mock("@/lib/agenda/microsoft/calendar-executor", () => ({
+vi.mock("@/lib/agenda-mia/microsoft/calendar-executor", () => ({
   atualizarCatalogoMicrosoft: (...a: unknown[]) => h.catalogo(...a),
   lerCalendarioMicrosoft: vi.fn(async () => "ok"),
 }));
-vi.mock("@/lib/agenda/microsoft/sync-executor", () => ({
+vi.mock("@/lib/agenda-mia/microsoft/sync-executor", () => ({
   compromissoDoEventoMicrosoft: vi.fn(async () => null),
   reconciliarCompromissoMicrosoft: vi.fn(async () => "ok"),
 }));
@@ -73,7 +73,7 @@ vi.mock("@/lib/ai/rag/ingest/conversations", () => ({
   ingestConversationsBatch: (...a: unknown[]) => h.ingerir(...a),
 }));
 
-import { GET as agendaMicrosoft } from "@/app/api/v1/cron/agenda-microsoft-sync/route";
+import { GET as agendaMicrosoft } from "@/app/api/v1/cron/agenda-outlook-mia-sync/route";
 import { GET as propostasVencidas } from "@/app/api/v1/cron/contact-proposals-watcher/route";
 import { GET as conversasNaBase } from "@/app/api/v1/cron/kb-conversations-batch/route";
 import { GET as lancamentosRecorrentes } from "@/app/api/v1/cron/recurring-entries/route";
@@ -172,10 +172,10 @@ describe("sweep de silêncio lê os fluxos ativos inteiros (MIA-383)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// agenda-microsoft-sync
+// agenda-outlook-mia-sync (a nossa; o caminho antigo é do upstream desde a v1.129)
 // ---------------------------------------------------------------------------
 
-describe("agenda-microsoft-sync lê as conexões do Outlook inteiras (MIA-383)", () => {
+describe("agenda-outlook-mia-sync lê as conexões do Outlook inteiras (MIA-383)", () => {
   const USUARIO_ALFA = "ffffffff-0000-4000-b000-000000000001";
 
   /**
@@ -214,7 +214,7 @@ describe("agenda-microsoft-sync lê as conexões do Outlook inteiras (MIA-383)",
   it("a conta da Alfa, depois da linha 1000, tem o catálogo relido", async () => {
     const b = banco();
 
-    const res = await agendaMicrosoft(pedir("agenda-microsoft-sync"));
+    const res = await agendaMicrosoft(pedir("agenda-outlook-mia-sync"));
 
     expect(res.status).toBe(200);
     expect(h.catalogo).toHaveBeenCalledTimes(1);
@@ -225,7 +225,7 @@ describe("agenda-microsoft-sync lê as conexões do Outlook inteiras (MIA-383)",
   it("leitura cortada (mais de 20 páginas) falha fechada: 500, nenhuma conta lida", async () => {
     banco(CORTA_EM_10, 300);
 
-    const res = await agendaMicrosoft(pedir("agenda-microsoft-sync"));
+    const res = await agendaMicrosoft(pedir("agenda-outlook-mia-sync"));
 
     expect(res.status).toBe(500);
     expect(h.catalogo).not.toHaveBeenCalled();
@@ -234,7 +234,7 @@ describe("agenda-microsoft-sync lê as conexões do Outlook inteiras (MIA-383)",
   it("página ilegível no meio falha fechada: 500, nenhuma conta lida", async () => {
     banco(erroNaSegundaPagina("mia_agenda_microsoft_conexoes"));
 
-    const res = await agendaMicrosoft(pedir("agenda-microsoft-sync"));
+    const res = await agendaMicrosoft(pedir("agenda-outlook-mia-sync"));
 
     expect(res.status).toBe(500);
     expect(h.catalogo).not.toHaveBeenCalled();

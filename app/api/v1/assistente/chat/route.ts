@@ -30,7 +30,7 @@ import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 
-import { origemPublicaDoPedido } from "@/lib/agenda/microsoft/config";
+import { origemPublicaDoPedido } from "@/lib/agenda-mia/microsoft/config";
 import { requestTurnDeps } from "@/lib/agent-engine/agent/request-deps";
 import { getRequestPool } from "@/lib/agent-engine/db/request-pool";
 import { LlmNotConfiguredError } from "@/lib/agent-engine/edge/llm/credentials";
