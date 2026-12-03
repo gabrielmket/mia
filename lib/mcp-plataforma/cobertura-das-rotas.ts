@@ -406,6 +406,37 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "dia_a_dia",
     motivo: "ligar para um contato agora, pelo trunk SIP: ato do atendimento",
   },
+  // MIA-547: a lista de exclusão, só PÔR (POST). Tirar (`campaign-suppressions/[id]`) segue
+  // "pede decisão": quem pediu para sair não volta pelo MCP.
+  "campaign-suppressions": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_excluir_das_campanhas", "plataforma_ver_campanhas_de_whatsapp"],
+  },
+  // MIA-547: os textos salvos (os modelos de campanha): criar, reescrever e tirar da lista.
+  "campaign-templates": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_campanhas_de_whatsapp", "plataforma_ver_campanhas_de_whatsapp"],
+  },
+  "campaign-templates/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_campanhas_de_whatsapp"],
+  },
+  // MIA-547: o RASCUNHO (POST e PATCH). O PATCH da rota aceita mudar o ritmo de uma campanha
+  // em andamento; o MCP só edita rascunho. Disparar, pausar e cancelar (`campaigns/[id]/[acao]`)
+  // seguem "pede decisão".
+  campaigns: {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_campanhas_de_whatsapp", "plataforma_ver_campanhas_de_whatsapp"],
+  },
+  "campaigns/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_campanhas_de_whatsapp"],
+  },
+  // MIA-547: a prévia do público, que não grava (`previa` da ferramenta de ver).
+  "campaigns/preview": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_ver_campanhas_de_whatsapp"],
+  },
   "channel-schedules": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
   "channel-schedules/[id]": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
   "channel-sessions": { classe: "credencial", motivo: "conectar um número novo por QR Code" },
@@ -1290,14 +1321,8 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "cadencias/[id]", // pede decisão
   "cadencias/[id]/inscricoes", // pede decisão
   "cadencias/configuracao", // lacuna
-  "campaign-suppressions", // lacuna
   "campaign-suppressions/[id]", // pede decisão
-  "campaign-templates", // lacuna
-  "campaign-templates/[id]", // lacuna
-  "campaigns", // lacuna
-  "campaigns/[id]", // lacuna
   "campaigns/[id]/[acao]", // pede decisão
-  "campaigns/preview", // lacuna (não grava: é a prévia, por POST)
   "carteira/compras", // pede decisão
   "carteira/compras/[id]/conferir", // pede decisão
   "channel-sessions/[id]/ai-access", // pede decisão
