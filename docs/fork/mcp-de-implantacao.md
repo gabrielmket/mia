@@ -268,6 +268,7 @@ e `plataforma_revogar_link_do_dono`. As quatro da .76 são
 | `plataforma_ver_conversas_do_mes` | as CONVERSAS de um cliente num mês do calendário, no fuso da empresa (MIA-103), por quem respondeu: `agente` (só o agente de IA), `equipe` (uma pessoa respondeu) e `sem_resposta`, sempre os três; o total, a taxa de resolvidas pelo agente e o tempo até a primeira resposta do agente e da equipe em segundos (metade e 9 em 10). `por_canal: true` repete os três dentro de cada canal. É o motor dos relatórios (`fn_mia_relatorio`, fonte "conversas", agrupada por "quem"), a mesma conta do painel "Atendimento: agente e equipe" e do montador; cada conversa conta pelo dia em que o cliente escreveu. Sem `mes`, o mês corrente até hoje; mês que ainda não começou é recusado. Nada de conversa, contato ou pessoa da equipe | leitura |
 | `plataforma_ver_email_marketing` | o RETRATO do e-mail marketing (.89): módulo, Amazon ligada no servidor (só sim ou não, nunca a chave), o domínio e os seis registros com o que falta, os remetentes, o "responder para", o rodapé, o ritmo e a janela, o degrau do aquecimento, a saúde dos 30 dias, o preço por e-mail (desde a .95, com a origem: definido à mão, o plano ou o padrão), o saldo, a supressão, os textos de consentimento, os segmentos, os modelos e as PENDÊNCIAS para o primeiro envio | leitura |
 | `plataforma_ver_campanhas_de_email` | as campanhas de e-mail (.89): situação, por que pausou, o andamento e, com `campanha_id`, os resultados (entregues, aberturas como estimativa, cliques únicos sem robô, descadastros, rejeições, reclamações, cobrado e cliques por link) | leitura |
+| `plataforma_ver_campanhas_de_whatsapp` | (MIA-547) as campanhas de WhatsApp de um cliente (`GET /api/v1/campaigns`): estado (só o `rascunho` é editável pelo MCP), número, texto ou modelo, base legal, ritmo e a lista preparada; os textos salvos (`GET /api/v1/campaign-templates`); e a lista de exclusão (`GET /api/v1/campaign-suppressions`), só com os 4 últimos dígitos. Com `previa` (por `campanha` ou por `publico`, com `texto`), a prévia do público pela mesma conta da preparação (`preverAudiencia`, `POST /api/v1/campaigns/preview`): total, elegíveis, excluídos e o motivo de cada exclusão. Não grava e não traz nome de contato (a amostra da tela fica de fora). Sem o Broadcast contratado, responde `broadcast_contratado: false` | leitura |
 | `plataforma_ver_links_do_dono` | os links para o dono do negócio de um cliente: para quem, o endereço, a situação (ativo, vencido, revogado), os painéis, o período, se mostra valores, a validade, o último acesso e quantos acessos | leitura |
 | `plataforma_contar_negocios` | (upstream 1.117, MIA-67) quantos negócios um cliente tem, por funil, etapa (nome ou id) e situação: o total e, sem filtro de situação, o total aberto, ganho e perdido. Só números, pela porta do `crm_count_leads` (`countLeadsHandler`): o negócio de contato pessoal não conta | leitura |
 | `plataforma_ver_conexoes_do_mcp` | (upstream 1.117, 9390, MIA-67) os aplicativos conectados ao MCP da empresa pelo OAuth: o nome que o aplicativo declarou, o host para onde o acesso foi entregue, a situação (ativa, revogada, vencida), o acesso (`ler` ou `ler_e_alterar`), o papel gravado no token, quem autorizou, o nome na tela de API Tokens e o último uso. Nada do token nem do refresh; os tokens colados à mão não aparecem | leitura |
@@ -477,6 +478,48 @@ envio para pessoas (o aceite importado é o que prova o consentimento), e
 `criar_campanha_de_email` manda e-mail pelo domínio do cliente (o teste, só para a
 equipe). A área nova do checklist (`email_marketing`, em `plataforma_ver_implantacao`) é
 opcional sem o módulo e nunca conta o envio como pendência do implantador.
+
+### As campanhas de WhatsApp em rascunho (MIA-547)
+
+Seis rotas que a catraca do MCP (`lib/mcp-plataforma/cobertura-das-rotas.ts`) marcava como
+lacuna ganharam ferramenta (dívida 25, item K): `campaigns` (POST) e `campaigns/[id]` (PATCH),
+`campaign-templates` (POST) e `campaign-templates/[id]` (PATCH e DELETE),
+`campaign-suppressions` (POST) e `campaigns/preview` (POST, não grava). As operações moram em
+`lib/implantacao/campanhas-de-whatsapp.ts`, sobre as mesmas funções das rotas
+(`criarCampanhaSchema`, `editarCampanhaSchema`, `lerModoDoCanal`, `decidirConteudo`,
+`decidirVelocidade`, `gravarPool`, `preverAudiencia`, `hashDoEndereco`), e as seis rotas estão no
+teste dos espelhos. A prova está em `tests/unit/mcp-de-implantacao-campanhas-de-whatsapp.test.ts`.
+
+**O MCP nunca dispara.** Ele monta o rascunho; preparar a lista, iniciar, agendar, pausar,
+retomar, cancelar, duplicar e testar (`campaigns/[id]/[acao]`) são de uma pessoa da empresa, na
+tela (Broadcast › Número por QR, `/app/campaigns/[id]`). Nenhuma das seis rotas agenda envio: o
+agendamento é a ação `agendar` da `[acao]`.
+
+**A porta do módulo.** No fork, as rotas de campanha ficam atrás do Broadcast contratado (módulo
+`disparador`, `QR_EXIGE_O_MODULO` em `lib/broadcast/canais-do-disparo.ts`). O MCP faz a mesma
+pergunta, com as mesmas funções (`moduloExigidoPeloRecurso` e `moduloLiberado`): sem o módulo,
+escrever e a prévia recusam ensinando a liberar com `plataforma_liberar_modulo`.
+
+| ferramenta | operação | o que faz | reexecução |
+|---|---|---|---|
+| `plataforma_garantir_campanhas_de_whatsapp` | `implantar_configuracao` | `campanhas`: o RASCUNHO pelo nome, com `numero` (nome, telefone ou id), `texto` (número por QR) ou `modelo` aprovado (número oficial), `base_legal` (consentimento, ou interesse_legitimo com `referencia_lia`), `publico` (o recorte da tela), o ritmo (intervalo, janela, tetos, `velocidade`, `dividir_em_baloes`), `numeros_extras` do rodízio e `funil`, `etapa` e `agente` de quem responder. As recusas de conteúdo e de velocidade são as da rota, com a frase da tela (rápida e broadcast só com modelo; modelo no QR e texto no oficial recusados). Campanha fora do rascunho é recusada, inclusive o ritmo. `textos_salvos` (os modelos de campanha) pelo nome e `tirar_textos_salvos`. Na demonstração o rascunho é recusado com a frase da trava (não há número); os textos salvos valem | pelo nome (sem acento e sem caixa); dois rascunhos de mesmo nome pedem o `id`; igual é `ja_estava`, sem escrita nem trilha |
+| `plataforma_excluir_das_campanhas` | `implantar_configuracao` | põe telefones na lista de exclusão das campanhas (hash do telefone, os 4 últimos dígitos, `source: manual`, o contato conferido na organização) com a trilha `campaign.suppression_added` sem o telefone. Até 200 por chamada | pelo hash: o mesmo telefone, escrito de outro jeito, é `ja_estava` |
+
+A trilha é a da tela: `campaign.created` ao criar (com `via: mcp_plataforma`), nada ao editar o
+rascunho (como na rota), e `campaign.suppression_added` ao pôr na lista.
+
+Falta no MCP (cada item com o motivo):
+
+- disparar, pausar, retomar, cancelar, duplicar e testar (`campaigns/[id]/[acao]`): mudam o envio
+  e falam com contatos. Continuam "pede decisão";
+- o ritmo de uma campanha que já saiu do rascunho: a rota aceita (para desacelerar uma campanha em
+  andamento), o MCP não. Só o rascunho se edita pelo MCP;
+- tirar número da lista de exclusão (`campaign-suppressions/[id]`, DELETE): quem pediu para sair
+  não volta pelo MCP. Continua "pede decisão";
+- a campanha de e-mail das Campanhas do upstream (`canal: email`, módulo `campanha_por_email`): o
+  e-mail do fork é o e-mail marketing (`plataforma_criar_campanha_de_email`);
+- a área no checklist `plataforma_ver_implantacao`: campanha não é passo obrigatório da
+  implantação, e a área do e-mail marketing já cobre o disparo opcional.
 
 ### A cobrança da jornada de assinatura (.90)
 
@@ -746,7 +789,9 @@ Ficou de fora desta fusão, por decisão:
   MEMBRO gerente da empresa ou token dela, e a programação depende das agendas Google de
   cada pessoa. O MCP cria o serviço em rascunho e a pessoa programa e ativa na tela;
 - a CAMPANHA pelo número oficial com modelo aprovado (0710) e a saída configurável da
-  prospecção (0705): são campanhas, operação do dia a dia, e o MCP não monta campanha;
+  prospecção (0705): são campanhas, operação do dia a dia, e o MCP não monta campanha
+  (mudou na MIA-547: o RASCUNHO de campanha de WhatsApp, com o modelo aprovado conferido no
+  número, entrou em `plataforma_garantir_campanhas_de_whatsapp`; disparar segue na tela);
 - a RESPOSTA PRONTA de ÁUDIO (#2833): o MCP segue recebendo imagens; o áudio sobe pela
   tela (Respostas rápidas), que confere os bytes;
 - o nome e o "responder para" do e-mail das automações (Configurações › Marca, #3312):
