@@ -121,7 +121,7 @@ type Cenario = Awaited<ReturnType<typeof preparar>>;
 
 type Item = Record<string, unknown>;
 /** As duas listas item a item ficam ditas (o resto da resposta é lido campo a campo). */
-type Resposta = Record<string, unknown> & { campanhas: Item[]; textos_salvos: Item[] };
+type Resposta = Record<string, unknown> & { campanhas: Item[]; textos_salvos: Item[]; tirados?: Item[] };
 
 async function ok(c: Cenario, nome: string, args: Record<string, unknown>): Promise<Resposta> {
   const r = await c.mcp.chamar(nome, { organization_id: ORG, ...args });
