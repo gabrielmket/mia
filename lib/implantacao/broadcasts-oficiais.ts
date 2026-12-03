@@ -114,6 +114,18 @@ export interface ItemDoBroadcast {
   [extra: string]: unknown;
 }
 
+/**
+ * O que criar e editar devolvem, antes de ganhar posição e nome. Não sai de
+ * `Omit<ItemDoBroadcast, ...>`: sobre a assinatura de índice, o `Omit` apaga
+ * o `desfecho` obrigatório.
+ */
+interface DesfechoDoRascunho {
+  desfecho: ItemDoBroadcast["desfecho"];
+  id?: string;
+  mudancas?: string[];
+  [extra: string]: unknown;
+}
+
 // ---------------------------------------------------------------------------
 // leituras
 // ---------------------------------------------------------------------------
@@ -331,7 +343,7 @@ async function criarRascunho(
   item: BroadcastPedido,
   refs: Referencias,
   ctx: Contexto,
-): Promise<Omit<ItemDoBroadcast, "posicao" | "nome">> {
+): Promise<DesfechoDoRascunho> {
   if (!item.modelo) {
     throw new Recusa(
       "diga o `modelo` (nome e idioma de um modelo aprovado da Meta): o disparo oficial só sai com modelo aprovado. " +
@@ -427,7 +439,7 @@ async function editarRascunho(
   atual: LinhaDoDisparo,
   item: BroadcastPedido,
   refs: Referencias,
-): Promise<Omit<ItemDoBroadcast, "posicao" | "nome">> {
+): Promise<DesfechoDoRascunho> {
   if (item.valores_fixos !== undefined && !mesmoConteudo(item.valores_fixos, atual.valores_padrao ?? {})) {
     throw new Recusa(
       `os valores fixos de «${atual.nome}» não se editam (a tela também não edita). Tire o rascunho com \`tirar\` e crie de novo com os valores novos.`,

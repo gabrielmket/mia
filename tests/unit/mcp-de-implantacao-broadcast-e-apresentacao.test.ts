@@ -124,10 +124,14 @@ async function preparar(opcoes: Opcoes = {}, operacoes: string[] = TODAS_AS_OPER
 }
 type Cenario = Awaited<ReturnType<typeof preparar>>;
 
-async function ok(c: Cenario, nome: string, args: Record<string, unknown>) {
+type Item = Record<string, unknown>;
+/** As listas item a item ficam ditas (o resto da resposta é lido campo a campo). */
+type Resposta = Record<string, unknown> & { broadcasts: Item[]; tirar: Item[]; itens: Item[]; produtos: Item[] };
+
+async function ok(c: Cenario, nome: string, args: Record<string, unknown>): Promise<Resposta> {
   const r = await c.mcp.chamar(nome, { organization_id: ORG, ...args });
   expect(r.erro, `${nome}: ${r.texto}`).toBe(false);
-  return r.dados as Record<string, unknown> & Record<string, Array<Record<string, unknown>>>;
+  return r.dados as Resposta;
 }
 
 async function recusa(c: Cenario, nome: string, args: Record<string, unknown>) {
