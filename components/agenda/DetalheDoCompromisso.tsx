@@ -1,7 +1,7 @@
 "use client";
 import { MeetDoCompromisso, type MeetingDetail } from "./MeetDoCompromisso";
 import { SincronizacaoDoCompromisso, type SyncDetail } from "./SincronizacaoDoCompromisso";
-// FORK MIA (9014/9015): o bloco do Outlook (docs/fork/agenda-microsoft.md).
+// FORK MIA (9015): o bloco do Teams (docs/fork/agenda-microsoft.md).
 import { BlocosDoOutlook } from "./microsoft/BlocosDoOutlook";
 import type { OutlookDoCompromisso } from "@/lib/agenda-mia/compromisso-no-outlook";
 import { useState } from "react";
@@ -159,7 +159,7 @@ export function DetalheDoCompromisso({
         <SheetHeader>
           <SheetTitle>{a?.title ?? t("Compromisso")}</SheetTitle>
         </SheetHeader>
-        {a?.microsoft?.publicado ? null : a?.google_sync && (
+        {a?.google_sync && (
           <SincronizacaoDoCompromisso
             key={a.id}
             id={a.id}

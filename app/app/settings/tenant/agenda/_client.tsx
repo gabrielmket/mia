@@ -492,19 +492,12 @@ export function TiposDeAgendamentoClient({
   podeLigarClientePelaAgenda,
   colegasPodemMexerNaAgendaLigado,
   podeMudarAgendaDosColegas,
-  agendasConectadas,
   teams,
   meetAbertoLigado,
   podeMudarMeetAberto,
 }: {
   /** FORK MIA (9015): o "Microsoft Teams" como local (docs/fork/agenda-microsoft.md, 3.6). */
   teams?: TeamsNosTipos;
-  /**
-   * FORK MIA (9011): "Suas agendas" com Google e Outlook juntos, quando a
-   * instalação tem a Microsoft (docs/fork/agenda-microsoft.md). Sem ela, vale o
-   * `AgendasConectadas` de sempre.
-   */
-  agendasConectadas?: React.ReactNode;
   tiposIniciais: TipoRow[];
   canais?: CanalParaLembrete[];
   erroCanais?: string | null;
@@ -1054,9 +1047,7 @@ export function TiposDeAgendamentoClient({
           </li>
         ))}
       </ul>
-      {/* FORK MIA (9011): "Suas agendas" com Google e Outlook juntos, quando há Microsoft. */}
-      {podeConfigurarGoogle && <details className="rounded-lg border border-border bg-surface p-4"><summary className="cursor-pointer font-semibold">{agendasConectadas ? t("Contas e calendários") : t("Contas e calendários Google")}</summary><div className="mt-4">{agendasConectadas ?? <AgendasConectadas />}</div></details>}
-      {/* A agenda do Outlook do UPSTREAM (v1.129, só a ocupação): aparece só com o app dele cadastrado em /admin/microsoft ou conta já conectada por ela. */}
+      {podeConfigurarGoogle && <details className="rounded-lg border border-border bg-surface p-4"><summary className="cursor-pointer font-semibold">{t("Contas e calendários Google")}</summary><div className="mt-4"><AgendasConectadas /></div></details>}
       {podeConfigurarGoogle && outlook && <details className="rounded-lg border border-border bg-surface p-4"><summary className="cursor-pointer font-semibold">{t("Contas e calendários do Outlook")}</summary><div className="mt-4"><AgendasDoOutlook configurado={outlook.configurado} /></div></details>}
       <details className="rounded-lg border border-border bg-surface p-4"><summary className="cursor-pointer font-semibold">{t("Regras gerais da agenda")}</summary><div className="mt-4 space-y-4">
         <TituloDaAgenda tituloInicial={tituloDaAgenda} podeEditar={podeEditar}/>
