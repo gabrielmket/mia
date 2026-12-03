@@ -16,6 +16,7 @@ import { lerTextoDoAvisoForaDoHorario } from "@/lib/agent-engine/agent/aviso-for
 import { horarioGravadoDe, temHorarioDaIaDeclarado } from "@/lib/agent-engine/agent/horario-da-ia";
 import { janelaDeRespostaDe, retratoDoHorarioDaIa } from "@/lib/implantacao/horario-da-ia";
 import { LEAD_STAGES } from "@/lib/agent-engine/agent/lead-state";
+import { tituloDaAgenda } from "@/lib/agenda/apresentacao";
 import { CATEGORIAS_DE_TIPO, LOCAIS_DE_TIPO } from "@/lib/agenda/tipos-de-agendamento";
 import { DIRECOES_DO_SILENCIO } from "@/lib/automation/gatilhos-de-tempo";
 import { escolherVersoesDaTela } from "@/lib/ai/agents/versoes-da-tela";
@@ -797,7 +798,7 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
     description:
       "O conteúdo do que já está configurado num cliente, por seção: `etiquetas` (o vocabulário com as cores), `memoria` (as regras da casa e as anotações), " +
       "`conhecimento` (os materiais e a situação da indexação), `followups` (os fluxos e se estão publicados), `automacoes` (as regras, com gatilho e ações), " +
-      "`agenda` (os tipos de agendamento, com os lugares e a capacidade de cada serviço, a lista de espera e a jornada de cada pessoa), `equipe` (membros com id, e-mail e a tela inicial de cada um, convites, os setores de atendimento com id e nome, e a tela inicial da empresa com as opções), `canais` (os números com id e situação), " +
+      "`agenda` (os tipos de agendamento, com os lugares e a capacidade de cada serviço, a lista de espera, a jornada de cada pessoa e o título da tela Agenda), `equipe` (membros com id, e-mail e a tela inicial de cada um, convites, os setores de atendimento com id e nome, e a tela inicial da empresa com as opções), `canais` (os números com id e situação), " +
       "`atendimento` (a distribuição, o freio do passo \"a IA decide\", o aviso de transferência à equipe, a Operação do dia e a cor de cada canal no aviso de mensagem nova), `mensagens` (respostas prontas e modelos oficiais), " +
       "`modelos_aprovados` (os modelos APROVADOS da Meta de cada número, com idioma, categoria e variáveis, se servem ao lembrete da agenda e ao aviso à equipe, e o modelo escolhido no aviso à equipe), " +
       "`planos_de_tarefa` (as sequências de tarefa com os passos), `fontes_de_formulario` (destino, perguntas, endereço de captação e a autorização de IA, sem o segredo), " +
@@ -960,6 +961,8 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
           })),
           // Upstream 1.105 (9235): módulo opcional; os prazos são da empresa.
           lista_de_espera: await lerListaDeEspera(c.admin, org.settings),
+          // FORK MIA (MIA-539): o título da tela Agenda (null = «Agendamentos»).
+          titulo_da_agenda: tituloDaAgenda(org.settings),
           jornadas: ((jornadas ?? []) as Array<{ user_id: string; is_available: boolean; capacity: number; schedule: { timezone?: string; windows?: Array<{ dow: number; start: string; end: string }> } | null }>).map((j) => ({
             pessoa: membros.find((m) => m.user_id === j.user_id)?.email ?? j.user_id,
             disponivel: j.is_available,
