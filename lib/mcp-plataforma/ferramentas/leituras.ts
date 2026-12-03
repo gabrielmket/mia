@@ -858,17 +858,18 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
           .order("updated_at", { ascending: false })
           .limit(20);
         if (erroDasArquivadas) throw new Error(`não consegui ler as anotações arquivadas: ${erroDasArquivadas.message}`);
-        type Anotacao = { id: string; title: string; body: string; source: string; valid_until: string | null; updated_at: string };
+        type Ativa = { id: string; title: string; body: string; source: string; valid_until: string | null };
+        type Arquivada = { id: string; title: string; source: string; valid_until: string | null; updated_at: string };
         r.memoria = {
           documento: documento ? { versao: documento.versao, conteudo: documento.conteudo } : null,
-          anotacoes: ((data ?? []) as Anotacao[]).map((a) => ({
+          anotacoes: ((data ?? []) as Ativa[]).map((a) => ({
             id: a.id,
             titulo: a.title,
             corpo: a.body,
             origem: a.source,
             valido_ate: a.valid_until ?? null,
           })),
-          anotacoes_arquivadas: ((arquivadas ?? []) as Anotacao[]).map((a) => ({
+          anotacoes_arquivadas: ((arquivadas ?? []) as Arquivada[]).map((a) => ({
             id: a.id,
             titulo: a.title,
             origem: a.source,
