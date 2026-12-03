@@ -19,6 +19,9 @@ export const DICIONARIO_DA_AGENDA_MICROSOFT: Record<string, { es: string }> = {
 
   // Microsoft Teams
   "Microsoft Teams": { es: "Microsoft Teams" },
+  "O Microsoft Teams ainda não está disponível como local de atendimento. Escolha outro local.": {
+    es: "Microsoft Teams todavía no está disponible como lugar de atención. Elige otro lugar.",
+  },
   "O link do Teams é criado sozinho quando o compromisso vai para uma agenda do Outlook que permite Teams, e é enviado ao cliente pelo WhatsApp quando a IA marca. Quem atende este tipo precisa ter o Outlook como destino.": {
     es: "El enlace de Teams se crea solo cuando el compromiso va a una agenda de Outlook que permite Teams, y se envía al cliente por WhatsApp cuando la IA agenda. Quien atiende este tipo necesita tener Outlook como destino.",
   },

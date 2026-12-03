@@ -712,8 +712,10 @@ assistente usa, mudou para `lib/http/origem-publica-do-pedido.ts`.
   que suspende os módulos de toda instalação.
 - **O Teams**, com o portão `TEAMS_NOS_TIPOS_LIGADO = false` em `lib/agenda-mia/tipos-com-teams.ts`:
   a opção "Microsoft Teams" não aparece nos tipos (já não aparecia, porque dependia do nosso app
-  cadastrado). Tipo que já era Teams continua rotulado, e o bloco do Teams no detalhe do compromisso
-  continua lendo `mia_agenda_microsoft_compromissos`.
+  cadastrado), e o `POST /api/v1/agenda/tipos` recusa `location_kind: "microsoft_teams"` com 422,
+  antes de tocar no banco (o `PATCH` já recusava pelo Zod do upstream). Tipo que já era Teams continua
+  rotulado, e o bloco do Teams no detalhe do compromisso continua lendo
+  `mia_agenda_microsoft_compromissos`.
 - **As seis ações de auditoria nossas** (`agenda.microsoft.{catalogo_atualizado,
   renovacao_executada,publicacao_executada,assinaturas_executadas,decisao_registrada}` e
   `agenda.selecao_atualizada`), declaradas sem quem as grave, porque o nome pode estar no histórico.

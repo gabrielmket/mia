@@ -14,7 +14,8 @@
  *   1. nenhum arquivo de `app/`, `lib/`, `components/` ou `hooks/` cita as nossas
  *      tabelas da conexão, as rotas dela ou as rotinas dela;
  *   2. o agendador não chama rotina `agenda-outlook-mia-`;
- *   3. o portão do Teams está desligado, e a tela de tipos não oferece a opção.
+ *   3. o portão do Teams está desligado, a tela de tipos não oferece a opção e
+ *      a API de tipos recusa criar tipo Teams.
  *
  *     NODE_ENV=test npx vitest run tests/unit/agenda-outlook-uma-base.test.ts
  */
@@ -102,5 +103,57 @@ describe("o Teams fica desligado até estender a publicação do upstream", () =
     // A tela só soma a opção quando `disponivel` é verdadeiro.
     const tela = readFileSync(join(RAIZ, "app", "app", "settings", "tenant", "agenda", "_client.tsx"), "utf8");
     expect(tela).toContain("[...LOCAIS, ...(teams?.disponivel ? [OPCAO_DO_TEAMS] : [])]");
+  });
+
+  it("a API recusa criar tipo Teams com 422, antes de tocar no banco (o PATCH já recusa pelo Zod)", async () => {
+    vi.resetModules();
+    const tabelas: string[] = [];
+    vi.doMock("@/lib/impersonate/support", () => ({ requireSupportWrite: async () => null }));
+    vi.doMock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
+    vi.doMock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+    vi.doMock("@/lib/agenda/consulta", () => ({ listaTiposDeAtendimento: vi.fn() }));
+    vi.doMock("@/lib/supabase/admin", () => ({
+      createAdminClient: () => ({
+        from: (tabela: string) => {
+          tabelas.push(tabela);
+          throw new Error(`a recusa do Teams tocou em ${tabela}`);
+        },
+      }),
+    }));
+    vi.doMock("@/lib/auth/require-role", () => ({
+      requireRole: async () => ({
+        ok: true,
+        user: {
+          id: "11111111-1111-4111-8111-111111111111",
+          email: "gestor@example.com",
+          full_name: null,
+          avatar_url: null,
+          is_platform_admin: false,
+          idioma: "es",
+          organizations: [{ organization_id: "22222222-2222-4222-8222-222222222222", organization_name: "Org", role: "manager" }],
+        },
+        org: { orgId: "22222222-2222-4222-8222-222222222222", name: "Org", role: "manager" },
+      }),
+    }));
+    const { NextRequest } = await import("next/server");
+    const { POST } = await import("@/app/api/v1/agenda/tipos/route");
+
+    const res = await POST(
+      new NextRequest("http://localhost/api/v1/agenda/tipos", {
+        method: "POST",
+        body: JSON.stringify({ name: "Reunião", category: "reuniao", duration_minutes: 30, location_kind: "microsoft_teams" }),
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    expect(res.status).toBe(422);
+    const corpo = (await res.json()) as { error: { code: string; message: string } };
+    expect(corpo.error.code).toBe("validation_failed");
+    // A frase passa pelo dicionário: quem opera em espanhol recebe em espanhol.
+    expect(corpo.error.message).toBe("Microsoft Teams todavía no está disponible como lugar de atención. Elige otro lugar.");
+    expect(tabelas).toEqual([]);
+    for (const m of ["@/lib/impersonate/support", "@/lib/audit", "@/lib/supabase/server", "@/lib/agenda/consulta", "@/lib/supabase/admin", "@/lib/auth/require-role"]) {
+      vi.doUnmock(m);
+    }
   });
 });
