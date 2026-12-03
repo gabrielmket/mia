@@ -302,7 +302,7 @@ export async function configurarEmpresa(
         c.orgId,
         (settings) => {
           if (!modoMudou && !art15Mudou) return null;
-          const novo = { ...settings, ...(modoMudou ? { modo_de_venda: d.modo_de_venda } : {}) };
+          const novo: Record<string, unknown> = { ...settings, ...(modoMudou ? { modo_de_venda: d.modo_de_venda } : {}) };
           if (art15Mudou && pedido.art15) {
             // Sobre o que está gravado AGORA (a releitura do comparar e trocar), não sobre a leitura do começo.
             art15Gravado = alineasDepoisDoPedido(art15DoControlador(settings), pedido.art15);
