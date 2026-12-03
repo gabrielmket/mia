@@ -15,7 +15,9 @@
  *      tabelas da conexão, as rotas dela ou as rotinas dela;
  *   2. o agendador não chama rotina `agenda-outlook-mia-`;
  *   3. o portão do Teams está desligado, a tela de tipos não oferece a opção e
- *      a API de tipos recusa criar tipo Teams.
+ *      a API de tipos recusa criar tipo Teams;
+ *   4. a casca do `resolver` (que fica pelo contrato dos módulos) recusa sempre,
+ *      sem tocar no banco.
  *
  *     NODE_ENV=test npx vitest run tests/unit/agenda-outlook-uma-base.test.ts
  */
@@ -153,6 +155,75 @@ describe("o Teams fica desligado até estender a publicação do upstream", () =
     expect(corpo.error.message).toBe("Microsoft Teams todavía no está disponible como lugar de atención. Elige otro lugar.");
     expect(tabelas).toEqual([]);
     for (const m of ["@/lib/impersonate/support", "@/lib/audit", "@/lib/supabase/server", "@/lib/agenda/consulta", "@/lib/supabase/admin", "@/lib/auth/require-role"]) {
+      vi.doUnmock(m);
+    }
+  });
+});
+
+describe("a casca do `resolver` fica pelo contrato dos módulos e recusa sempre", () => {
+  const ROTA = join(RAIZ, "app", "api", "v1", "agenda", "agendamentos", "[id]", "microsoft", "resolver", "route.ts");
+
+  it("a rota não importa cliente de banco nem código da nossa publicação", () => {
+    const fonte = readFileSync(ROTA, "utf8");
+    expect(fonte).not.toMatch(/@\/lib\/supabase\//);
+    expect(fonte).not.toMatch(/@\/lib\/agenda-mia\//);
+    expect(fonte).toMatch(/export async function POST\(\)/);
+  });
+
+  it("POST responde 409 `state_conflict`, sem ler tabela nenhuma", async () => {
+    vi.resetModules();
+    const tabelas: string[] = [];
+    const cliente = () => ({
+      from: (tabela: string) => {
+        tabelas.push(tabela);
+        throw new Error(`a recusa do resolver tocou em ${tabela}`);
+      },
+    });
+    vi.doMock("@/lib/impersonate/support", () => ({ requireSupportWrite: async () => null }));
+    vi.doMock("@/lib/supabase/admin", () => ({ createAdminClient: cliente }));
+    vi.doMock("@/lib/supabase/server", () => ({ createClient: async () => cliente() }));
+    vi.doMock("@/lib/auth/require-role", () => ({
+      requireRole: async () => ({
+        ok: true,
+        user: {
+          id: "11111111-1111-4111-8111-111111111111",
+          email: "agente@example.com",
+          full_name: null,
+          avatar_url: null,
+          is_platform_admin: false,
+          organizations: [{ organization_id: "22222222-2222-4222-8222-222222222222", organization_name: "Org", role: "agent" }],
+        },
+        org: { orgId: "22222222-2222-4222-8222-222222222222", name: "Org", role: "agent" },
+      }),
+    }));
+    const { POST } = await import("@/app/api/v1/agenda/agendamentos/[id]/microsoft/resolver/route");
+
+    const res = await POST();
+
+    expect(res.status).toBe(409);
+    const corpo = (await res.json()) as { error: { code: string; message: string } };
+    expect(corpo.error.code).toBe("state_conflict");
+    expect(corpo.error.message).toBe("Não há conflito com o Outlook para decidir neste compromisso.");
+    expect(res.headers.get("X-Request-Id")).toBeTruthy();
+    expect(tabelas).toEqual([]);
+    for (const m of ["@/lib/impersonate/support", "@/lib/supabase/admin", "@/lib/supabase/server", "@/lib/auth/require-role"]) {
+      vi.doUnmock(m);
+    }
+  });
+
+  it("quem não tem papel na agenda recebe a recusa do `requireRole`, não a do conflito", async () => {
+    vi.resetModules();
+    const { NextResponse } = await import("next/server");
+    vi.doMock("@/lib/impersonate/support", () => ({ requireSupportWrite: async () => null }));
+    vi.doMock("@/lib/auth/require-role", () => ({
+      requireRole: async () => ({ ok: false, response: NextResponse.json({ error: { code: "unauthorized" } }, { status: 401 }) }),
+    }));
+    const { POST } = await import("@/app/api/v1/agenda/agendamentos/[id]/microsoft/resolver/route");
+
+    const res = await POST();
+
+    expect(res.status).toBe(401);
+    for (const m of ["@/lib/impersonate/support", "@/lib/auth/require-role"]) {
       vi.doUnmock(m);
     }
   });
