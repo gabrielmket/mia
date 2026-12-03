@@ -82,6 +82,10 @@ import { FERRAMENTAS_DA_IA_DAS_EMPRESAS } from "./ferramentas/ia-das-empresas";
 import { FERRAMENTAS_DO_TETO_DE_IA } from "./ferramentas/teto-de-ia";
 // FORK MIA (MIA-469): os avisos da equipe do cliente, o de caso e o de agendamento (docs/fork/mcp-de-implantacao.md).
 import { FERRAMENTAS_DOS_AVISOS_DA_EQUIPE } from "./ferramentas/avisos-da-equipe";
+// FORK MIA (MIA-539): o catálogo financeiro (contas, formas de pagamento, plano de contas).
+import { FERRAMENTAS_DO_FINANCEIRO } from "./ferramentas/financeiro";
+// FORK MIA (MIA-539): ver e ajustar um modelo de proposta, ao lado da importação dele.
+import { FERRAMENTAS_DE_MODELO_DE_PROPOSTA } from "./importacao/modelos-de-proposta";
 import type { FerramentaDePlataforma } from "./tipos";
 
 export type { ContextoDaFerramenta, FerramentaDePlataforma } from "./tipos";
@@ -107,12 +111,16 @@ export const FERRAMENTAS: readonly FerramentaDePlataforma[] = [
   ...FERRAMENTAS_DE_EQUIPE_E_MENSAGENS,
   // documentos e obrigações com vencimento: catálogo, itens e leitura (docs/fork/obrigacoes.md)
   ...FERRAMENTAS_DE_OBRIGACOES,
+  // FORK MIA (MIA-539): o catálogo financeiro de um cliente, garantir e ver
+  ...FERRAMENTAS_DO_FINANCEIRO,
   // os painéis prontos e o link para o dono do negócio (item 8, migrations 9030 e 9031)
   ...FERRAMENTAS_DE_PAINEIS,
   // o montador de relatórios: os relatórios e o painel do segmento (item 9, migrations 9040 a 9042)
   ...FERRAMENTAS_DE_RELATORIOS,
   // a migração de outro CRM: empresas, contatos, negócios e materiais (docs/fork/mcp-de-migracao.md)
   ...FERRAMENTAS_DE_IMPORTACAO,
+  // FORK MIA (MIA-539): ver e ajustar o modelo de proposta (a importação dele está na lista acima)
+  ...FERRAMENTAS_DE_MODELO_DE_PROPOSTA,
   // as empresas de demonstração por segmento (docs/fork/cliente-modelo.md)
   ...FERRAMENTAS_DE_DEMONSTRACAO,
   ...FERRAMENTAS_DO_ASSISTENTE,
