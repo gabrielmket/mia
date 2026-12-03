@@ -77,6 +77,7 @@ import {
   criarTemplateSchema,
   editarCampanhaSchema,
   editarTemplateSchema,
+  LIMITE_DO_TEXTO_DO_WHATSAPP,
   previaSchema,
 } from "@/lib/campanhas/schemas";
 import { TEXTO_DA_EXCLUSAO, ehVelocidadeDaCampanha, type MotivoDeExclusao } from "@/lib/campanhas/tipos";
@@ -405,6 +406,31 @@ const COLUNA_LIDA: Record<string, string> = {
   teto_horario: "teto_horario",
 };
 
+/**
+ * A janela do dia como o banco a aceita (`campaigns_janela_check`): sem janela, ou
+ * início e fim juntos, com o fim depois do início. Conferida com os valores que
+ * ficariam gravados, para a recusa sair por item e não como erro do banco.
+ */
+function conferirJanela(inicio: number | null, fim: number | null): void {
+  if (inicio === null && fim === null) return;
+  if (inicio === null || fim === null) {
+    throw new Recusa(
+      "a janela do dia precisa de `janela_inicio_hora` e `janela_fim_hora` juntas (ou as duas nulas, para enviar a qualquer hora).",
+    );
+  }
+  if (fim <= inicio) {
+    throw new Recusa(`\`janela_fim_hora\`: A janela precisa terminar depois de começar (começa às ${inicio}h e terminaria às ${fim}h).`);
+  }
+}
+
+/** A recusa do banco que o pedido ainda pode corrigir; o resto é erro de verdade. */
+function erroDaGravacao(error: { code?: string; message: string }, acao: string): Error {
+  if (error.code === "23514") {
+    return new Recusa("o banco recusou um dos valores do ritmo (janela, intervalo ou tetos). Confira os limites na descrição da ferramenta.");
+  }
+  return new Error(`não consegui ${acao} a campanha: ${error.message}`);
+}
+
 // ---------------------------------------------------------------------------
 // criar (POST de campaigns)
 // ---------------------------------------------------------------------------
@@ -421,6 +447,7 @@ async function criarRascunho(c: Implantacao, corpo: Record<string, unknown>): Pr
   const lido = criarCampanhaSchema.safeParse(corpo);
   if (!lido.success) throw new Recusa(primeiraFalha(lido.error.issues));
   const entrada = lido.data;
+  conferirJanela(entrada.janela_inicio_hora ?? null, entrada.janela_fim_hora ?? null);
 
   const canal = await lerModoDoCanal(c.admin, c.orgId, entrada.channel_session_id ?? null);
   if (!canal.existe) throw new Recusa("escolha uma conexão de WhatsApp deste cliente.");
@@ -468,7 +495,8 @@ async function criarRascunho(c: Implantacao, corpo: Record<string, unknown>): Pr
     })
     .select("id")
     .single();
-  if (error || !data) throw new Error(`não consegui criar a campanha: ${error?.message ?? "sem resposta"}`);
+  if (error) throw erroDaGravacao(error, "criar");
+  if (!data) throw new Error("não consegui criar a campanha: sem resposta");
   const id = (data as { id: string }).id;
 
   let aviso: string | undefined;
@@ -524,6 +552,10 @@ async function editarRascunho(
   if (baseLegal === "legitimate_interest" && (liaRef ?? "").trim() === "") {
     throw new Recusa("interesse legítimo exige a referência da avaliação (LIA) em `referencia_lia`.");
   }
+  conferirJanela(
+    entrada.janela_inicio_hora === undefined ? atual.janela_inicio_hora : entrada.janela_inicio_hora,
+    entrada.janela_fim_hora === undefined ? atual.janela_fim_hora : entrada.janela_fim_hora,
+  );
 
   const mudanca: Record<string, unknown> = {};
   for (const campo of [
@@ -582,6 +614,13 @@ async function editarRascunho(
     if (decisao.modo === "template") mudanca.message_body = null;
   }
 
+  // O mesmo teto do criar (o schema da edição não o tem): o envio não leva mais que isso.
+  const modoFinal = mudanca.message_mode ?? atual.message_mode;
+  const textoNovo = mudanca.message_body;
+  if (modoFinal !== "email" && typeof textoNovo === "string" && textoNovo.length > LIMITE_DO_TEXTO_DO_WHATSAPP) {
+    throw new Recusa(`\`texto\`: O texto do WhatsApp passa de ${LIMITE_DO_TEXTO_DO_WHATSAPP} caracteres.`);
+  }
+
   if (entrada.velocidade !== undefined || tocaConteudo) {
     const canalAlvo = (mudanca.channel_session_id as string | null | undefined) ?? atual.channel_session_id;
     const canal = await lerModoDoCanal(c.admin, c.orgId, canalAlvo);
@@ -628,7 +667,7 @@ async function editarRascunho(
       .eq("status", "draft")
       .select("id, channel_session_id")
       .maybeSingle();
-    if (error) throw new Error(`não consegui gravar a campanha: ${error.message}`);
+    if (error) throw erroDaGravacao(error, "gravar");
     if (!data) throw new Recusa("a campanha saiu do rascunho enquanto esta chamada rodava. Veja em plataforma_ver_campanhas_de_whatsapp.");
   }
   if (mudouORodizio && entrada.channel_session_ids !== undefined) {

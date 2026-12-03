@@ -93,7 +93,7 @@ export const FERRAMENTAS_DE_CAMPANHAS: readonly FerramentaDePlataforma[] = [
                 .describe("A referência da avaliação de interesse legítimo (LIA). Obrigatória com interesse_legitimo."),
               publico: PUBLICO.optional(),
               intervalo_segundos: z.number().int().nullable().optional().describe("Segundos entre um envio e outro (1 a 86400). null devolve a decisão ao número."),
-              janela_inicio_hora: z.number().int().nullable().optional().describe("A hora em que o envio pode começar no dia (0 a 23)."),
+              janela_inicio_hora: z.number().int().nullable().optional().describe("A hora em que o envio pode começar no dia (0 a 23). Vai junto com `janela_fim_hora`: as duas, ou as duas nulas."),
               janela_fim_hora: z.number().int().nullable().optional().describe("A hora em que o envio para no dia (1 a 24, depois do início)."),
               teto_diario: z.number().int().nullable().optional().describe("Quantos envios por dia, no máximo (1 a 10000)."),
               teto_horario: z.number().int().nullable().optional().describe("Quantos envios por hora, no máximo (1 a 10000)."),

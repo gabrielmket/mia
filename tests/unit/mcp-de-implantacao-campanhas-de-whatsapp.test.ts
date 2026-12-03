@@ -119,10 +119,14 @@ async function preparar(opcoes: Opcoes = {}, operacoes: string[] = TODAS_AS_OPER
 }
 type Cenario = Awaited<ReturnType<typeof preparar>>;
 
-async function ok(c: Cenario, nome: string, args: Record<string, unknown>) {
+type Item = Record<string, unknown>;
+/** As duas listas item a item ficam ditas (o resto da resposta é lido campo a campo). */
+type Resposta = Record<string, unknown> & { campanhas: Item[]; textos_salvos: Item[] };
+
+async function ok(c: Cenario, nome: string, args: Record<string, unknown>): Promise<Resposta> {
   const r = await c.mcp.chamar(nome, { organization_id: ORG, ...args });
   expect(r.erro, `${nome}: ${r.texto}`).toBe(false);
-  return r.dados as Record<string, unknown> & Record<string, Array<Record<string, unknown>>>;
+  return r.dados as Resposta;
 }
 
 async function recusa(c: Cenario, nome: string, args: Record<string, unknown>) {
@@ -258,6 +262,49 @@ describe("o rascunho (POST de campaigns e PATCH de campaigns/[id])", () => {
     expect(linha).toMatchObject({ message_body: "Oi, {{nome}}! Turmas novas na Academia Alfa.", teto_diario: 200, updated_by: AUTOR });
     expect(linha.content_version).toBe(2);
     expect(c.tabela("campaigns")).toHaveLength(1);
+  });
+
+  it("⭐ a edição tem o mesmo teto de texto do criar: 4097 caracteres recusa sem gravar, 4096 grava", async () => {
+    const c = await preparar();
+    await ok(c, GARANTIR, { campanhas: [RASCUNHO] });
+    const antes = retrato(c, "campaigns");
+    const longo = await ok(c, GARANTIR, { campanhas: [{ nome: "Volta às aulas", texto: "a".repeat(4097) }] });
+    expect(longo.campanhas[0]).toMatchObject({ desfecho: "recusado" });
+    expect(longo.campanhas[0]!.motivo).toMatch(/`texto`: O texto do WhatsApp passa de 4096 caracteres/);
+    expect(retrato(c, "campaigns")).toBe(antes);
+    const noLimite = await ok(c, GARANTIR, { campanhas: [{ nome: "Volta às aulas", texto: "a".repeat(4096) }] });
+    expect(noLimite.campanhas[0]).toMatchObject({ desfecho: "atualizou", mudancas: ["texto"] });
+    expect((c.tabela("campaigns")[0]!.message_body as string).length).toBe(4096);
+  });
+
+  it("⭐ janela que o banco não aceita é recusa do item: o lote segue e a chamada responde", async () => {
+    const c = await preparar();
+    await ok(c, GARANTIR, {
+      campanhas: [RASCUNHO, { ...RASCUNHO, nome: "Reativação", janela_inicio_hora: 8, janela_fim_hora: 18 }],
+    });
+    const antes = c.tabela("campaigns").find((x) => x.name === "Reativação")!;
+    const r = await ok(c, GARANTIR, {
+      campanhas: [
+        { nome: "Volta às aulas", teto_diario: 300 },
+        { nome: "Reativação", janela_fim_hora: 6 },
+      ],
+    });
+    expect(r.campanhas[0]).toMatchObject({ desfecho: "atualizou", mudancas: ["teto_diario"] });
+    expect(r.campanhas[1]).toMatchObject({ desfecho: "recusado" });
+    expect(r.campanhas[1]!.motivo).toMatch(/janela precisa terminar depois de começar.*8h.*6h/);
+    expect(antes).toMatchObject({ janela_inicio_hora: 8, janela_fim_hora: 18 });
+    expect(c.tabela("campaigns").find((x) => x.name === "Volta às aulas")!.teto_diario).toBe(300);
+
+    // Só um lado da janela também não passa (o banco pede as duas juntas), no criar e no editar.
+    const metade = await ok(c, GARANTIR, {
+      campanhas: [
+        { nome: "Volta às aulas", janela_inicio_hora: 9 },
+        { ...RASCUNHO, nome: "Só começo", janela_inicio_hora: 9 },
+      ],
+    });
+    expect(metade.campanhas.map((x) => x.desfecho)).toEqual(["recusado", "recusado"]);
+    expect(metade.campanhas[0]!.motivo).toMatch(/`janela_inicio_hora` e `janela_fim_hora` juntas/);
+    expect(c.tabela("campaigns").map((x) => x.name).sort()).toEqual(["Reativação", "Volta às aulas"]);
   });
 
   it("⭐ campanha que já saiu do rascunho não muda pelo MCP, nem o ritmo (a rota aceita; o MCP não)", async () => {
