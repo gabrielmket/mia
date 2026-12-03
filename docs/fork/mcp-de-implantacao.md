@@ -888,9 +888,10 @@ inteiras na lista, para a gravação não desligá-las. O `dispatch_mode` de
 Falta no MCP (cada item com o motivo):
 
 - **a agenda do Outlook do upstream** (#1754, 9511, `/admin/microsoft`, `platform_microsoft_oauth`):
-  é o app da Microsoft da instalação, credencial, e fica fora do MCP pela regra da seção 3. A NOSSA
-  agenda do Outlook (`/admin/microsoft-365`) segue como estava; as duas convivem
-  (`docs/fork/agenda-microsoft.md`, seção 10). A implantação de um cliente não cadastra a dele;
+  é o app da Microsoft da instalação, credencial, e fica fora do MCP pela regra da seção 3. Desde a
+  MIA-483 ela é a base do Outlook, e a nossa conexão (`/admin/microsoft-365`) não existe mais
+  (`docs/fork/agenda-microsoft.md`, seção 11). A conexão é o login de cada pessoa, também fora. A
+  implantação de um cliente não cadastra o app;
 - **as mensagens institucionais** (`dispatch_mode: institutional`, escopo `messages:institutional`,
   #5284 e #5362): só um token com o escopo novo envia. O MCP de plataforma não cria token de API de
   empresa com esse escopo e não deve: é acesso. Quando a implantação passar a entregar integração
