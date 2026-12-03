@@ -258,13 +258,6 @@ export const ADMIN_DESTINATIONS: readonly AdminDestination[] = [
     icon: ShieldCheck,
   },
   {
-    href: "/admin/microsoft-365",
-    label: "Microsoft 365",
-    description: "App da Microsoft para a agenda do Outlook e as reuniões do Teams",
-    group: "canais",
-    icon: CalendarBlank,
-  },
-  {
     href: "/admin/numero-de-avisos",
     label: "Avisos no grupo",
     description: "O número da plataforma que avisa os grupos de WhatsApp dos clientes",

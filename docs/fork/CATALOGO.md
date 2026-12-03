@@ -362,8 +362,9 @@ qualquer outra) e as outras fontes seguem; no lembrete a rodada sai 500 e ningu�
 `tests/unit/crons-de-catalogo-e-lembrete-leem-tudo.test.ts`.
 
 As últimas seis (MIA-383, 28/11/2026), de 0 a 68 linhas na produção, todas da instalação inteira:
-o sweep de silêncio lê os fluxos ativos em `followup_flow_pointers`; `agenda-microsoft-sync` lê as
-conexões saudáveis do Outlook em `mia_agenda_microsoft_conexoes`; `contact-proposals-watcher` lê as
+o sweep de silêncio lê os fluxos ativos em `followup_flow_pointers`; a nossa rotina do Outlook lia as
+conexões saudáveis em `mia_agenda_microsoft_conexoes` (saiu na MIA-483: a leitura do Outlook é só a
+do `agenda-microsoft-sync` do upstream, sobre `calendar_connections`); `contact-proposals-watcher` lê as
 propostas vencidas das duas filas (`contact_field_proposals` e `lead_field_proposals`) para montar a
 lista de empresas; `kb-conversations-batch` lê os agentes ativos em `ai_agents`; `recurring-entries`
 lê os moldes ativos em `recurring_entries`. Todos paginam por `id`, menos os agentes, que paginam por
@@ -482,9 +483,9 @@ Com a .121, que trouxe a agenda do Google e do Outlook, a coexistência e a roda
 o escopo, são 34 chamadas, 8 nossas: o motor do e-mail reserva o lote por `fn_mia_email_reivindicar`,
 que corta em 500 (`teto natural`), e cobra por `fn_mia_email_cobrar` (`escalar`); a supressão devolve
 o endereço por `fn_mia_email_voltar_a_receber` (`escalar`); o relatório da plataforma lê
-`fn_mia_estado_do_backup` (`uma linha`); o `rpcMicrosoft` da agenda do Outlook alcança 6 funções, 5
-`escalar` e a fila do cron `fn_mia_agenda_microsoft_a_publicar`, que corta em 200 (`teto natural`);
-e a coexistência chama `emit_event` e `fn_mia_coexistencia_recontar` na varredura e 4 funções
+`fn_mia_estado_do_backup` (`uma linha`); o `rpcMicrosoft` da nossa agenda do Outlook alcançava 6
+funções (saiu na MIA-483 com a nossa publicação; fica a entrada da `fn_microsoft_calendar_save` do
+upstream, `escalar`); e a coexistência chama `emit_event` e `fn_mia_coexistencia_recontar` na varredura e 4 funções
 `escalar` pelo `rpc` local da gravação do lote. As 26 do upstream entraram com a classe, entre elas
 o `googleRpc`, que alcança 20 funções, todas `escalar`. Nenhuma devolvia conjunto que cresce, nenhuma
 é defeito, e nenhum código mudou.
@@ -511,39 +512,46 @@ e os riscos conhecidos. Os testes citados existem em `tests/unit` ou `tests/inva
 invariantes precisam do Postgres de teste (`-c vitest.db.config.ts`).
 
 ### 1. Agenda com o Microsoft 365 · [`agenda-microsoft.md`](agenda-microsoft.md)
-**O que faz.** A pessoa conecta o Outlook, a MIA lê o que está ocupado (a IA marca sem
-conflito), publica o compromisso no Outlook e cria a reunião no Teams. **Migrations** 9011 (conexão e
-ocupação), 9014 (publicação), 9015 (Teams), 9016 (demonstração sem Outlook), 9044. **Mora em**
-`lib/agenda-mia/microsoft/` e `lib/agenda-mia/`, `components/agenda/microsoft/`, rotas
-`app/api/v1/agenda-mia/microsoft/` (e `app/api/v1/agenda/microsoft/notificacoes`, onde as assinaturas
-da Graph apontam), rotinas `agenda-outlook-mia-*`, tela `/admin/microsoft-365`.
+**O que faz.** Desde a MIA-483 a base do Outlook é a do **upstream** (#1754, 9511): a pessoa conecta
+o Outlook pelo caminho dele (`calendar_connections` com `provider = microsoft_calendar`, app da
+instalação em `/admin/microsoft`, cron `agenda-microsoft-sync`), e o motor dele soma o ocupado na
+grade e na IA. A publicação no Outlook virá dele, pelo PR #5426. O que é **nosso** é o Microsoft
+Teams como local de atendimento, **desligado** (portão `TEAMS_NOS_TIPOS_LIGADO = false`) até
+estender a publicação dele. **Migrations** 9011 (conexão e ocupação), 9014 (publicação), 9015
+(Teams), 9016 (demonstração sem Outlook), 9044: as tabelas e funções ficam no banco; as da 9011 e da
+9014 sem uso. **Mora em** `lib/agenda-mia/{tipos-com-teams,opcao-do-teams,compromisso-no-outlook}.ts`,
+`lib/agenda-mia/microsoft/teams.ts` (só a validação do link),
+`components/agenda/microsoft/{AvisoDoTeamsNoTipo,TeamsDoCompromisso,BlocosDoOutlook}.tsx`. A rota
+`POST /api/v1/agenda/agendamentos/[id]/microsoft/resolver` ficou só como recusa fixa, porque está no
+contrato congelado dos módulos.
 
-**Desde a v1.129 o upstream tem a agenda do Outlook DELE** (#1754, 9511, só a ocupação), em
-`lib/agenda/microsoft/`, `app/api/v1/agenda/microsoft/{connect,callback,calendarios,desconectar}`, cron
-`agenda-microsoft-sync` e `/admin/microsoft`. As duas convivem (seção 9 do documento): a dele só
-aparece com o app dela cadastrado na instalação, e não publica nada.
+**Saiu na MIA-483** (seção 11 do documento): a nossa conexão (`app/api/v1/agenda-mia/microsoft/`,
+`/admin/microsoft-365`, `mia_microsoft_oauth_da_plataforma` no código, `MICROSOFT_CALENDAR_*`), as
+rotinas `agenda-outlook-mia-*`, as notificações da Graph, a nossa ocupação em `lib/agenda/consulta.ts`
+e `lib/agenda/ocupacao-externa.ts` (voltaram ao byte do upstream), a nossa publicação e os cartões.
 
-**Pontos de encaixe no upstream** (a lista fechada está na seção 3.4 do documento):
-`lib/agenda/consulta.ts` e `lib/agenda/ocupacao-externa.ts` (somam a ocupação da Microsoft; se o
-upstream reescrever, a IA volta a marcar em cima do Outlook), `app/app/agenda/page.tsx`,
-`app/app/settings/tenant/agenda/_client.tsx`, `app/api/v1/agenda/tipos/route.ts` (apelido
-`microsoft_teams`), `app/api/v1/agenda/agendamentos/_handler.ts` e `[id]/route.ts`,
+**Pontos de encaixe no upstream** (só os do Teams): `app/app/settings/tenant/agenda/{page,_client}.tsx`,
+`app/api/v1/agenda/tipos/route.ts` (apelido `microsoft_teams`),
+`app/api/v1/agenda/agendamentos/_handler.ts` e `[id]/route.ts`,
 `components/agenda/DetalheDoCompromisso.tsx`, `lib/agent-engine/agent/meet-delivery.ts`,
 `lib/agenda/texto-do-compromisso.ts`, `lib/mcp/tools/agendamento.ts`,
 `lib/agent-engine/agent/compromissos-do-contato.ts`.
 
-**Protege.** `tests/invariants/agenda-microsoft-mia.test.ts` (e as irmãs `agenda-microsoft-*.test.ts`; a `agenda-microsoft-leitura.test.ts` e a `tests/invariants/agenda-microsoft.test.ts` são do upstream), `agenda-do-atendente-ve-a-ocupacao-do-dono.test.ts`, `agenda-nenhuma-tabela-sem-rls.test.ts`, `agenda-lgpd-alcanca.test.ts`; invariante `tests/invariants/agenda-nasce-com-o-que-marcar.test.ts`.
+**Protege.** `tests/unit/agenda-outlook-uma-base.test.ts` (a segunda base não volta; o portão do Teams
+desligado), `tests/unit/agenda-microsoft-traducoes.test.ts` (o link do Teams), `tests/invariants/agenda-microsoft-mia.test.ts` e as irmãs `agenda-microsoft-*.test.ts` (as tabelas e funções que ficaram), `tests/invariants/empresa-de-demonstracao-nao-envia.test.ts` (com o caso `provider = microsoft_calendar`); a `agenda-microsoft-leitura.test.ts` e a `tests/invariants/agenda-microsoft.test.ts` são do upstream.
 
 **Conferir depois da fusão.**
-1. `git grep -n "FORK MIA" -- lib/agenda/consulta.ts lib/agenda/ocupacao-externa.ts app/api/v1/agenda/tipos/route.ts` (os encaixes 1, 2 e 5 vivos).
-2. `git grep -n "agenda-mia/ocupacao" -- lib/agenda` (a chamada que soma a Outlook à ocupação).
-3. `npx vitest run tests/unit/agenda-microsoft-traducoes.test.ts tests/unit/agenda-microsoft-catalogo-recua.test.ts tests/unit/agenda-do-atendente-ve-a-ocupacao-do-dono.test.ts`.
-4. Na demonstração, a conta Microsoft só existe desconectada (R1): `git grep -n "travaDaDemonstracao" -- app/api/v1/agenda-mia/microsoft/connect/route.ts`.
-5. Nada nosso voltou para a pasta dele: `git ls-files lib/agenda/microsoft app/api/v1/agenda/microsoft` lista só os arquivos do upstream e o nosso `notificacoes`.
+1. `npx vitest run tests/unit/agenda-outlook-uma-base.test.ts tests/unit/agenda-microsoft-traducoes.test.ts`.
+2. `git diff <tag do upstream> -- lib/agenda/consulta.ts lib/agenda/ocupacao-externa.ts` vazio (nada nosso voltou ao motor dele).
+3. Se a fusão trouxer o #5426: abrir a tarefa da extensão do Teams (seção 11 do documento) e listar
+   ao Gabriel a escolha do destino que aparece na tela dele.
+4. Na demonstração, `trg_mia_demonstracao_sem_agenda_externa` segue em `calendar_connections`:
+   `git grep -n "trg_mia_demonstracao_sem_agenda_externa" -- supabase/migrations-mia`.
 
-**Riscos.** Falta o teste com conta real do Azure (seção 8 do documento). Com destino no Outlook, a
-reserva do Google grava "Escolha uma agenda de destino" em `google_sync_error` a cada 15 min
-(efeito conhecido, seção 3.5).
+**Riscos.** Até o #5426 entrar, ninguém publica no Outlook nem cria Teams (hoje ninguém usa: 0
+conexões, 0 compromissos publicados, 0 tipos com Teams). Os gatilhos nossos em tabela do upstream
+fazem uma consulta vazia por escrita (dívida técnica, remover só com o ok do Gabriel). Falta o teste
+com conta real, depois do cadastro do app.
 
 ### 2. Área de cobrança e o lado da Time · [`area-de-cobranca.md`](area-de-cobranca.md)
 **O que faz.** A empresa vê as cobranças com nota e recibo, paga, troca o cartão e pede a correção de
@@ -1536,7 +1544,7 @@ fictício, passa sem mudança pelo schema, pelo editor e pelo executor), `lib/au
 
 | # | função | documento | migrations | testes principais |
 |---|---|---|---|---|
-| 1 | Agenda Microsoft 365 | `agenda-microsoft.md` | 9011, 9014, 9015, 9016, 9044 | `agenda-microsoft.test.ts`, `agenda-do-atendente-ve-a-ocupacao-do-dono.test.ts` |
+| 1 | Agenda Microsoft 365 (base do upstream; nosso é o Teams, desligado) | `agenda-microsoft.md` | 9011, 9014, 9015, 9016, 9044 | `agenda-outlook-uma-base.test.ts`, `agenda-microsoft-mia.test.ts` |
 | 2 | Área de cobrança | `area-de-cobranca.md` | 9125, 9126 | `area-de-cobranca-servico.test.ts`, `bootstrap-reaplica-no-deadlock.test.ts`, `bootstrap-confere-regras.test.ts` |
 | 3 | Assistente da MIA | `assistente.md` | 9050-9052, 9080-9082, 9090, 9091, 9100, 9101 | `assistente-faz-com-aprovacao.test.ts`, `assistente-ajuda-cobre-todas-as-telas.test.ts` |
 | 4 | Broadcast unificado | `broadcast-unificado.md` | nenhuma | `broadcast-unificado.test.ts`, `navegacao-completude.test.ts` |

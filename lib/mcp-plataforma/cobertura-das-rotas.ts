@@ -217,24 +217,6 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "trocar o e-mail de login de alguém ficou fora do MCP por decisão na fusão da .76 (docs/fork/mcp-de-implantacao.md, seção 3, 'O que chegou do upstream 1.85')",
   },
-  // A nossa agenda do Outlook mudou de `agenda/microsoft` para `agenda-mia/microsoft`
-  // na fusão v1.127 a v1.129 (MIA-391), porque o upstream passou a usar o caminho
-  // antigo para a dele. As três rotas eram congeladas no caminho antigo; no novo
-  // ganham classe, já que AINDA_SEM_CLASSE só diminui.
-  "agenda-mia/microsoft/calendarios": {
-    classe: "fica_na_tela",
-    motivo:
-      "a pessoa escolhe quais agendas da própria conta do Outlook bloqueiam horário: a lista só existe pelo token OAuth dela, que o MCP de plataforma não tem",
-  },
-  "agenda-mia/microsoft/calendarios/atualizar": {
-    classe: "credencial",
-    motivo: "relê na Microsoft a lista de agendas pelo token OAuth da própria pessoa",
-  },
-  "agenda-mia/microsoft/desconectar": {
-    classe: "credencial",
-    motivo:
-      "desliga o Outlook da pessoa (tokens apagados, assinaturas canceladas): o par de conectar, como channel-sessions/[id]",
-  },
   "ai/agents": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
   "ai/agents/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
   "ai/agents/[id]/pause": { classe: "ferramenta", ferramentas: ["plataforma_pausar_agente"] },
@@ -1271,7 +1253,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "agenda/lista-de-espera/[id]",
   "agenda/microsoft/calendarios",
   "agenda/microsoft/desconectar",
-  "agenda/microsoft/notificacoes",
   "agenda/servicos",
   "agenda/servicos/atualizar",
   "agenda/tipos",
