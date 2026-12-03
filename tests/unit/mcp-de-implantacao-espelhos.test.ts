@@ -256,7 +256,10 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   { rota: "app/api/v1/metrics/funil/route.ts", espelho: "lib/implantacao/analise-do-funil.ts", impressao: "d3a61e7f7e14aecb" },
   // MIA-442 (upstream 1.119, 9410): a meta de vendas por vendedor da tela Metas. A ação é presa à sessão; o espelho
   // segue a sequência dela (tetos, vendedor membro ativo, ler a linha pela chave do índice parcial, atualizar ou inserir, a mesma trilha).
-  { rota: "app/actions/settings/definirMetaMensal.ts", espelho: "lib/implantacao/metas-por-vendedor.ts", impressao: "2e200239c675bc12" },
+  // Relido na fusão da 1.127 a 1.129 (#4796 e as correções das metas, MIA-550): a ação grava também a meta do funil e trata a corrida do
+  // índice único (23505: relê a linha nascida e a corrige, `crm_meta.updated`). Levado: a corrida e o `pipeline_id` na trilha. A meta do
+  // funil fica fora (cobertura da 1.128: nada a configurar na implantação); a do vendedor segue sem funil, como a ação exige.
+  { rota: "app/actions/settings/definirMetaMensal.ts", espelho: "lib/implantacao/metas-por-vendedor.ts", impressao: "a88000b54bccf393" },
   // MIA-442 (upstream 1.117, #4094): a cor por canal no aviso de mensagem nova (a mescla de `settings.notificacoes` e a trilha).
   { rota: "app/actions/settings/definirCorPorCanal.ts", espelho: "lib/implantacao/empresa.ts", impressao: "8e50d27f75b28b5c" },
   // FORK MIA (MIA-469): o aviso de caso. O espelho segue o PUT e o PATCH: a mesma conferência do modelo (carregarModeloDoAviso), a gravação pela cópia do fork (9180) com as recusas do RPC, o WhatsApp da equipe com a chave ausente que não mexe (#3935), a marca "Não enviar aviso de caso" pela mesma gravarMembrosSemAviso (só a marca não passa pelo RPC, como o PATCH) e as duas auditorias. O DELETE (remover o destinatário) fica na tela.
