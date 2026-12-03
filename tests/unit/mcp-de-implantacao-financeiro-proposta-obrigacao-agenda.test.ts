@@ -184,6 +184,18 @@ describe("plataforma_garantir_catalogo_financeiro (POST e PATCH de financeiro/ca
     expect(acoes()).toHaveLength(0);
   });
 
+  it("⭐ o nome é a chave: «pix» acha o «Pix» gravado e não troca o nome", async () => {
+    const c = await preparar();
+    await ok(c, FINANCEIRO, CATALOGO);
+    const antes = retrato(c, "payment_methods");
+    vi.mocked(audit).mockClear();
+    const r = await ok(c, FINANCEIRO, { formas_de_pagamento: [{ nome: "pix", conta: "Banco Exemplo" }] });
+    expect(r).toMatchObject({ criados: 0, atualizados: 0, ja_estavam: 1, recusados: 0 });
+    expect(retrato(c, "payment_methods")).toBe(antes);
+    expect(c.tabela("payment_methods").some((x) => x.name === "Pix")).toBe(true);
+    expect(acoes()).toHaveLength(0);
+  });
+
   it("atualiza SÓ o que veio e mudou; o saldo de quem não mandou saldo fica", async () => {
     const c = await preparar();
     await ok(c, FINANCEIRO, CATALOGO);

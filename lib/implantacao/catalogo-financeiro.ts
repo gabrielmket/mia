@@ -203,7 +203,11 @@ async function garantirEntidade(
       // Edição: o contrato do PATCH da rota, e só o que veio E mudou.
       const lido = lerAlteracao(tipo, corpo);
       if (!lido.ok) throw new Recusa(lido.mensagem);
-      const campos = Object.fromEntries(Object.entries(lido.campos).filter(([k, v]) => !mesmoConteudo(atual[k] ?? null, v ?? null)));
+      // O nome é a chave: achado pela chave (sem acento e sem caixa), o nome gravado fica
+      // como está. Reexecutar com «pix» não troca o «Pix» que já existe.
+      const campos = Object.fromEntries(
+        Object.entries(lido.campos).filter(([k, v]) => k !== "name" && !mesmoConteudo(atual[k] ?? null, v ?? null)),
+      );
       if (Object.keys(campos).length === 0) {
         saida.push({ ...base, desfecho: "ja_estava", id: atual.id });
         continue;
@@ -217,7 +221,7 @@ async function garantirEntidade(
         .maybeSingle();
       if (error) throw recusaDoBanco(tipo, error);
       if (!data) throw new Recusa("o item saiu do catálogo enquanto esta chamada rodava. Chame de novo.");
-      Object.assign(atual, data as Record<string, unknown>);
+      Object.assign(atual, data as unknown as Record<string, unknown>);
       await audit({
         action: "financeiro.catalogo_alterado",
         actorUserId: c.autorUserId,

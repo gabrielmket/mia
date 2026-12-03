@@ -129,7 +129,8 @@ describe("a lista: 69 ferramentas, e os tipos de ação seguem os do upstream", 
       // MIA-309: o teto de IA de uma empresa.
       // MIA-358: ver as versões de um agente e voltar para uma anterior.
       // MIA-469: configurar os avisos da equipe (o de caso e o de agendamento).
-      (f) => daCobranca.has(f.name) || /analise_do_funil|conversas_do_mes|consumo_de_ia|coexistencia|sincronizacao_do_app|lista_de_espera|etiquetar_contatos|assistente|chamado|email|supressao|consentimentos|segmentos|trilhas|travam|melhoria_do_produto|parceiro|cupo[mn]|repasse|raio_x|travas?_de_robo|produto_no_negocio|palavra_do_segmento|contar_negocios|conex(ao|oes)_do_mcp|modulo_da_empresa|tela_inicial|precos_da_meta|conversoes_do_site|ia_das_empresas|teto_de_ia|versoes_do_agente|reverter_agente|avisos_da_equipe/.test(f.name),
+      // MIA-539: as duas do catálogo financeiro e ver e ajustar o modelo de proposta.
+      (f) => daCobranca.has(f.name) || /analise_do_funil|conversas_do_mes|consumo_de_ia|coexistencia|sincronizacao_do_app|lista_de_espera|etiquetar_contatos|assistente|chamado|email|supressao|consentimentos|segmentos|trilhas|travam|melhoria_do_produto|parceiro|cupo[mn]|repasse|raio_x|travas?_de_robo|produto_no_negocio|palavra_do_segmento|contar_negocios|conex(ao|oes)_do_mcp|modulo_da_empresa|tela_inicial|precos_da_meta|conversoes_do_site|ia_das_empresas|teto_de_ia|versoes_do_agente|reverter_agente|avisos_da_equipe|catalogo_financeiro|ajustar_modelo_de_proposta|ver_modelos_de_proposta/.test(f.name),
     );
     expect(FERRAMENTAS.length - doFork.length).toBe(69);
   });

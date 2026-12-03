@@ -598,7 +598,7 @@ export const FERRAMENTAS_DE_MODELO_DE_PROPOSTA: readonly FerramentaDePlataforma[
       "Serve para corrigir o modelo que plataforma_importar_modelo_de_proposta trouxe e para adaptar um modelo pronto da plataforma à empresa. " +
       "O que não vem fica como está. `secoes` é a lista COMPLETA, na ordem: seção que fica de fora sai do modelo; numa seção existente, " +
       "o que não vier (título, texto) fica o gravado. Copie as seções de plataforma_ver_modelos_de_proposta e mude só o que precisa. " +
-      "Modelo PRONTO da plataforma ainda sem ajuste: o primeiro ajuste cria a cópia da empresa (o \"Personalizar\" da tela) já com a mudança; o modelo pronto não muda para ninguém. " +
+      "Modelo PRONTO da plataforma ainda sem ajuste: o primeiro ajuste cria a cópia da empresa (o \"Personalizar\" da tela) já com a mudança; o modelo pronto não muda para ninguém. Esse primeiro ajuste cria a cópia mesmo que o pedido seja igual ao modelo pronto (responde `criou`, com `personalizou` nas mudanças). " +
       "Pode ser repetida: o pedido igual ao gravado responde `ja_estava` e não sobe a versão. A resposta diz o que mudou e a versão nova. " +
       "Exige as Propostas LIGADAS no cliente. Não gasta IA. " +
       "O QUE NÃO FAZ: não envia proposta, não muda proposta já enviada (ela guarda o documento da época), não cria modelo do zero " +

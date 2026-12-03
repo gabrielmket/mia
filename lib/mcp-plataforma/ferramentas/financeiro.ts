@@ -34,7 +34,7 @@ export const FERRAMENTAS_DO_FINANCEIRO: readonly FerramentaDePlataforma[] = [
       "as FORMAS DE PAGAMENTO que a empresa aceita (Pix, cartão, dinheiro), cada uma ligada a uma conta, e o PLANO DE CONTAS " +
       "(as categorias de entrada e de saída dos lançamentos). " +
       `Até ${TETO_DO_CATALOGO_FINANCEIRO} itens por lista. ` +
-      "GARANTIR quer dizer: pode ser chamada de novo sem duplicar. A chave é o NOME entre os itens ativos (maiúsculas e acentos não mudam o nome). " +
+      "GARANTIR quer dizer: pode ser chamada de novo sem duplicar. A chave é o NOME entre os itens ativos (a chave ignora maiúsculas e acentos, e o nome já gravado fica como está; trocar o nome de um item é pela tela). " +
       "Item novo é criado; o que já existe tem atualizados SÓ os campos que vieram e mudaram; igual, `ja_estava`. " +
       "A resposta lista os itens UM A UM, por lista e pela posição: `criou`, `atualizou`, `ja_estava` ou `recusado`, com o motivo. Um item recusado NÃO derruba os outros. " +
       "ORDEM: as contas são gravadas antes das formas, então a forma pode citar uma conta criada na mesma chamada. " +
