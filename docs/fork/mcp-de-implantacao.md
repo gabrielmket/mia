@@ -255,9 +255,9 @@ e `plataforma_revogar_link_do_dono`. As quatro da .76 são
 | `plataforma_ver_funis` | os funis inteiros: etapas (desde a 1.118, com a cor e o `criterio`), passo do agente, campos (desde a 1.118, cada um com `ia_pode_ler`: se a IA lê o valor), motivos | leitura |
 | `plataforma_ver_agentes` | os agentes, a versão no ar, o rascunho, o limiar de sentimento, a passagem por assunto jurídico e o que falta para publicar; desde a .85, o horário de atendimento da IA da versão publicada (`horario_de_atendimento`: faixas, fuso, `ativa_agora`, `proxima_troca` e se cai fora da janela de resposta do número); com `agente`, o horário da versão vigente; o bloqueio de afirmação clínica da empresa (`seguranca_da_empresa`); os **roteadores** de intenção (número, se está ligado, agente reserva, janela de contexto do classificador e cada intenção com o agente e o funil de destino); e os servidores MCP de cada agente (`servidores_mcp`, 9095: host, autenticação, chave só como "configurada" e 4 últimos, ferramentas da versão vigente); desde a MIA-250 D, a vaga do plano (`limite_de_agentes`: `em_uso`, todo agente não arquivado, e `limite_do_plano`, null = sem limite) | leitura |
 | `plataforma_ver_versoes_do_agente` | (MIA-358) as versões de um agente, da mais nova: número, situação (`publicada`, `rascunho`, `rascunho_superado`, `antiga`), quando foi criada e publicada, quem publicou (`tela`, `token_da_empresa` ou `mcp_de_plataforma`, com a pessoa; lido do `api_audit_log`, sem coluna nova), de qual versão é cópia quando nasceu de uma reversão, o tamanho do prompt (o texto não vem) e o que cada uma tem de diferente da publicada. Até 100 (`limite`, padrão 20) | leitura |
-| `plataforma_ver_catalogo` | os produtos e serviços, com busca e paginação | leitura |
+| `plataforma_ver_catalogo` | os produtos e serviços, com busca e paginação. Desde a MIA-552, com `com_apresentacao`, a APRESENTAÇÃO PELA IA de cada produto da página (`GET /api/v1/products/[id]/ai-presentation`: ligada, tipo, título, texto, fotos, preço e se tem áudio, sem o endereço do áudio) e se a empresa ligou a apresentação de produtos | leitura |
 | `plataforma_ver_obrigacoes` | os documentos e obrigações com vencimento: contadores (vencidos, vencendo em 30 dias, pedidos sem resposta, em dia), os itens por situação e o catálogo de tipos por funil | leitura |
-| `plataforma_ver_configuracao` | o conteúdo do que está configurado, por seção (etiquetas, memória, conhecimento, follow-ups, automações, agenda, equipe, números, atendimento, mensagens, planos de tarefa, fontes de formulário, banco externo e, desde a MIA-442, metas). Em equipe, desde a 1.118 (MIA-79), a tela inicial de cada pessoa e a da empresa, com as opções. Em números, também os dias da prospecção, se guarda o histórico, se está pausado, as pausas agendadas e, desde a .83, a distribuição do número (regra própria, modo, atendente padrão e responsáveis, por e-mail); em atendimento, o freio do passo "a IA decide" e, desde a MIA-442, `aviso_de_mensagem` (a cor por canal ligada ou não e a cor de cada canal, o token do tema); em metas (MIA-442), as metas de um mês (`mes`, padrão o corrente no fuso da empresa): a de cada vendedor e a da empresa na tela Metas (`crm_metas`) e a do painel "Meta do mês" (`meta_do_mes_do_painel_cents`); nas fontes, nunca o segredo; no banco externo, nunca endereço, usuário ou senha | leitura |
+| `plataforma_ver_configuracao` | o conteúdo do que está configurado, por seção (etiquetas, memória, conhecimento, follow-ups, automações, agenda, equipe, números, atendimento, mensagens, planos de tarefa, fontes de formulário, banco externo e, desde a MIA-442, metas). Em equipe, desde a 1.118 (MIA-79), a tela inicial de cada pessoa e a da empresa, com as opções. Em números, também os dias da prospecção, se guarda o histórico, se está pausado, as pausas agendadas e, desde a .83, a distribuição do número (regra própria, modo, atendente padrão e responsáveis, por e-mail); em atendimento, o freio do passo "a IA decide" e, desde a MIA-442, `aviso_de_mensagem` (a cor por canal ligada ou não e a cor de cada canal, o token do tema); em metas (MIA-442), as metas de um mês (`mes`, padrão o corrente no fuso da empresa): a de cada vendedor e a da empresa na tela Metas (`crm_metas`) e a do painel "Meta do mês" (`meta_do_mes_do_painel_cents`); nas fontes, nunca o segredo; no banco externo, nunca endereço, usuário ou senha. Desde a MIA-552, a seção `broadcasts`: os disparos do Broadcast pelo número oficial (`GET /api/v1/broadcasts`, os 100 mais recentes), com a situação, o modelo, os valores fixos, o preço por mensagem gravado e o andamento contado das linhas (`contarAndamento`); só o `rascunho` é `editavel_pelo_mcp`. Sem o Broadcast contratado, `broadcast_contratado: false` | leitura |
 | `plataforma_ver_followup` | um fluxo de follow-up por dentro: gatilho, nós, textos e esperas, a etapa de destino das caixas de mover e as etiquetas das caixas de etiquetar, e as setas entre os nós | leitura |
 | `plataforma_ver_conversoes` | as conversões de um cliente: as conexões da Meta e do Google **sem segredo**, se a identidade da Meta (ID da Página ou da conta do WhatsApp Business) está preenchida, as regras por funil das duas plataformas, a chave dos leads de formulário, o evento recomendado para cada etapa e os 20 últimos envios com a situação e o motivo . Desde a MIA-169, a seção `site`: as regras das conversões do site, se as variáveis do servidor estão configuradas (sim ou não), o modo de teste e os últimos envios do site, sem dado de pessoa | leitura |
 | `plataforma_listar_demonstracoes` | as empresas de demonstração por segmento (construtora, clínica odontológica, indústria, academia) e a bancada: se existe, o id, quando a semente foi aplicada e as contagens; e qualquer outra organização marcada como demonstração | leitura |
@@ -302,7 +302,8 @@ traz as contagens. Sem `SUPABASE_DB_URL` no app, a recusa ensina o caminho do te
 | `plataforma_configurar_empresa` | nome, razão social, CNPJ, país (desde a .82, trocar o país sem mandar `fuso` leva o fuso sugerido do país, como a tela), fuso, idioma, moeda, modo de venda, retenção de mídia, a limpeza automática de mídia antiga (ligada, apaga sem volta), encarregado e política de privacidade; e, desde a .79, a **meta do mês** (`meta_do_mes`: o faturamento dos ganhos da empresa inteira, em centavos, no mês corrente ou no `mes` pedido), pelo mesmo upsert da tela de Desempenho (`lib/crm/metas/gravar.ts`). É ela que vira a barra do painel "Meta do mês". Desde a MIA-442, as **metas por vendedor** (`metas_por_vendedor`: vendedor pelo nome completo ou e-mail, `indicador` `vendas_ganhas` ou `valor_vendido`, `alvo`, `mes`), pelo espelho da tela Metas (`lib/implantacao/metas-por-vendedor.ts`) | a organização; a meta, pelo mês; a do vendedor, por (vendedor, indicador, mês) | só os campos que vieram mudam; a meta igual à gravada não escreve |
 | `plataforma_configurar_atendimento` | modo de distribuição (manual, rodízio ou menor carga; desde a .83 vale para os números SEM regra própria), visibilidade das conversas, devolução para a IA, quanto a IA espera depois de uma resposta pelo celular, o nome de quem fala (atendente ou IA) em negrito na mensagem (desde a .86, também o nome de cada agente), o freio da empresa para o passo "a IA decide" das automações, desde a .81 as duas opções da agenda (atendentes mexem na agenda dos colegas; Google Meet com acesso aberto) e, desde a .86, a devolução à fila da conversa do rodízio sem resposta, o telefone que entra sozinho na ficha sem número e as etiquetas de contato interno; desde a MIA-48, o aviso no grupo do cliente quando um número dele cai e volta (`aviso_da_queda_do_numero`, `aviso-da-queda.md`); desde a MIA-442, a cor por canal no aviso de mensagem nova da equipe (`cor_por_canal_no_aviso`) | a organização | idem |
 | `plataforma_garantir_funil` | funil, etapas na ordem, passo do agente por etapa, probabilidade, janela de esfriando (`prazo_esperado_horas`, pela régua da tela: 1 a 8760 horas inteiras), cor e, desde a 1.118, o `criterio` da etapa (o texto que o agente lê para mover o card; cor e critério pela operação da tela de etapas), campos personalizados (desde a 1.118 com a marca `ia_pode_ler`, que a ferramenta só grava quando o pedido manda; com obrigatoriedade por etapa; desde a .84, de quem é o campo, `escopo` negócio ou contato, só no funil padrão, e a lista pesquisável `searchable_select` com `aliases` e `allow_new`), motivos de perda e de ganho, vocabulário (desde a .79 também `compromisso` e `compromisso_plural`, como o segmento chama o que a agenda marca: o plural é o título do painel pronto de agenda) | nome do funil; nome da etapa; `key` do campo; rótulo do motivo | 20 etapas |
-| `plataforma_garantir_produtos` | catálogo em lote, com preço em centavos ou em texto (`"R$ 189,90"`); item com problema é recusado com motivo e não derruba os outros | código do produto (sem código, o nome) | 200 produtos |
+| `plataforma_garantir_produtos` | catálogo em lote, com preço em centavos ou em texto (`"R$ 189,90"`); item com problema é recusado com motivo e não derruba os outros. Desde a MIA-552, a `apresentacao` do item: o texto com que a IA apresenta o produto (`PATCH /api/v1/products/[id]/ai-presentation`), com desfecho próprio em `itens[].apresentacao` (ver "O Broadcast oficial em rascunho e a apresentação do produto pela IA") | código do produto (sem código, o nome); a apresentação, pelo produto | 200 produtos |
+| `plataforma_garantir_broadcasts_oficiais` | (MIA-552) o RASCUNHO do Broadcast pelo número oficial: modelo aprovado, valores fixos e a lista (etiquetas, etapas, funil) montada e peneirada como na tela; `tirar` apaga rascunho. NÃO dispara, não agenda, não cobra (ver a seção da MIA-552) | nome do disparo (sem acento e sem caixa); dois rascunhos de mesmo nome pedem o `id`; a lista, pela gente que ela tem | 10 itens |
 | `plataforma_garantir_etiquetas` | etiquetas no vocabulário, com cor e descrição | nome da etiqueta, sem diferenciar maiúscula | 50 etiquetas |
 | `plataforma_etiquetar_contatos` (.97) | põe ou tira uma etiqueta em todos os contatos de um filtro, sem disparar automação; `apenas_contar` confere antes (operação `importar_base`, ver [`contatos-em-massa.md`](contatos-em-massa.md)) | etiqueta por contato: repetir não duplica | 1000 contatos por chamada, com `cursor` |
 | `plataforma_gravar_memoria` | as regras da casa (documento que todos os agentes seguem) e as anotações | o documento é um só; anotação pelo título | 50 anotações |
@@ -477,6 +478,54 @@ envio para pessoas (o aceite importado é o que prova o consentimento), e
 `criar_campanha_de_email` manda e-mail pelo domínio do cliente (o teste, só para a
 equipe). A área nova do checklist (`email_marketing`, em `plataforma_ver_implantacao`) é
 opcional sem o módulo e nunca conta o envio como pendência do implantador.
+
+### O Broadcast oficial em rascunho e a apresentação do produto pela IA (MIA-552)
+
+Três rotas que a catraca do MCP (`lib/mcp-plataforma/cobertura-das-rotas.ts`) marcava como
+lacuna ganharam ferramenta (teto da catraca de 195 para 192): `broadcasts` (POST),
+`broadcasts/[id]` (PATCH e DELETE) e `products/[id]/ai-presentation` (PATCH). As operações moram
+em `lib/implantacao/broadcasts-oficiais.ts` e `lib/implantacao/apresentacao-do-produto.ts`, e as
+três rotas estão no teste dos espelhos. O contrato do disparo saiu de dentro das duas rotas para
+`lib/broadcast/esquemas.ts`, e rota e MCP usam o mesmo. A prova está em
+`tests/unit/mcp-de-implantacao-broadcast-e-apresentacao.test.ts`.
+
+**O MCP nunca dispara nem cobra.** Criar o rascunho lê o saldo e o preço só para AVISAR se dá para
+disparar (`podeComecar`, como a tela): nada é reservado, e o débito só nasce no envio. Disparar e
+agendar (`broadcasts/[id]/disparar`) são de uma pessoa da empresa, na tela (Broadcast › Número
+oficial). Preço por mensagem, saldo e franquia não mudam por aqui.
+
+**A porta do módulo.** As rotas recusam quem não tem o Broadcast contratado (módulo `disparador`);
+o MCP pergunta com a mesma função (`moduloLiberado`) e recusa ensinando `plataforma_liberar_modulo`.
+
+**A reexecução.** O filtro (etiquetas, etapas, funil) não fica gravado no disparo, só a lista que
+ele produziu. Por isso a segunda chamada compara a LISTA: a mesma gente, com os mesmos valores, é
+`ja_estava` sem regravar. Onde o MCP difere da rota de edição: a variável do nome, ao remontar, é a
+do pedido ou o padrão da criação (`"1"`), e não a gravada em `valores_padrao` (que a criação nunca
+grava, e a tela remonta sem nome). Os valores fixos não se editam, como na tela: a recusa ensina a
+tirar e criar de novo.
+
+**A apresentação do produto pela IA** entra como o campo `apresentacao` do item de
+`plataforma_garantir_produtos` (vem só o que muda, o resto fica como está) e se lê com
+`com_apresentacao` em `plataforma_ver_catalogo`. Pede a apresentação de produtos ligada na empresa
+(`settings.catalogo.apresentacao`); ligar é `settings/catalogo`, que segue "pede decisão" (a IA passa
+a apresentar o catálogo nas conversas). As recusas são as da rota: ligar sem texto, ligar com áudio
+que não subiu, ligar com as fotos do catálogo sem foto no produto. Na empresa de demonstração a
+apresentação é gravada (é configuração; nada sai de lá).
+
+A trilha é a da tela, com `via: mcp_plataforma`: `broadcast.criado`, `broadcast.editado`,
+`broadcast.excluido` e `catalog_product.ai_presentation_updated`.
+
+Falta no MCP (cada item com o motivo):
+
+- disparar e agendar (`broadcasts/[id]/disparar`): gastam o crédito e falam com contatos. Seguem
+  "pede decisão";
+- a mídia do disparo (`broadcasts/midia`) e o áudio da apresentação
+  (`products/[id]/ai-presentation/audio`): os dois são arquivo binário de até 16 MB (a mídia sobe
+  para a Meta; o áudio vira nota de voz), que não cabe no JSON de uma chamada de ferramenta. Seguem
+  na lista da catraca, com o motivo, e sobem pela tela. O DELETE do áudio também fica: a rota é uma
+  só, e a classe vale para ela inteira;
+- o preço do Broadcast e a franquia: estão no protótipo da MIA-484, com o Gabriel;
+- a área no checklist `plataforma_ver_implantacao`: disparo não é passo obrigatório da implantação.
 
 ### A cobrança da jornada de assinatura (.90)
 
