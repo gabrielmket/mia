@@ -242,7 +242,10 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // FORK MIA (upstream 1.118, #4864, MIA-79): a tela inicial da empresa. O espelho troca só a `inicio` e segue o resto da gravação (cache do menu, trilha, evento).
   { rota: "app/actions/settings/atualizarInterfaceDaEmpresa.ts", espelho: "lib/implantacao/tela-inicial.ts", impressao: "c5a12aee436db207" },
   // FORK MIA (upstream 1.118, #4864, MIA-79): a tela inicial da pessoa. O espelho segue o vínculo ativo e aceito, o cache da pessoa e a trilha.
+  // MIA-553: desde a MIA-553 o espelho segue também o menu da pessoa (`interfaceSettingsSchema` e a recusa de `interfaceTemDestino`). A rota é a mesma: impressão igual.
   { rota: "app/api/v1/team/[user_id]/interface/route.ts", espelho: "lib/implantacao/tela-inicial.ts", impressao: "610a3c9ac737957b" },
+  // MIA-553: as alíneas do art. 15 (#2356). O espelho (configurarEmpresa, `art15`) usa `art15SettingsSchema` e `art15DoControlador`, vazio vira `null` e grava a mesma trilha `org.art15_updated`; difere de propósito em só mudar as alíneas que vieram.
+  { rota: "app/api/v1/settings/art15/route.ts", espelho: "lib/implantacao/empresa.ts", impressao: "7febadf466ccc4a1" },
   // FORK MIA (upstream 1.119, 9430, MIA-96): o funil de entrada do número. O espelho segue as três conferências (funil vivo da organização, etapa aberta do funil, etapa nula sem funil), o "igual não grava" e a trilha `channel.entry_pipeline_changed`.
   { rota: "app/api/v1/channel-sessions/[id]/entrada/route.ts", espelho: "lib/implantacao/funil-de-entrada.ts", impressao: "83f261ea9de0da84" },
   // FORK MIA (upstream 1.119, MIA-96): a Operação do dia. O espelho (configurarAtendimento) usa `configuracaoSchema.strict()`, `lerConfiguracao` e a mescla da rota (etiquetas e relatório chave a chave, a lista de etapas substituída), com a mesma trilha.

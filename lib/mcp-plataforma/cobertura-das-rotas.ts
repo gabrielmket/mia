@@ -753,6 +753,8 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
       "testar a conexão com a credencial do banco do cliente (docs/fork/mcp-de-implantacao.md, seção 4)",
   },
   leads: { classe: "ferramenta", ferramentas: ["plataforma_importar_negocios"] },
+  // MIA-553: a planilha da tela Importações, em CSV.
+  imports: { classe: "ferramenta", ferramentas: ["plataforma_importar_planilha"] },
   "integrations/amigo": {
     classe: "credencial",
     motivo: "o token do sistema Amigo (a configuração vai na mesma escrita) e desconectar",
@@ -916,6 +918,8 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   },
   "paineis/links": { classe: "ferramenta", ferramentas: ["plataforma_garantir_link_do_dono"] },
   "paineis/links/[id]": { classe: "ferramenta", ferramentas: ["plataforma_revogar_link_do_dono"] },
+  // MIA-553: no fork a pessoa nasce do contato com empresa (gatilho da 9034), e a planilha cria a pessoa da linha.
+  people: { classe: "ferramenta", ferramentas: ["plataforma_importar_contatos", "plataforma_importar_planilha"] },
   "people/[id]": { classe: "dia_a_dia", motivo: "editar uma pessoa pela ficha" },
   pipelines: { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
   "pipelines/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
@@ -1032,6 +1036,8 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   },
   "settings/api-tokens": { classe: "credencial", motivo: "emite token de API" },
   "settings/api-tokens/[id]/revoke": { classe: "credencial", motivo: "revoga token de API" },
+  // MIA-553: as alíneas do art. 15, campo `art15`.
+  "settings/art15": { classe: "ferramenta", ferramentas: ["plataforma_configurar_empresa"] },
   "settings/assinatura": {
     classe: "ferramenta",
     ferramentas: ["plataforma_configurar_atendimento"],
@@ -1060,6 +1066,8 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "tags/vocabulario": { classe: "ferramenta", ferramentas: ["plataforma_garantir_etiquetas"] },
   tasks: { classe: "dia_a_dia", motivo: "criar uma tarefa de uma pessoa da equipe" },
   "tasks/[id]": { classe: "dia_a_dia", motivo: "editar ou apagar uma tarefa" },
+  // MIA-553: o menu e a tela inicial da pessoa (Equipe › Interface do membro).
+  "team/[user_id]/interface": { classe: "ferramenta", ferramentas: ["plataforma_definir_tela_inicial"] },
   "team/invite": { classe: "ferramenta", ferramentas: ["plataforma_convidar_pessoas"] },
   "team/invites/[id]/link-curto": {
     classe: "ferramenta",
@@ -1357,7 +1365,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "honorarios/contratos", // pede decisão
   "honorarios/contratos/[id]/parcelas", // pede decisão
   "honorarios/parcelas/[id]/pagar", // pede decisão
-  "imports", // lacuna
   "leads-da-meta", // lacuna (MIA-481)
   "leads-da-meta/formularios", // lacuna (MIA-481)
   "leads/bulk", // pede decisão
@@ -1373,7 +1380,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "metrics/atrito", // lacuna
   "modulos/instalar", // pede decisão
   "obrigacoes/tipos/[id]", // lacuna
-  "people", // lacuna
   "phone-numbers", // a voz não tem fiação no fork
   "phone-numbers/[id]", // a voz não tem fiação no fork
   "products/[id]/ai-presentation", // lacuna
@@ -1385,7 +1391,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "servicos", // lacuna
   "servicos/[id]", // lacuna
   "settings/agenda-apresentacao", // lacuna
-  "settings/art15", // lacuna
   "settings/campanhas", // pede decisão (o ritmo do envio)
   "settings/catalogo", // pede decisão (a IA passa a apresentar o catálogo)
   "settings/links-de-contato", // lacuna (ferramenta só no #202)
@@ -1399,7 +1404,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "tabelas-de-valores", // ferramenta só no #209
   "tabelas-de-valores/[id]/importar", // ferramenta só no #209
   "team/[user_id]", // pede decisão
-  "team/[user_id]/interface", // lacuna
   "team/[user_id]/reactivate", // pede decisão
   "team/[user_id]/revoke", // pede decisão
   "team/[user_id]/role", // pede decisão
