@@ -1,0 +1,106 @@
+/**
+ * FORK MIA (MIA-483) — O OUTLOOK TEM UMA BASE SÓ: A DO UPSTREAM.
+ *
+ * Desde a v1.129 a MIA tinha duas conexões com o Outlook: a nossa
+ * (`mia_agenda_microsoft_*`, `/admin/microsoft-365`, rotas `agenda-mia/microsoft`,
+ * rotinas `agenda-outlook-mia-*`) e a do upstream (`calendar_connections`,
+ * `platform_microsoft_oauth`, `/admin/microsoft`, cron `agenda-microsoft-sync`).
+ * O Gabriel decidiu em 02/12/2026 que a dele é a base; o desenho é o da MIA-482
+ * (opção B): a nossa conexão, a nossa leitura e a nossa publicação saem do
+ * código, as tabelas ficam no banco, e o Teams fica desligado até estender a
+ * publicação do upstream (docs/fork/agenda-microsoft.md, seção 11).
+ *
+ * Esta catraca impede a segunda base de voltar calada:
+ *   1. nenhum arquivo de `app/`, `lib/`, `components/` ou `hooks/` cita as nossas
+ *      tabelas da conexão, as rotas dela ou as rotinas dela;
+ *   2. o agendador não chama rotina `agenda-outlook-mia-`;
+ *   3. o portão do Teams está desligado, e a tela de tipos não oferece a opção.
+ *
+ *     NODE_ENV=test npx vitest run tests/unit/agenda-outlook-uma-base.test.ts
+ */
+
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+
+import { describe, expect, it, vi } from "vitest";
+
+const RAIZ = process.cwd();
+const PASTAS = ["app", "lib", "components", "hooks"];
+const EXTENSOES = /\.(ts|tsx|mts|js|mjs)$/;
+
+function arquivos(pasta: string): string[] {
+  const saida: string[] = [];
+  const andar = (dir: string) => {
+    for (const nome of readdirSync(dir)) {
+      if (nome === "node_modules" || nome.startsWith(".")) continue;
+      const caminho = join(dir, nome);
+      if (statSync(caminho).isDirectory()) andar(caminho);
+      else if (EXTENSOES.test(nome)) saida.push(caminho);
+    }
+  };
+  andar(join(RAIZ, pasta));
+  return saida;
+}
+
+const FONTES = PASTAS.flatMap(arquivos).map((caminho) => ({
+  relativo: relative(RAIZ, caminho),
+  texto: readFileSync(caminho, "utf8"),
+}));
+
+/** O que só existia na nossa conexão. Cada um com o motivo de não poder voltar. */
+const PROIBIDOS: Array<{ padrao: RegExp; motivo: string }> = [
+  { padrao: /mia_agenda_microsoft_conexoes/, motivo: "a tabela da nossa conexão (fica no banco, sem uso)" },
+  { padrao: /mia_microsoft_oauth_da_plataforma/, motivo: "o nosso app da Microsoft (o da instalação é o `platform_microsoft_oauth` dele)" },
+  { padrao: /api\/v1\/agenda-mia\/microsoft/, motivo: "as rotas da nossa conexão" },
+  { padrao: /agenda-outlook-mia-/, motivo: "as nossas rotinas de renovação, leitura, publicação e assinaturas" },
+  { padrao: /\/admin\/microsoft-365/, motivo: "a nossa tela do app (a da instalação é a `/admin/microsoft` dele)" },
+  { padrao: /updateMicrosoftOAuthMia/, motivo: "a ação que gravava o nosso app" },
+];
+
+describe("o Outlook tem uma base só, a do upstream (MIA-483)", () => {
+  it("controle positivo: a varredura alcança o código da agenda do upstream e o nosso Teams", () => {
+    const relativos = FONTES.map((f) => f.relativo);
+    expect(relativos).toContain(join("lib", "agenda", "microsoft", "sync.ts"));
+    expect(relativos).toContain(join("lib", "agenda-mia", "tipos-com-teams.ts"));
+    expect(relativos.length).toBeGreaterThan(1000);
+  });
+
+  it.each(PROIBIDOS)("nenhum arquivo do app cita $padrao", ({ padrao, motivo }) => {
+    const achados = FONTES.filter((f) => padrao.test(f.texto)).map((f) => f.relativo);
+    expect(achados, `${motivo} saiu na MIA-483; ver docs/fork/agenda-microsoft.md, seção 11`).toEqual([]);
+  });
+
+  it("o agendador não chama rotina nossa do Outlook, e a leitura é só a do upstream", () => {
+    const agendador = readFileSync(join(RAIZ, "docker", "scheduler", "entrypoint.sh"), "utf8");
+    expect(agendador).not.toMatch(/agenda-outlook-mia-/);
+    expect(agendador).toMatch(/\|api\/v1\/cron\/agenda-microsoft-sync$/m);
+  });
+});
+
+describe("o Teams fica desligado até estender a publicação do upstream", () => {
+  it("o portão é uma constante desligada", async () => {
+    const { TEAMS_NOS_TIPOS_LIGADO } = await import("@/lib/agenda-mia/tipos-com-teams");
+    expect(TEAMS_NOS_TIPOS_LIGADO).toBe(false);
+  });
+
+  it("a tela de tipos recebe `disponivel: false`, e a opção do Teams não entra no 'Onde acontece'", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/supabase/admin", () => ({
+      createAdminClient: () => ({
+        from: () => ({
+          select: () => ({ eq: async () => ({ data: [{ event_type_id: "tipo-teams" }], error: null }) }),
+        }),
+      }),
+    }));
+    const { teamsNaTelaDeTipos } = await import("@/lib/agenda-mia/tipos-com-teams");
+    const teams = await teamsNaTelaDeTipos({ organizationId: "org-alfa" });
+    expect(teams.disponivel).toBe(false);
+    // O tipo que já era Teams continua rotulado (a lista e o aviso não somem).
+    expect(teams.tiposComTeams).toEqual(["tipo-teams"]);
+    vi.doUnmock("@/lib/supabase/admin");
+
+    // A tela só soma a opção quando `disponivel` é verdadeiro.
+    const tela = readFileSync(join(RAIZ, "app", "app", "settings", "tenant", "agenda", "_client.tsx"), "utf8");
+    expect(tela).toContain("[...LOCAIS, ...(teams?.disponivel ? [OPCAO_DO_TEAMS] : [])]");
+  });
+});
