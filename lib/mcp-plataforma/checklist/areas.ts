@@ -787,7 +787,10 @@ const atendimento: AreaDoChecklist = {
     }
     r.so_pela_tela.push(
       {
-        o_que: "Escolher o grupo de WhatsApp que recebe os avisos de passagem para humano.",
+        // MIA-487: a passagem para humano não avisa mais este grupo (o caso aberto
+        // pela IA avisa pelo caminho do upstream). Ele segue sendo o destino do
+        // aviso da queda do número.
+        o_que: "Escolher o grupo de WhatsApp do cliente que recebe o aviso da queda e da volta do número.",
         situacao: grupo ? "feito" : "opcional",
         tela: "Admin › Número de avisos",
         caminho: "/admin",

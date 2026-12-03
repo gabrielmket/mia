@@ -80,6 +80,8 @@ import { FERRAMENTAS_DE_IMPORTACAO } from "./importacao";
 import { FERRAMENTAS_DA_IA_DAS_EMPRESAS } from "./ferramentas/ia-das-empresas";
 // FORK MIA (MIA-309): o teto de IA de uma empresa (`ai_budgets`).
 import { FERRAMENTAS_DO_TETO_DE_IA } from "./ferramentas/teto-de-ia";
+// FORK MIA (MIA-469): os avisos da equipe do cliente, o de caso e o de agendamento (docs/fork/mcp-de-implantacao.md).
+import { FERRAMENTAS_DOS_AVISOS_DA_EQUIPE } from "./ferramentas/avisos-da-equipe";
 import type { FerramentaDePlataforma } from "./tipos";
 
 export type { ContextoDaFerramenta, FerramentaDePlataforma } from "./tipos";
@@ -147,6 +149,8 @@ export const FERRAMENTAS: readonly FerramentaDePlataforma[] = [
   ...FERRAMENTAS_DA_IA_DAS_EMPRESAS,
   // FORK MIA (MIA-309): o teto de IA de uma empresa, com a regra do PATCH de /api/v1/ai/budget; só no token do Gabriel (docs/fork/mcp-de-implantacao.md)
   ...FERRAMENTAS_DO_TETO_DE_IA,
+  // FORK MIA (MIA-469): o aviso de caso (destino, WhatsApp da equipe, "Não enviar aviso de caso") e o aviso de agendamento (resumo das 7h só com agenda), pelas cópias do fork das portas do upstream (9180)
+  ...FERRAMENTAS_DOS_AVISOS_DA_EQUIPE,
 ];
 
 export const FERRAMENTA_POR_NOME = new Map(FERRAMENTAS.map((f) => [f.name, f]));

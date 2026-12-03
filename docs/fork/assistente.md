@@ -131,7 +131,7 @@ o vê, no `plataforma_ver_assistente`; o cliente não.
 | `lib/ai/inbox-destino.ts` | as referências `mia_chamado` e `mia_assistente_resumo` |
 | `lib/api/client.ts` | a anotação da última recusa do servidor |
 | `lib/audit/actions.ts` | os códigos `assistente.*` |
-| `lib/lgpd/export-collector.ts`, `copia-do-titular.ts` | a seção `assistente_da_mia` |
+| `lib/lgpd/export-collector-mia.ts` (`assistenteDaMiaDoTitular`, chamada em `export-collector.ts`), `copia-do-titular.ts` | a seção `assistente_da_mia` |
 | `lib/i18n/dicionario.ts` | o dicionário do assistente |
 | `components/admin/AdminSidebar.tsx` | a porta dos chamados |
 | `docker/scheduler/entrypoint.sh` | o cron |
