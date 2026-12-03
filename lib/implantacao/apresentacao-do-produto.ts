@@ -87,7 +87,7 @@ async function lerApresentacao(c: Implantacao, produtoId: string): Promise<Catal
     .eq("catalog_product_id", produtoId)
     .maybeSingle();
   if (error) throw new Error(`não consegui ler a apresentação: ${error.message}`);
-  return (data ?? null) as CatalogProductPresentationRow | null;
+  return (data ?? null) as unknown as CatalogProductPresentationRow | null;
 }
 
 /**
