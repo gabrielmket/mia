@@ -261,6 +261,17 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   { rota: "app/api/v1/ai/cases/alerta/route.ts", espelho: "lib/implantacao/avisos-da-equipe.ts", impressao: "c84401f9d855a238" },
   // FORK MIA (MIA-469): o aviso de agendamento. O espelho segue o PUT: o grupo conferido no canal (confereGrupoDaConexao), as três portas (aviso, lembrete 9326, resumo 9434) numa transação só pela cópia do fork (9180), o ausente que não mexe no lembrete nem no resumo, a limpeza do memo do número interno e a auditoria agenda.aviso_whatsapp_configurado.
   { rota: "app/api/v1/agenda/aviso/route.ts", espelho: "lib/implantacao/avisos-da-equipe.ts", impressao: "fa91c7a723ba6c1e" },
+  // FORK MIA (MIA-547): o rascunho de campanha. O espelho (criarRascunho) segue o POST: `criarCampanhaSchema`, `lerModoDoCanal`, `decidirConteudo`, `decidirVelocidade`, `camposDeGravacao`, o rodízio por `gravarPool` sem desfazer o rascunho e `campaign.created`.
+  { rota: "app/api/v1/campaigns/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "215664245df83b91" },
+  // FORK MIA (MIA-547): a edição do rascunho. O espelho (editarRascunho) segue o PATCH SÓ em `draft` (o ritmo de campanha em andamento fica na tela): `editarCampanhaSchema`, a base legal com LIA, a mesma decisão de conteúdo e de velocidade, a versão do conteúdo e o comparar-e-trocar no estado.
+  { rota: "app/api/v1/campaigns/[id]/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "0760bf7aebf1a787" },
+  // FORK MIA (MIA-547): a prévia. O espelho (previa) segue o POST: `previaSchema`, o modelo conferido que não derruba a prévia e `preverAudiencia`; a amostra de nomes fica de fora.
+  { rota: "app/api/v1/campaigns/preview/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "68c04ad5782c12cf" },
+  // FORK MIA (MIA-547): os textos salvos. O espelho (garantirTextosSalvos) segue o POST (`criarTemplateSchema`, 23505 nome repetido), o PATCH (`editarTemplateSchema`) e o DELETE.
+  { rota: "app/api/v1/campaign-templates/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "0e7604150593e688" },
+  { rota: "app/api/v1/campaign-templates/[id]/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "efb2bb666b78f8e2" },
+  // FORK MIA (MIA-547): a lista de exclusão. O espelho (porNaListaDeExclusao) segue o POST: `criarExclusaoSchema`, `enderecoValido`, o contato conferido na organização, o hash e o final, o 23505 como `ja_estava` e `campaign.suppression_added` sem o telefone.
+  { rota: "app/api/v1/campaign-suppressions/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "17c9ada65afde165" },
 ];
 
 describe("a regra copiada: gatilhos de follow-up que têm motor", () => {
