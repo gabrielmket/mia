@@ -82,6 +82,8 @@ import { FERRAMENTAS_DA_IA_DAS_EMPRESAS } from "./ferramentas/ia-das-empresas";
 import { FERRAMENTAS_DO_TETO_DE_IA } from "./ferramentas/teto-de-ia";
 // FORK MIA (MIA-469): os avisos da equipe do cliente, o de caso e o de agendamento (docs/fork/mcp-de-implantacao.md).
 import { FERRAMENTAS_DOS_AVISOS_DA_EQUIPE } from "./ferramentas/avisos-da-equipe";
+// FORK MIA (MIA-552): o Broadcast pelo número oficial, em rascunho.
+import { FERRAMENTAS_DE_BROADCASTS } from "./ferramentas/broadcasts";
 import type { FerramentaDePlataforma } from "./tipos";
 
 export type { ContextoDaFerramenta, FerramentaDePlataforma } from "./tipos";
@@ -122,6 +124,8 @@ export const FERRAMENTAS: readonly FerramentaDePlataforma[] = [
   ...FERRAMENTAS_DAS_TRILHAS_DO_ASSISTENTE,
   // FORK MIA (.89): o disparo de e-mail marketing, do domínio ao rascunho; o MCP nunca dispara (docs/fork/email-marketing.md)
   ...FERRAMENTAS_DE_EMAIL_MARKETING,
+  // FORK MIA (MIA-552): o Broadcast pelo número oficial em RASCUNHO; o MCP nunca dispara nem cobra (docs/fork/mcp-de-implantacao.md)
+  ...FERRAMENTAS_DE_BROADCASTS,
   // FORK MIA (.90): a cobrança da jornada de assinatura: planos, assinaturas, link, prazo, isenção e os pedidos de cadastro (docs/fork/jornada-de-assinatura.md)
   ...FERRAMENTAS_DE_COBRANCA,
   // FORK MIA (.98): os cupons, os parceiros e os repasses do mês; o MCP nunca manda dinheiro (docs/fork/cupons-e-parceiros.md)

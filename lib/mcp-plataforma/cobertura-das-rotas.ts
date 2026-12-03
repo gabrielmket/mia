@@ -398,6 +398,17 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "o administrador publica um aviso à equipe, que sai na hora como push nos aparelhos dela",
   },
+  // MIA-552: o Broadcast pelo número oficial em RASCUNHO (POST, PATCH e DELETE; a rota de edição já só
+  // aceita rascunho). Disparar e agendar (`broadcasts/[id]/disparar`) seguem "pede decisão"; a mídia
+  // (`broadcasts/midia`) segue sem classe, com o motivo lá embaixo.
+  broadcasts: {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_broadcasts_oficiais", "plataforma_ver_configuracao"],
+  },
+  "broadcasts/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_broadcasts_oficiais"],
+  },
   "cadencias/[id]/inscricoes/[inscricaoId]": {
     classe: "dia_a_dia",
     motivo: "tirar um negócio de uma cadência: os próximos passos não saem",
@@ -936,6 +947,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "pipelines/importar": { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
   products: { classe: "ferramenta", ferramentas: ["plataforma_garantir_produtos"] },
   "products/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_produtos"] },
+  // MIA-552: a apresentação do produto pela IA (PATCH), o campo `apresentacao` do item; a leitura é
+  // `com_apresentacao` de plataforma_ver_catalogo. Ligar a capacidade (`settings/catalogo`) segue "pede decisão".
+  "products/[id]/ai-presentation": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_produtos", "plataforma_ver_catalogo"],
+  },
   "products/[id]/fotos": {
     classe: "ferramenta",
     ferramentas: ["plataforma_importar_fotos_de_produto"],
@@ -1282,10 +1299,8 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "attendants/sectors/[id]", // lacuna
   "automation-rules/runs/[runId]/disparar", // pede decisão
   "automation-rules/runs/[runId]/resend", // pede decisão
-  "broadcasts", // lacuna
-  "broadcasts/[id]", // lacuna
   "broadcasts/[id]/disparar", // pede decisão
-  "broadcasts/midia", // lacuna
+  "broadcasts/midia", // lacuna (MIA-552: arquivo binário de até 16 MB que sobe para a Meta; não cabe no JSON do MCP)
   "cadencias", // lacuna
   "cadencias/[id]", // pede decisão
   "cadencias/[id]/inscricoes", // pede decisão
@@ -1376,8 +1391,7 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "people", // lacuna
   "phone-numbers", // a voz não tem fiação no fork
   "phone-numbers/[id]", // a voz não tem fiação no fork
-  "products/[id]/ai-presentation", // lacuna
-  "products/[id]/ai-presentation/audio", // lacuna
+  "products/[id]/ai-presentation/audio", // lacuna (MIA-552: o POST é arquivo binário de até 16 MB convertido em nota de voz; não cabe no JSON do MCP)
   "products/feed", // pede decisão
   "relatorios/exportar", // pede decisão (planilha com nome e telefone de cliente)
   "relatorios/lista", // pede decisão (não grava: devolve nome e telefone de cliente)

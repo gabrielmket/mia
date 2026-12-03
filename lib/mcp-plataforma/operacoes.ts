@@ -107,7 +107,11 @@ export const OPERACOES: readonly OperacaoDePlataforma[] = [
       "de fechar como ganho o negócio sem item, e esconder o valor recorrente passa a contar o funil como avulso nas metas. " +
       // FORK MIA (MIA-469): os avisos da equipe do cliente.
       "E os avisos no WhatsApp da equipe (o de caso e o de agendamento): para onde vão e quem não recebe. O número que recebe vira " +
-      "interno: o que chegar dele deixa de virar contato e atendimento. Ligar um aviso faz o sistema mandar WhatsApp à equipe do cliente.",
+      "interno: o que chegar dele deixa de virar contato e atendimento. Ligar um aviso faz o sistema mandar WhatsApp à equipe do cliente. " +
+      // FORK MIA (MIA-552): o Broadcast oficial em rascunho e a apresentação do produto pela IA.
+      "E os RASCUNHOS do Broadcast pelo número oficial (modelo e lista montada): nada é disparado nem cobrado (disparar e agendar são de uma " +
+      "pessoa, na tela), mas o rascunho gravado é o que a empresa dispara se não conferir. E a apresentação de um produto pela IA: ligada, " +
+      "o agente passa a mandar aquele texto quando apresenta o produto na conversa.",
   },
   {
     chave: "colocar_no_ar",
