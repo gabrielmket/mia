@@ -388,6 +388,10 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "dia_a_dia",
     motivo: "o sinal de presença do atendente com a tela aberta",
   },
+  // MIA-535: os setores de atendimento e quem é de cada um.
+  "attendants/sector/[user_id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_setores"] },
+  "attendants/sectors": { classe: "ferramenta", ferramentas: ["plataforma_garantir_setores"] },
+  "attendants/sectors/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_setores"] },
   "automation-rules": { classe: "ferramenta", ferramentas: ["plataforma_garantir_automacao"] },
   "automation-rules/[id]": {
     classe: "ferramenta",
@@ -833,6 +837,19 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   },
   "leads/[id]/win": { classe: "dia_a_dia", motivo: "dar um negócio como ganho" },
   "leads/import": { classe: "ferramenta", ferramentas: ["plataforma_importar_negocios"] },
+  // MIA-535: os grupos das respostas prontas são campos da ferramenta delas.
+  "message-template-groups": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_respostas_prontas"],
+  },
+  "message-template-groups/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_respostas_prontas"],
+  },
+  "message-template-groups/[id]/ordem": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_respostas_prontas"],
+  },
   "message-templates": {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_respostas_prontas"],
@@ -1277,9 +1294,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "ai/style-adjustments", // pede decisão (muda o texto que sai)
   "ai/voz", // pede decisão (escolha de IA: a voz e o modelo)
   "ai/voz/preview", // lacuna (não grava: a prévia da voz)
-  "attendants/sector/[user_id]", // lacuna
-  "attendants/sectors", // lacuna
-  "attendants/sectors/[id]", // lacuna
   "automation-rules/runs/[runId]/disparar", // pede decisão
   "automation-rules/runs/[runId]/resend", // pede decisão
   "broadcasts", // lacuna
@@ -1367,9 +1381,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "marca/logo", // pede decisão
   "mensagens-agendadas", // pede decisão
   "mensagens-agendadas/[id]", // pede decisão
-  "message-template-groups", // lacuna
-  "message-template-groups/[id]", // lacuna
-  "message-template-groups/[id]/ordem", // lacuna
   "metrics/atrito", // lacuna
   "modulos/instalar", // pede decisão
   "obrigacoes/tipos/[id]", // lacuna
