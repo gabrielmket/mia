@@ -227,6 +227,23 @@ describe("plataforma_gravar_memoria com ajustar_anotacoes (o PATCH da anotação
     expect(c.banco.escritas.length).toBe(antes);
   });
 
+  it("duas arquivadas de mesmo título no mesmo pedido: recusa sem gravar nenhuma", async () => {
+    const c = await comAnotacoes();
+    const ID_ARQUIVADA_2 = "0f000000-0000-4000-8000-0000000000a9";
+    const modelo = linha(c, ID_ARQUIVADA);
+    c.tabela("org_memory_entries").push({ ...modelo, id: ID_ARQUIVADA_2, body: "Duas vagas na frente." });
+    const antes = c.banco.escritas.length;
+    const r = await c.mcp.chamar("plataforma_gravar_memoria", {
+      organization_id: ORG,
+      ajustar_anotacoes: [{ anotacao: ID_ARQUIVADA, arquivar: false }, { anotacao: ID_ARQUIVADA_2, arquivar: false }],
+    });
+    expect(r.erro).toBe(true);
+    expect(r.texto).toContain("reativa duas anotações com o título «Estacionamento»");
+    expect(linha(c, ID_ARQUIVADA).status).toBe("archived");
+    expect(linha(c, ID_ARQUIVADA_2).status).toBe("archived");
+    expect(c.banco.escritas.length).toBe(antes);
+  });
+
   it("arquivar a errada e gravar a certa cabem numa chamada", async () => {
     const c = await comAnotacoes();
     const r = await c.mcp.chamar("plataforma_gravar_memoria", {

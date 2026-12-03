@@ -204,6 +204,8 @@ export async function ajustarAnotacoes(c: Implantacao, ajustes: readonly AjusteD
   const ativas = () => todas.filter((a) => a.status === "active");
 
   // Tudo é conferido ANTES da primeira escrita: uma recusa no 3º ajuste não deixa os dois primeiros gravados.
+  // Os títulos reativados por este mesmo pedido entram na conferência: duas arquivadas de mesmo título no mesmo pedido não voltam as duas.
+  const reativadasNoPedido = new Map<string, LinhaDaAnotacao>();
   const planos = ajustes.map((pedido) => {
     if (pedido.arquivar === undefined && pedido.valido_ate === undefined) {
       throw new Recusa(`Para ajustar «${pedido.anotacao}», mande \`arquivar\` (true ou false), \`valido_ate\` ("AAAA-MM-DD" ou null), ou os dois.`);
@@ -233,6 +235,13 @@ export async function ajustarAnotacoes(c: Implantacao, ajustes: readonly AjusteD
           `Já há uma anotação ATIVA com o título «${outra.title}» (id ${outra.id}). Arquive ela antes, ou mande o corpo novo em \`anotacoes\` com esse título.`,
         );
       }
+      const doPedido = reativadasNoPedido.get(chaveDoNome(linha.title));
+      if (doPedido && doPedido.id !== linha.id) {
+        throw new Recusa(
+          `Este pedido reativa duas anotações com o título «${linha.title}» (ids ${doPedido.id} e ${linha.id}). Reative só uma.`,
+        );
+      }
+      reativadasNoPedido.set(chaveDoNome(linha.title), linha);
     }
     const validoAte = pedido.valido_ate === undefined ? linha.valid_until : pedido.valido_ate;
     return { linha, status, validoAte, pedido };

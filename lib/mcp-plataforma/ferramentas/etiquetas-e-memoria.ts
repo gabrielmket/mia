@@ -120,6 +120,7 @@ export const FERRAMENTAS_DE_ETIQUETAS_E_MEMORIA: readonly FerramentaDePlataforma
       // FORK MIA (MIA-546): corrigir uma anotação que já existe (o PATCH da tela).
       "CORRIGIR (MIA-546): `ajustar_anotacoes` arquiva ou reativa uma anotação que já existe, inclusive a que o próprio agente aprendeu (origem agent ou flywheel), e muda a validade (`valido_ate`, o último dia em que ela vale; null tira o prazo). " +
       "A anotação é achada pelo id (de plataforma_ver_configuracao, seção memoria) ou pelo título de uma ATIVA. Repetir o mesmo ajuste responde `ja_estava` sem gravar. " +
+      "Os ajustes são gravados ANTES de `anotacoes` e `documento`: se o resto do pedido for recusado, os ajustes já valeram (repetir o pedido responde `ja_estava` neles). " +
       "Não toca no aprendizado PROPOSTO (esse se aprova na tela IA › Evolução) e não reativa uma anotação cujo título já está ativo em outra. Corpo novo não é ajuste: mande em `anotacoes` com o mesmo título. " +
       "ATENÇÃO: o agente que já está no ar passa a seguir o que for gravado aqui na conversa seguinte, sem publicar nada. " +
       "O QUE NÃO VAI AQUI: o que é de UM agente só vai no prompt dele (plataforma_garantir_agente); preço de produto vai no catálogo (plataforma_garantir_produtos); " +
