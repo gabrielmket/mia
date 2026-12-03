@@ -6,7 +6,14 @@ import { z } from "zod";
 
 import { garantirEtiquetas, TETO_DE_ETIQUETAS, type EtiquetaPedida } from "@/lib/implantacao/etiquetas";
 import { etiquetarContatos, TETO_POR_CHAMADA, type PedidoDeEtiquetagem } from "@/lib/implantacao/etiquetar-contatos";
-import { gravarMemoria, TETO_DE_ANOTACOES, type PedidoDeMemoria } from "@/lib/implantacao/memoria";
+import {
+  ajustarAnotacoes,
+  gravarMemoria,
+  TETO_DE_AJUSTES,
+  TETO_DE_ANOTACOES,
+  type AjusteDeAnotacao,
+  type PedidoDeMemoria,
+} from "@/lib/implantacao/memoria";
 import { OPERACAO_IMPORTAR_BASE } from "@/lib/mcp-plataforma/importacao/operacoes";
 import { recusar } from "@/lib/mcp-plataforma/recusa";
 
@@ -110,6 +117,10 @@ export const FERRAMENTAS_DE_ETIQUETAS_E_MEMORIA: readonly FerramentaDePlataforma
       "REPETIR NÃO EMPILHA: o documento só ganha versão nova se o texto mudou; a anotação casa pelo TÍTULO (título igual com corpo igual não mexe; " +
       "com corpo diferente, a antiga é arquivada e entra a nova). Anotações que o pedido não cita ficam. " +
       `Até ${TETO_DE_ANOTACOES} anotações por chamada. ` +
+      // FORK MIA (MIA-546): corrigir uma anotação que já existe (o PATCH da tela).
+      "CORRIGIR (MIA-546): `ajustar_anotacoes` arquiva ou reativa uma anotação que já existe, inclusive a que o próprio agente aprendeu (origem agent ou flywheel), e muda a validade (`valido_ate`, o último dia em que ela vale; null tira o prazo). " +
+      "A anotação é achada pelo id (de plataforma_ver_configuracao, seção memoria) ou pelo título de uma ATIVA. Repetir o mesmo ajuste responde `ja_estava` sem gravar. " +
+      "Não toca no aprendizado PROPOSTO (esse se aprova na tela IA › Evolução) e não reativa uma anotação cujo título já está ativo em outra. Corpo novo não é ajuste: mande em `anotacoes` com o mesmo título. " +
       "ATENÇÃO: o agente que já está no ar passa a seguir o que for gravado aqui na conversa seguinte, sem publicar nada. " +
       "O QUE NÃO VAI AQUI: o que é de UM agente só vai no prompt dele (plataforma_garantir_agente); preço de produto vai no catálogo (plataforma_garantir_produtos); " +
       "perguntas e respostas longas vão no conhecimento (plataforma_garantir_conhecimento).",
@@ -135,6 +146,25 @@ export const FERRAMENTAS_DE_ETIQUETAS_E_MEMORIA: readonly FerramentaDePlataforma
         .max(TETO_DE_ANOTACOES)
         .optional()
         .describe("Anotações avulsas."),
+      ajustar_anotacoes: z
+        .array(
+          z
+            .object({
+              anotacao: z.string().trim().min(1).max(200).describe("O id da anotação, ou o título de uma anotação ATIVA."),
+              arquivar: z.boolean().optional().describe("true arquiva (o agente para de seguir); false reativa uma arquivada."),
+              valido_ate: z
+                .string()
+                .date()
+                .nullable()
+                .optional()
+                .describe('O último dia em que a anotação vale, "AAAA-MM-DD", no fuso da empresa. null tira o prazo.'),
+            })
+            .strict(),
+        )
+        .min(1)
+        .max(TETO_DE_AJUSTES)
+        .optional()
+        .describe(`Ajustes em anotações que já existem (arquivar, reativar, validade), até ${TETO_DE_AJUSTES}.`),
     },
     exemplo: {
       organization_id: ORG_DE_EXEMPLO,
@@ -144,11 +174,20 @@ export const FERRAMENTAS_DE_ETIQUETAS_E_MEMORIA: readonly FerramentaDePlataforma
     },
     operacao: "implantar_configuracao",
     handler: async (ctx, args) => {
-      if (args.documento === undefined && args.anotacoes === undefined) {
-        recusar('Informe `documento` (as regras da casa), `anotacoes`, ou os dois. Ex.: { "documento": "Nunca prometa desconto acima de 10%." }');
+      if (args.documento === undefined && args.anotacoes === undefined && args.ajustar_anotacoes === undefined) {
+        recusar(
+          'Informe `documento` (as regras da casa), `anotacoes`, `ajustar_anotacoes`, ou mais de um. Ex.: { "documento": "Nunca prometa desconto acima de 10%." }',
+        );
       }
       const { c } = await alvo(ctx, args);
-      return gravarMemoria(c, { documento: args.documento, anotacoes: args.anotacoes } as PedidoDeMemoria);
+      // MIA-546: os ajustes vêm ANTES das anotações novas, para "arquive a errada e grave a certa" caber numa chamada.
+      const ajustadas =
+        args.ajustar_anotacoes === undefined ? undefined : await ajustarAnotacoes(c, args.ajustar_anotacoes as AjusteDeAnotacao[]);
+      const gravada =
+        args.documento === undefined && args.anotacoes === undefined
+          ? null
+          : await gravarMemoria(c, { documento: args.documento, anotacoes: args.anotacoes } as PedidoDeMemoria);
+      return { ...(gravada ?? {}), ...(ajustadas ? { anotacoes_ajustadas: ajustadas } : {}) };
     },
   },
 ];

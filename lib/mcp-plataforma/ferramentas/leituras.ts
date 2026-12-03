@@ -795,7 +795,7 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
   {
     name: "plataforma_ver_configuracao",
     description:
-      "O conteúdo do que já está configurado num cliente, por seção: `etiquetas` (o vocabulário com as cores), `memoria` (as regras da casa e as anotações), " +
+      "O conteúdo do que já está configurado num cliente, por seção: `etiquetas` (o vocabulário com as cores), `memoria` (as regras da casa e as anotações ativas com id, origem e validade, e as 20 arquivadas mais recentes, para reativar; MIA-546), " +
       "`conhecimento` (os materiais e a situação da indexação), `followups` (os fluxos e se estão publicados), `automacoes` (as regras, com gatilho e ações), " +
       "`agenda` (os tipos de agendamento, com os lugares e a capacidade de cada serviço, a lista de espera e a jornada de cada pessoa), `equipe` (membros com id, e-mail e a tela inicial de cada um, convites, os setores de atendimento com id e nome, e a tela inicial da empresa com as opções), `canais` (os números com id e situação), " +
       "`atendimento` (a distribuição, o freio do passo \"a IA decide\", o aviso de transferência à equipe, a Operação do dia e a cor de cada canal no aviso de mensagem nova), `mensagens` (respostas prontas e modelos oficiais), " +
@@ -844,17 +844,36 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
         const documento = await lerDocumentoDaMemoria(c);
         const { data, error } = await c.admin
           .from("org_memory_entries")
-          .select("id, title, body, source, created_at")
+          .select("id, title, body, source, valid_until, created_at")
           .eq("organization_id", c.orgId)
           .eq("status", "active")
           .order("created_at", { ascending: true });
         if (error) throw new Error(`não consegui ler as anotações: ${error.message}`);
+        // MIA-546: as arquivadas mais recentes, com o id, para `ajustar_anotacoes` reativar.
+        const { data: arquivadas, error: erroDasArquivadas } = await c.admin
+          .from("org_memory_entries")
+          .select("id, title, source, valid_until, updated_at")
+          .eq("organization_id", c.orgId)
+          .eq("status", "archived")
+          .order("updated_at", { ascending: false })
+          .limit(20);
+        if (erroDasArquivadas) throw new Error(`não consegui ler as anotações arquivadas: ${erroDasArquivadas.message}`);
+        type Anotacao = { id: string; title: string; body: string; source: string; valid_until: string | null; updated_at: string };
         r.memoria = {
           documento: documento ? { versao: documento.versao, conteudo: documento.conteudo } : null,
-          anotacoes: ((data ?? []) as Array<{ title: string; body: string; source: string }>).map((a) => ({
+          anotacoes: ((data ?? []) as Anotacao[]).map((a) => ({
+            id: a.id,
             titulo: a.title,
             corpo: a.body,
             origem: a.source,
+            valido_ate: a.valid_until ?? null,
+          })),
+          anotacoes_arquivadas: ((arquivadas ?? []) as Anotacao[]).map((a) => ({
+            id: a.id,
+            titulo: a.title,
+            origem: a.source,
+            valido_ate: a.valid_until ?? null,
+            arquivada_em: a.updated_at,
           })),
         };
       }

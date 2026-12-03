@@ -43,6 +43,7 @@ import { FERRAMENTAS_DE_COBRANCA } from "./ferramentas/cobranca";
 import { FERRAMENTAS_DE_CUPONS_E_PARCEIROS } from "./ferramentas/cupons-e-parceiros";
 // FORK MIA (.101): o raio-X do atendimento (docs/fork/raio-x-do-atendimento.md).
 import { FERRAMENTAS_DO_RAIO_X } from "./ferramentas/raio-x";
+import { FERRAMENTAS_DE_INCIDENTES } from "./ferramentas/incidentes";
 // FORK MIA (.108): a trava de robô (docs/fork/trava-de-robo.md).
 import { FERRAMENTAS_DA_TRAVA_DE_ROBO } from "./ferramentas/trava-de-robo";
 import { FERRAMENTAS_DA_COEXISTENCIA } from "./ferramentas/coexistencia";
@@ -128,6 +129,8 @@ export const FERRAMENTAS: readonly FerramentaDePlataforma[] = [
   ...FERRAMENTAS_DE_CUPONS_E_PARCEIROS,
   // FORK MIA (.101): o raio-X do atendimento: criar, ver, publicar para o dono e encerrar (docs/fork/raio-x-do-atendimento.md)
   ...FERRAMENTAS_DO_RAIO_X,
+  // FORK MIA (MIA-546): dar baixa num incidente de Admin › Incidentes (a leitura está em plataforma_ver_saude)
+  ...FERRAMENTAS_DE_INCIDENTES,
   // FORK MIA (.108): a trava de robô: ver os registros, configurar e desfazer (docs/fork/trava-de-robo.md)
   ...FERRAMENTAS_DA_TRAVA_DE_ROBO,
   // FORK MIA (.109): o produto no negócio: a palavra e as duas opções de um funil, e a palavra do segmento na implantação (docs/fork/produto-no-negocio.md)

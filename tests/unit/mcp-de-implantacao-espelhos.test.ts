@@ -135,6 +135,10 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   { rota: "app/api/v1/ai/memory/route.ts", espelho: "lib/implantacao/memoria.ts", impressao: "138222c800d52f94" },
   // Relido na fusão da 1.121: a rota passou a aceitar token `dsk_` (`resolveAuthDual`, `config:read`/`config:write`, papel admin) e o audit leva `actorApiTokenId`. Nenhuma regra de negócio mudou; o espelho entra pela plataforma, com a autorização dele: nada a levar.
   { rota: "app/api/v1/ai/memory/entries/route.ts", espelho: "lib/implantacao/memoria.ts", impressao: "44101f8f3c3936c5" },
+  // MIA-546: arquivar, reativar e a validade de uma anotação (`ajustarAnotacoes`). O espelho recusa, além da rota, a anotação proposta e o título repetido entre as ativas.
+  { rota: "app/api/v1/ai/memory/entries/[id]/route.ts", espelho: "lib/implantacao/memoria.ts", impressao: "b1d4e86f4ca384a8" },
+  // MIA-546: a baixa de incidente. O espelho filtra pela empresa do pedido e responde `ja_estava` em vez do 409.
+  { rota: "app/api/v1/admin/incidents/[id]/resolve/route.ts", espelho: "lib/mcp-plataforma/ferramentas/incidentes.ts", impressao: "3850a839f741f04b" },
   // Dados da empresa e regras de atendimento.
   // Relido na .72 (upstream 1.70, #2027): o papel passa por podeAdministrarEmpresa, a regra única do upstream. O espelho é do servidor (o token do MCP de plataforma já é a autorização).
   // Relido na .76 (upstream 1.74 e 1.79): a gravação mora em gravarDadosCadastrais (com media_retention_enforced e a frase do CNPJ repetido), e o modo de venda ausente não muda. O espelho grava as mesmas colunas e dá a mesma frase.
