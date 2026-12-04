@@ -212,6 +212,7 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // Relido na .86 (upstream 1.88, #3244, 0729; 1.87, #2833): a resposta nova nasce no TOPO (`ordem`, um passo acima da primeira) e a mídia pode ser áudio. O espelho grava a `ordem` das novas no topo, na ordem do pedido; as imagens seguem conferidas pelo farejador da imagem (áudio fica na tela).
   // Relido na .100 (upstream 1.95): grupo (`grupo_id`, conferido contra a organização) e `mostrar_na_barra`, os dois opcionais; e o PATCH só troca as mídias se ainda forem as lidas. O espelho não usa grupo nem a chave da barra (a resposta nasce fora de grupo e na barra, o padrão) e grava a lista de imagens inteira; nada a levar.
   // Relido na fusão da 1.121: a rota passou a aceitar token `dsk_` (`resolveAuthDual`, `config:read`/`config:write`, papel admin) e o audit leva `actorApiTokenId`. Nenhuma regra de negócio mudou; o espelho entra pela plataforma, com a autorização dele: nada a levar.
+  // MIA-535: o espelho passou a usar o grupo (`respostas[].grupo`, pelo nome, garantido em lib/implantacao/grupos-de-respostas.ts, sempre da organização); `mostrar_na_barra` continua fora.
   { rota: "app/api/v1/message-templates/route.ts", espelho: "lib/implantacao/mensagens.ts", impressao: "3a07fff3581c8c00" },
   // Relido na fusão da 1.121: a rota passou a aceitar token `dsk_` (`resolveAuthDual`, `config:read`/`config:write`, papel admin) e o audit leva `actorApiTokenId`. Nenhuma regra de negócio mudou; o espelho entra pela plataforma, com a autorização dele: nada a levar.
   { rota: "app/api/v1/message-templates/[id]/route.ts", espelho: "lib/implantacao/mensagens.ts", impressao: "d4e4296353894096" },
@@ -269,6 +270,18 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   { rota: "app/api/v1/servicos/route.ts", espelho: "lib/implantacao/servicos.ts", impressao: "9f6f48413ab92421" },
   // FORK MIA (MIA-536): o PATCH. O espelho monta só o que veio e mudou, lê a revisão na hora e a passa como `expected_revision`, roda `problemasDoServico` sobre a linha MESCLADA como a rota, grava pelo mesmo `salvarServico` (a variação só muda `ia_oferece` no detalhe) e audita `catalog_service.updated`/`variation_updated`. A mais: recusa `instrucoes_ia` na variação (a rota ignora calada).
   { rota: "app/api/v1/servicos/[id]/route.ts", espelho: "lib/implantacao/servicos.ts", impressao: "db68772e26eb3d3a" },
+  // FORK MIA (MIA-535): os setores de atendimento. As rotas são só de sessão (o token de empresa ainda não escreve setor); o
+  // espelho segue os schemas (sectorCreateSchema, sectorPatchSchema), o 23505 do nome repetido, o horário omitido = `{}`, o
+  // DELETE que lê quem estava no setor antes de apagar, o PUT que insere antes de apagar o que sobrou, e as mesmas trilhas.
+  { rota: "app/api/v1/attendants/sectors/route.ts", espelho: "lib/implantacao/setores.ts", impressao: "da524be1337da6b3" },
+  { rota: "app/api/v1/attendants/sectors/[id]/route.ts", espelho: "lib/implantacao/setores.ts", impressao: "cd7f6680dbd063e3" },
+  { rota: "app/api/v1/attendants/sector/[user_id]/route.ts", espelho: "lib/implantacao/setores.ts", impressao: "9afa75e19213bcff" },
+  // FORK MIA (MIA-535): os grupos das respostas prontas. O espelho segue o grupo novo no FIM (`posicaoEntre(maior, null)`),
+  // o nome de 1 a 60 (createGrupoSchema), o DELETE com `.select()` como prova e a renumeração da rota da ordem
+  // (`ordemDaRenumeracao`, aqui para a ordem inteira pedida), com as mesmas trilhas.
+  { rota: "app/api/v1/message-template-groups/route.ts", espelho: "lib/implantacao/grupos-de-respostas.ts", impressao: "a48e69972a0aabcd" },
+  { rota: "app/api/v1/message-template-groups/[id]/route.ts", espelho: "lib/implantacao/grupos-de-respostas.ts", impressao: "12d5d60c58a1630d" },
+  { rota: "app/api/v1/message-template-groups/[id]/ordem/route.ts", espelho: "lib/implantacao/grupos-de-respostas.ts", impressao: "f4d692c39184cf0a" },
 ];
 
 describe("a regra copiada: gatilhos de follow-up que têm motor", () => {

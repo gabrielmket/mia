@@ -107,7 +107,9 @@ export const OPERACOES: readonly OperacaoDePlataforma[] = [
       "de fechar como ganho o negócio sem item, e esconder o valor recorrente passa a contar o funil como avulso nas metas. " +
       // FORK MIA (MIA-469): os avisos da equipe do cliente.
       "E os avisos no WhatsApp da equipe (o de caso e o de agendamento): para onde vão e quem não recebe. O número que recebe vira " +
-      "interno: o que chegar dele deixa de virar contato e atendimento. Ligar um aviso faz o sistema mandar WhatsApp à equipe do cliente.",
+      "interno: o que chegar dele deixa de virar contato e atendimento. Ligar um aviso faz o sistema mandar WhatsApp à equipe do cliente. " +
+      // FORK MIA (MIA-535): os setores de atendimento e os grupos das respostas prontas.
+      "E os setores de atendimento e quem é de cada um: o roteamento lê na hora, e apagar um setor (só com confirmação) tira as pessoas dele.",
   },
   {
     chave: "colocar_no_ar",
