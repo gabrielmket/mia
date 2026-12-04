@@ -294,6 +294,19 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_conhecimento"],
   },
+  // MIA-536: trocar o texto colado é o "garantir" do documento que já existe; reindexar tem ferramenta própria.
+  "ai/knowledge/sources/[id]/texto": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_conhecimento"],
+  },
+  "ai/knowledge/sources/[id]/reindex": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_reindexar_conhecimento"],
+  },
+  "ai/knowledge/reindex-all": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_reindexar_conhecimento"],
+  },
   "ai/knowledge/sources/upload": {
     classe: "ferramenta",
     ferramentas: ["plataforma_importar_conhecimento"],
@@ -936,6 +949,9 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "pipelines/importar": { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
   products: { classe: "ferramenta", ferramentas: ["plataforma_garantir_produtos"] },
   "products/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_produtos"] },
+  // MIA-536: o catálogo de serviços (módulo `catalogo_servicos`), o POST e o PATCH da tela em lote.
+  servicos: { classe: "ferramenta", ferramentas: ["plataforma_garantir_servicos"] },
+  "servicos/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_servicos"] },
   "products/[id]/fotos": {
     classe: "ferramenta",
     ferramentas: ["plataforma_importar_fotos_de_produto"],
@@ -1266,9 +1282,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "ai/followup-flows/[id]/rollback", // pede decisão (volta a versão de um fluxo ligado)
   "ai/knowledge/busca", // lacuna (só registra a busca)
   "ai/knowledge/provedor", // pede decisão (escolha de IA: a família da base)
-  "ai/knowledge/reindex-all", // lacuna
-  "ai/knowledge/sources/[id]/reindex", // lacuna
-  "ai/knowledge/sources/[id]/texto", // lacuna
   "ai/memory/entries/[id]", // lacuna
   "ai/pacing/teto-de-respostas", // pede decisão (muda o envio)
   "ai/skills/[name]/install", // pede decisão (vale para todo agente)
@@ -1382,8 +1395,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "relatorios/exportar", // pede decisão (planilha com nome e telefone de cliente)
   "relatorios/lista", // pede decisão (não grava: devolve nome e telefone de cliente)
   "relatorios/valores", // lacuna (não grava: os valores de um filtro do editor)
-  "servicos", // lacuna
-  "servicos/[id]", // lacuna
   "settings/agenda-apresentacao", // lacuna
   "settings/art15", // lacuna
   "settings/campanhas", // pede decisão (o ritmo do envio)

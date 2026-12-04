@@ -72,6 +72,8 @@ import { FERRAMENTAS_DE_OBRIGACOES } from "./ferramentas/obrigacoes";
 import { FERRAMENTAS_DE_PAINEIS } from "./ferramentas/paineis";
 import { FERRAMENTAS_DA_PLATAFORMA } from "./ferramentas/plataforma";
 import { FERRAMENTAS_DE_PRODUTOS } from "./ferramentas/produtos";
+// FORK MIA (MIA-536): o catálogo de serviços (módulo `catalogo_servicos`, upstream #3372).
+import { FERRAMENTAS_DE_SERVICOS } from "./ferramentas/servicos";
 import { FERRAMENTAS_DE_RELATORIOS } from "./ferramentas/relatorios";
 import { FERRAMENTAS_DE_ROTEADOR } from "./ferramentas/roteador";
 // As ferramentas de importação (docs/fork/mcp-de-migracao.md).
@@ -95,6 +97,7 @@ export const FERRAMENTAS: readonly FerramentaDePlataforma[] = [
   ...FERRAMENTAS_DE_EMPRESA,
   ...FERRAMENTAS_DE_FUNIL,
   ...FERRAMENTAS_DE_PRODUTOS,
+  ...FERRAMENTAS_DE_SERVICOS,
   ...FERRAMENTAS_DE_ETIQUETAS_E_MEMORIA,
   ...FERRAMENTAS_DE_CONHECIMENTO_E_FOLLOWUP,
   ...FERRAMENTAS_DE_AGENTE,
