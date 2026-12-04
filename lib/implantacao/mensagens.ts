@@ -90,12 +90,18 @@ export interface RespostaPedida {
    * público. A lista é a INTEIRA: a que não vier sai. Ausente: ficam as que estão.
    */
   imagens?: string[];
+  /**
+   * MIA-535 — o GRUPO da resposta (`message_templates.grupo_id`, #3245), pelo
+   * nome; o grupo é garantido antes (`grupos-de-respostas.ts`). `null` tira do
+   * grupo (volta à lista sem grupo). Ausente: fica onde está.
+   */
+  grupo?: string | null;
 }
 
 export async function lerRespostasProntas(admin: SupabaseClient, orgId: string) {
   const { data, error } = await admin
     .from("message_templates")
-    .select("id, title, body, shortcut, owner_user_id, updated_at, midias")
+    .select("id, title, body, shortcut, owner_user_id, updated_at, midias, grupo_id")
     .eq("organization_id", orgId)
     .is("owner_user_id", null)
     .order("title");
@@ -106,12 +112,15 @@ export async function lerRespostasProntas(admin: SupabaseClient, orgId: string) 
     body: string;
     shortcut: string | null;
     midias?: MidiaDeTemplate[] | null;
+    grupo_id?: string | null;
   }>;
 }
 
 export async function garantirRespostasProntas(
   c: Implantacao,
   pedidas: RespostaPedida[],
+  /** O id do grupo pelo nome, de `garantirGruposDeRespostas`. Obrigatório quando alguma resposta traz `grupo`. */
+  idDoGrupo?: (nome: string) => string,
 ): Promise<Array<{ id: string; titulo: string; desfecho: Desfecho }>> {
   const existentes = await lerRespostasProntas(c.admin, c.orgId);
   const resultado: Array<{ id: string; titulo: string; desfecho: Desfecho }> = [];
@@ -148,6 +157,8 @@ export async function garantirRespostasProntas(
     }
     const { title, body, shortcut } = lido.data;
     const existente = existentes.find((e) => chaveDoNome(e.title) === chaveDoNome(title));
+    const grupoId =
+      pedida.grupo === undefined ? undefined : pedida.grupo === null ? null : (idDoGrupo ?? semGrupoGarantido)(pedida.grupo);
 
     if (!existente) {
       const { data, error } = await c.admin
@@ -161,6 +172,7 @@ export async function garantirRespostasProntas(
           shortcut: shortcut ?? null,
           created_by_user_id: c.autorUserId,
           ordem: ordemDaNova(),
+          ...(grupoId ? { grupo_id: grupoId } : {}),
         })
         .select("id")
         .single();
@@ -185,6 +197,7 @@ export async function garantirRespostasProntas(
     const patch: Record<string, unknown> = {};
     if (existente.body !== body) patch.body = body;
     if (pedida.atalho !== undefined && (existente.shortcut ?? null) !== (shortcut ?? null)) patch.shortcut = shortcut ?? null;
+    if (grupoId !== undefined && (existente.grupo_id ?? null) !== grupoId) patch.grupo_id = grupoId;
     const imagensMudaram =
       pedida.imagens !== undefined ? await gravarImagens(c, existente.id, existente.midias ?? [], pedida.imagens) : false;
     if (Object.keys(patch).length === 0) {
@@ -200,6 +213,10 @@ export async function garantirRespostasProntas(
     resultado.push({ id: existente.id, titulo: existente.title, desfecho: "atualizou" });
   }
   return resultado;
+}
+
+function semGrupoGarantido(nome: string): never {
+  throw new Error(`o grupo «${nome}» não foi garantido antes da resposta`);
 }
 
 /**

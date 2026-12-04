@@ -33,6 +33,7 @@ export const FERRAMENTAS_DE_EMPRESA: readonly FerramentaDePlataforma[] = [
       "e os dados de privacidade (e-mail do encarregado, endereço da política, dias de retenção de mídia e se a limpeza automática de mídia antiga está ligada). " +
       "Grava também a META DO MÊS (`meta_do_mes`, o faturamento dos negócios ganhos da empresa inteira, em centavos): é ela que vira a barra do painel \"Meta do mês\" e do link para o dono. " +
       "Grava as METAS DE CADA VENDEDOR (`metas_por_vendedor`, a tela Configurações › Metas): quantidade de vendas ganhas ou valor vendido no mês, por pessoa da equipe. " +
+      "Grava as ALÍNEAS DO ART. 15 (`art15`, o cartão de Configurações › Empresa): o texto que o relatório de acesso imprime em nome do cliente. O TEXTO VEM DO CLIENTE: grave só o que ele escreveu. " +
       "Só os campos que VIERAM mudam; o que veio igual ao que está gravado responde `ja_estava`. " +
       "Trocar o `pais` sem mandar `fuso` leva o fuso sugerido do país, como na tela. " +
       "ATENÇÃO: `limpeza_automatica_de_midia` ligada apaga, na limpeza diária, a mídia das conversas e o anexo de nota interna mais velhos que `dias_de_retencao_de_midia`, sem volta. Ela nasce ligada em toda empresa. " +
@@ -131,6 +132,21 @@ export const FERRAMENTAS_DE_EMPRESA: readonly FerramentaDePlataforma[] = [
           "A META DE VENDAS DE CADA VENDEDOR no mês (a tela Configurações › Metas; o Desempenho mostra o realizado da pessoa contra ela). " +
             "Uma linha por vendedor e indicador; gravar de novo CORRIGE o alvo. O lote inteiro é conferido antes de gravar: vendedor ambíguo, fora da equipe ou que já saiu é recusado com o motivo. " +
             "Não há meta por agente de IA. Não apaga meta. A leitura é a seção `metas` de plataforma_ver_configuracao.",
+        ),
+      // MIA-553: as alíneas do art. 15 (PATCH /api/v1/settings/art15).
+      art15: z
+        .object({
+          finalidades: z.string().max(2000).nullable().optional().describe("a) As finalidades do tratamento, no texto do cliente. Até 2000 caracteres."),
+          destinatarios: z.string().max(2000).nullable().optional().describe("c) Os destinatários ou categorias de destinatários, no texto do cliente. Até 2000 caracteres."),
+          prazo_conservacao: z.string().max(500).nullable().optional().describe("d) O prazo de conservação (ou o critério), no texto do cliente. Até 500 caracteres."),
+        })
+        .strict()
+        .optional()
+        .describe(
+          "As alíneas a), c) e d) do art. 15.º, n.º 1 do RGPD que o RELATÓRIO DE ACESSO entregue ao titular imprime EM NOME DO CLIENTE (o controlador). " +
+            "É texto legal do cliente: o dado VEM DELE. Grave só o que ele escreveu, palavra por palavra; NUNCA redija, complete, resuma ou sugira texto, nem copie de outra empresa. " +
+            "Sem o texto do cliente, não mande o campo: o relatório imprime \"não informado pelo controlador\", que é o certo. " +
+            "Só as alíneas que vierem mudam; `null` ou vazio apaga aquela alínea. A leitura está em plataforma_ver_cliente (`cliente.settings.art15`) e na resposta.",
         ),
     },
     exemplo: { organization_id: ORG_DE_EXEMPLO, nome: "Clínica Exemplo", fuso: "America/Sao_Paulo", moeda: "BRL", modo_de_venda: "b2c" },
