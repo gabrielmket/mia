@@ -283,6 +283,14 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   { rota: "app/api/v1/message-template-groups/route.ts", espelho: "lib/implantacao/grupos-de-respostas.ts", impressao: "a48e69972a0aabcd" },
   { rota: "app/api/v1/message-template-groups/[id]/route.ts", espelho: "lib/implantacao/grupos-de-respostas.ts", impressao: "12d5d60c58a1630d" },
   { rota: "app/api/v1/message-template-groups/[id]/ordem/route.ts", espelho: "lib/implantacao/grupos-de-respostas.ts", impressao: "f4d692c39184cf0a" },
+  // FORK MIA (MIA-539): o catálogo financeiro (contas, formas de pagamento, plano de contas). O espelho (garantirCatalogoFinanceiro) segue o POST e o PATCH: `SCHEMA_POR_ENTIDADE` na criação, `lerAlteracao` na edição (só o que veio), a moeda da organização (`moedaDaOrganizacao`) em quem tem a coluna, 23505 e 23503 como recusa e a trilha `financeiro.catalogo_criado`/`catalogo_alterado`. O DELETE (inativar) não é espelhado: fica na tela. A regra de comissão e a recorrência não entram.
+  { rota: "app/api/v1/financeiro/catalogo/[tipo]/route.ts", espelho: "lib/implantacao/catalogo-financeiro.ts", impressao: "c0ed63dccea2dad9" },
+  // FORK MIA (MIA-539): o modelo de proposta. O espelho (ajustarModeloDeProposta) segue o PATCH: a mesma porta (Propostas ligadas), `secaoSchema` e `validarModelo`, `proximaVersao` e `secoesParaGravar` na mesma linha, e `proposal_template.saved`. A mais: o modelo pronto sem cópia é personalizado na hora (o POST `personalizar`), e o igual responde `ja_estava`. O DELETE (desativar) não é espelhado: fica na tela.
+  { rota: "app/api/v1/settings/proposal-templates/[slug]/route.ts", espelho: "lib/mcp-plataforma/importacao/modelos-de-proposta.ts", impressao: "bf7dea1d526e0b2e" },
+  // FORK MIA (MIA-539): o título da agenda. O espelho (definirTituloDaAgenda) segue o PATCH: `tituloDaAgendaEntradaSchema`, a recusa da apresentação em outro formato, a mescla só de `agenda_presentation.title` com comparar-e-trocar e `settings.agenda_presentation_updated`.
+  { rota: "app/api/v1/settings/agenda-apresentacao/route.ts", espelho: "lib/implantacao/agenda.ts", impressao: "23e4076287d77dd2" },
+  // FORK MIA (MIA-539): tirar o tipo de obrigação. O espelho (`tirar` em garantirTiposDeObrigacao) chama o mesmo `arquivarTipo` e grava a mesma `obrigacao.tipo_arquivado`.
+  { rota: "app/api/v1/obrigacoes/tipos/[id]/route.ts", espelho: "lib/implantacao/obrigacoes.ts", impressao: "4ff7503c53dc3385" },
 ];
 
 describe("a regra copiada: gatilhos de follow-up que têm motor", () => {

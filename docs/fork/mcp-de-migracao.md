@@ -56,6 +56,7 @@ Antes de começar e depois de cada passo, chame `plataforma_ver_importacao`.
 | `plataforma_importar_conhecimento` | escrita | `importar_materiais` | Põe um arquivo (PDF, Markdown, CSV ou texto) na base de conhecimento do agente e pede a indexação |
 | `plataforma_importar_fotos_de_produto` | escrita | `importar_materiais` | Baixa até 20 fotos por chamada e as põe nos produtos, achados pelo código (SKU) ou pelo nome |
 | `plataforma_importar_modelo_de_proposta` | escrita | `importar_materiais` | Transforma a proposta que o cliente já usa num modelo de proposta |
+| `plataforma_ajustar_modelo_de_proposta` | escrita | `implantar_configuracao` | (MIA-539) Corrige o modelo importado (nome, descrição, seções) sem gastar IA; a lista e as seções vêm de `plataforma_ver_modelos_de_proposta` |
 
 Toda ferramenta recebe `organization_id` (o id do cliente, de `plataforma_listar_clientes`):
 um token serve para vários clientes.

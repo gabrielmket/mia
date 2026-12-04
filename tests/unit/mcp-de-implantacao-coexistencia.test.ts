@@ -124,9 +124,9 @@ beforeEach(() => {
 });
 
 describe("as três da coexistência", () => {
-  it("estão na lista, e a lista tem 143 (128 até as duas da MIA-103 + as duas das conversões do site, MIA-169 + as três da coexistência + o ranking do consumo de IA, MIA-136 + a da IA das empresas, MIA-218 + o teto de IA, MIA-309 + as duas das versões do agente, MIA-358 + a dos avisos da equipe, MIA-469 + as três de conhecimento e serviços, MIA-536 + a dos setores de atendimento, MIA-535)", () => {
+  it("estão na lista, e a lista tem 147 (128 até as duas da MIA-103 + as duas das conversões do site, MIA-169 + as três da coexistência + o ranking do consumo de IA, MIA-136 + a da IA das empresas, MIA-218 + o teto de IA, MIA-309 + as duas das versões do agente, MIA-358 + a dos avisos da equipe, MIA-469 + as três de conhecimento e serviços, MIA-536 + a dos setores de atendimento, MIA-535 + as quatro do catálogo financeiro e do modelo de proposta, MIA-539)", () => {
     for (const n of NOMES) expect(FERRAMENTA_POR_NOME.has(n), n).toBe(true);
-    expect(FERRAMENTAS).toHaveLength(143);
+    expect(FERRAMENTAS).toHaveLength(147);
   });
 
   it("ver é leitura; ligar exige colocar_no_ar, e o raio da caixinha fala da coexistência", () => {

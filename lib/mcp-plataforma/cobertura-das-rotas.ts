@@ -769,6 +769,13 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "testar a conexão com a credencial do banco do cliente (docs/fork/mcp-de-implantacao.md, seção 4)",
   },
+  // MIA-539: contas, formas de pagamento e plano de contas (POST e PATCH). O DELETE fica na tela:
+  // inativa sem conferir se o item está em uso e não tem volta pela API (o PATCH não reativa).
+  // A regra de comissão e a recorrência, da mesma rota, não entraram (pedidos próprios).
+  "financeiro/catalogo/[tipo]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_catalogo_financeiro", "plataforma_ver_catalogo_financeiro"],
+  },
   leads: { classe: "ferramenta", ferramentas: ["plataforma_importar_negocios"] },
   "integrations/amigo": {
     classe: "credencial",
@@ -932,6 +939,11 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_tipos_de_obrigacao"],
   },
+  // MIA-539: o DELETE arquiva o tipo (`arquivarTipo`); os itens guardam as próprias regras.
+  "obrigacoes/tipos/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_tipos_de_obrigacao"],
+  },
   "onboarding/whatsapp/session": {
     classe: "credencial",
     motivo: "conecta o número de WhatsApp pelo QR no passo a passo",
@@ -1063,6 +1075,11 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "o tamanho, a ordem e o que sai do painel são do cliente: o MCP só completa o que falta (docs/fork/mcp-de-implantacao.md, seção 3, plataforma_garantir_relatorios)",
   },
+  // MIA-539: o título da tela Agenda, pela plataforma_garantir_tipos_de_agendamento (`titulo_da_agenda`).
+  "settings/agenda-apresentacao": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_tipos_de_agendamento"],
+  },
   "settings/api-tokens": { classe: "credencial", motivo: "emite token de API" },
   "settings/api-tokens/[id]/revoke": { classe: "credencial", motivo: "revoga token de API" },
   "settings/assinatura": {
@@ -1080,6 +1097,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "settings/proposal-templates/importar": {
     classe: "ferramenta",
     ferramentas: ["plataforma_importar_modelo_de_proposta"],
+  },
+  // MIA-539: o PATCH é a plataforma_ajustar_modelo_de_proposta. O DELETE fica na tela: desativa a
+  // cópia da empresa sem conferir as propostas em rascunho que ainda a usam (elas ficariam sem documento).
+  "settings/proposal-templates/[slug]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_ajustar_modelo_de_proposta", "plataforma_ver_modelos_de_proposta"],
   },
   "settings/routing": { classe: "ferramenta", ferramentas: ["plataforma_configurar_atendimento"] },
   "settings/routing/channels": {
@@ -1370,7 +1393,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "extensions/install", // pede decisão (mcp-de-implantacao.md, módulo conectado)
   "extensions/operations/[id]/cancel", // pede decisão (mcp-de-implantacao.md, módulo conectado)
   "external-db/connections/[id]/recipes/preview", // lacuna (não grava: a prévia lê o banco do cliente)
-  "financeiro/catalogo/[tipo]", // lacuna
   "financeiro/comandas", // pede decisão
   "financeiro/comandas/[id]", // pede decisão
   "financeiro/comandas/[id]/estornar", // pede decisão
@@ -1396,7 +1418,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "mensagens-agendadas/[id]", // pede decisão
   "metrics/atrito", // lacuna
   "modulos/instalar", // pede decisão
-  "obrigacoes/tipos/[id]", // lacuna
   "people", // lacuna
   "phone-numbers", // a voz não tem fiação no fork
   "phone-numbers/[id]", // a voz não tem fiação no fork
@@ -1406,12 +1427,10 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "relatorios/exportar", // pede decisão (planilha com nome e telefone de cliente)
   "relatorios/lista", // pede decisão (não grava: devolve nome e telefone de cliente)
   "relatorios/valores", // lacuna (não grava: os valores de um filtro do editor)
-  "settings/agenda-apresentacao", // lacuna
   "settings/art15", // lacuna
   "settings/campanhas", // pede decisão (o ritmo do envio)
   "settings/catalogo", // pede decisão (a IA passa a apresentar o catálogo)
   "settings/links-de-contato", // lacuna (ferramenta só no #202)
-  "settings/proposal-templates/[slug]", // lacuna
   "settings/proposals", // pede decisão (as condições e o aviso no WhatsApp)
   "settings/prospeccao", // pede decisão (o texto da abordagem)
   "settings/sons", // lacuna
