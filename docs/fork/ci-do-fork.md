@@ -75,7 +75,105 @@ CI acusa. Quando mudar assinatura exportada, rode `git grep` de quem usa e toque
 arquivos também. Também não pega o que só o `next build` acusa (arquivo `"use client"` importando
 módulo de servidor).
 
-## 2. Fluxos do upstream desligados
+## 2. Testes afetados e cercas (MIA-581)
+
+```bash
+pnpm testes:afetados              # contra o merge-base com origin/main
+pnpm testes:afetados <ref>        # contra outra base: a branch de que a sua depende
+TESTES_AFETADOS_LISTAR=1 pnpm testes:afetados   # só mostra o que rodaria
+```
+
+**Quando rodar:** antes de todo push, junto com o `pnpm typecheck:tocados` (seção 1), depois de
+`git fetch origin`. Desde a .123, 10 de 28 rodadas do `ci` ficaram vermelhas por código; tirando o
+typecheck, foi teste de unidade ou cerca que o autor podia ter rodado. A suíte inteira passa de uma
+hora e não cabe no contêiner de 3 GB; este cabe.
+
+**O que roda, nesta ordem:**
+
+1. `pnpm cercas` inteiro (o projeto `cercas` do `vitest.config.ts`). A cerca lê o repositório por
+   `fs` (docs, migrations, manifestos), não por import, então só a lista inteira pega o que ela pega.
+2. Os testes do projeto `produto` que importam, direto ou por qualquer cadeia, um arquivo que a branch
+   mudou, mais os testes que a própria branch mudou. Rodam em lotes de 40 arquivos, um processo do
+   vitest por lote, com 2 processos de teste em paralelo.
+
+Os mudados são os mesmos da seção 1 (commits da branch, mudança não commitada e arquivo novo não
+adicionado), de qualquer extensão.
+
+**Saída:** 0 com tudo verde; 1 com cerca ou teste vermelho; 2 quando o próprio comando falhou (base
+que não existe, sem `node_modules`, processo morto por memória) ou quando a seleção passou do teto e
+os testes do produto não rodaram (as cercas rodam mesmo assim e, se uma ficar vermelha, a saída é 1).
+
+Variáveis: `TESTES_AFETADOS_LOTE` (arquivos de teste por processo, padrão 40),
+`TESTES_AFETADOS_WORKERS` (processos de teste em paralelo, padrão 2), `TESTES_AFETADOS_TETO` (acima
+deste número de arquivos de teste o produto fica para a CI, padrão 400; 0 desliga),
+`TESTES_AFETADOS_TEMPO_MS` (teto de cada teste e hook, padrão 180000) e `TESTES_AFETADOS_LISTAR=1`
+(só escolhe e lista).
+
+**O vitest roda com o ambiente limpo** (`env -i`, só `PATH`, `HOME`, `TMPDIR`, `LANG`, `TZ=UTC` e
+`NODE_ENV=test`), como na CI, que não tem segredo nenhum. O contêiner do time exporta credenciais de
+verdade (chaves de IA, um `SUPABASE_URL` com a chave de serviço) que teste nenhum pode enxergar, e mais
+duas coisas que reprovaram sem defeito na medição de 04/12:
+
+- `NODE_ENV=production`: o vitest só põe `test` quando a variável está vazia, e com `production` o
+  `lib/env.ts` cobra todos os segredos na importação (15 arquivos de cerca vermelhos com "Variáveis
+  de ambiente inválidas");
+- `OPENAI_BASE_URL` e outras `*_BASE_URL` exportadas vazias: o SDK da OpenAI recusa base vazia
+  (`drain-loop-carrega-deps-sob-tsx` vermelho com "baseURL must be a non-empty string").
+
+**O teto de tempo de cada teste sobe para 180 s, só na linha de comando.** Os 30 s do
+`vitest.config.ts` são os da CI, numa máquina só dela. Aqui os 4 núcleos são divididos com o servidor
+e as outras sessões, e as cercas que abrem processo ou varrem o repositório inteiro levaram de 31 a
+107 s por teste, sem defeito. O `vitest.config.ts` e a CI ficam como estão; travamento continua
+reprovando.
+
+**Por que não `vitest related --run`:** a regra é a mesma (o teste entra se o arquivo mudado está no
+grafo de imports dele), mas o `related`, para escolher, transforma pelo Vite o grafo inteiro de cada
+um dos ~4.500 arquivos de teste. Medido em 04/12/2026 com um arquivo só do MCP mudado: passou de
+10 min e de 2,9 GB só na escolha, sem rodar teste, e foi interrompido. O script lê os imports com o
+parser do TypeScript (`ts.preProcessFile`, como o `vitest.cercas.ts`), sem transformar nada, e passa a
+lista ao `vitest run`. Conta também `import type` e o caminho de `vi.mock`/`vi.importActual`: escolhe
+um pouco a mais que o `related`, nunca a menos.
+
+### 2.1 O que ele reprovou dos PRs de 03/12
+
+Rodado sobre o commit de antes da correção, contra o merge-base com a `main`, com os padrões do
+comando. A CI reprovou cada um por teste de unidade ou cerca (não só pelo typecheck).
+
+| PR | Antes da correção | O que a CI reprovou | Resultado |
+|---|---|---|---|
+| MIA-539 (#241) | `8913b8b5db` | `mcp-de-implantacao-novidades-do-upstream-188` (Unit tests parte 2/8, run 47013809704; o Typecheck também, que é da seção 1) | sai 1: o mesmo teste e só ele. Cercas 421 de 421 verdes, 91 de 92 arquivos do produto verdes |
+| MIA-479 (#242) | `829b3d5880` | cerca `documentacao-aponta-para-o-que-existe` (Cercas estruturais, run 47014638554) | PROVA479 |
+
+### 2.2 Limites medidos (04/12/2026)
+
+No contêiner do time (4 núcleos divididos com o servidor e as outras sessões, carga entre 5 e 10),
+pico de memória pela soma do RSS de todos os processos da árvore, amostrada a cada 0,5 s (conta duas
+vezes a memória compartilhada; o real fica abaixo):
+
+| Caso | Mudados | Testes escolhidos | Tempo | Pico de memória |
+|---|---|---|---|---|
+| Só a escolha, qualquer PR | 7 a 31 | — | 13 a 40 s | 151 MB |
+| `vitest related` só para escolher (1 arquivo do MCP), interrompido | 1 | — | mais de 10 min | mais de 2,9 GB |
+| PR típico de MCP: MIA-539 (#241) | 26 | 92, em 3 lotes | 86 min 49 s: escolha 23 s, cercas 35 min 15 s, lotes de 23 min 57 s, 22 min 49 s e 4 min 24 s | 2,42 GB (o maior processo, 1,06 GB) |
+| Pior caso: MIA-479 (#242), acima do teto | PIORMUD | PIORESC | PIORTEMPO | PIORMEM |
+
+Seleção medida em outros PRs recentes: de 63 a 103 arquivos de teste nos PRs de MCP (MIA-535, 539,
+547, 552, 553, 562), 143 nos de canal (MIA-440, MIA-458), 480 na MIA-546 (mexe em
+`lib/implantacao/agente.ts`, que o motor do agente importa) e mais de 3.300 nos que mexem em arquivo
+que o produto inteiro importa (MIA-242, MIA-372, MIA-424, MIA-479). Por isso o teto padrão é 150.
+
+**Onde está o tempo.** Na memória o comando cabe com folga; o caro é o relógio. As cercas inteiras
+levam 2,5 min na CI e de 29 a 35 min aqui. Nos testes do produto, cada arquivo do MCP importa uns 6.900
+módulos e o vitest isola arquivo por arquivo, então o import se repete em cada um: no primeiro lote da
+MIA-539, 1.969 s de import contra 385 s de teste. Cada processo do vitest ainda gasta uns 50 s carregando
+o `vitest.config.ts` (a seleção das cercas). Medido também: `--pool=threads` foi uns 30% mais rápido nas
+cercas, mas a CI roda em `forks` e o comando fica igual à CI.
+
+**O que ele não pega:** teste que lê o arquivo mudado por `fs` sem importá-lo e não é cerca (ex.: um
+teste do produto que varre `lib/` atrás de um padrão), teste de banco (`test:invariants`), e2e e o
+que só o `next build` acusa. Esses ficam com a CI.
+
+## 3. Fluxos do upstream desligados
 
 Fluxos do upstream desligados neste fork pela aba Actions: `release` e `acolhida` (este em 04/12,
 MIA-574: `startup_failure` em todo PR; a guarda dele só roda no repositório do upstream).

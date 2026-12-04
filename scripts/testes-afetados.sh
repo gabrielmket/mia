@@ -9,9 +9,10 @@
 # Medição e limites em docs/fork/ci-do-fork.md.
 #
 # O que roda, nesta ordem:
-#   1. `pnpm cercas` inteiro (o projeto `cercas` do vitest.config.ts, em `node`,
-#      cerca de 1 min): a cerca lê o repositório por `fs`, não por import, então
-#      escolher "as cercas afetadas" deixaria passar o que mais reprova PR.
+#   1. as cercas inteiras, o mesmo que `pnpm cercas` (o projeto `cercas` do
+#      vitest.config.ts, 421 arquivos): a cerca lê o repositório por `fs`, não
+#      por import, então escolher "as cercas afetadas" deixaria passar o que
+#      mais reprova PR. É a parte cara: 2,5 min na CI, uns 30 min aqui.
 #   2. os testes do projeto `produto` que importam, direto ou por qualquer
 #      cadeia de imports, um arquivo que a branch mudou (e os testes que a
 #      própria branch mudou), em lotes, um processo do vitest por lote.
@@ -21,8 +22,8 @@
 # 04/12/2026 com um arquivo só do MCP: passou de 10 min e de 2,9 GB só na
 # escolha, sem rodar teste nenhum. Aqui a escolha é a mesma regra (o teste entra
 # se o arquivo mudado está no grafo de imports dele), lida pelo parser do
-# TypeScript sem transformar nada, como o vitest.cercas.ts já faz: uns 30 s e
-# menos de 300 MB. Quem roda os testes continua sendo o vitest.
+# TypeScript sem transformar nada, como o vitest.cercas.ts já faz: de 13 a 40 s
+# e 151 MB. Quem roda os testes continua sendo o vitest.
 #
 # Uso:
 #   pnpm testes:afetados              # contra o merge-base com origin/main
@@ -30,7 +31,8 @@
 #   TESTES_AFETADOS_LISTAR=1 pnpm testes:afetados   # só escolhe e lista, não roda nada
 #   TESTES_AFETADOS_LOTE=20 ...       # arquivos de teste por processo (padrão 40)
 #   TESTES_AFETADOS_WORKERS=1 ...     # processos de teste em paralelo (padrão 2)
-#   TESTES_AFETADOS_TETO=0 ...        # roda mesmo acima do teto de arquivos (padrão 400)
+#   TESTES_AFETADOS_TETO=0 ...        # roda mesmo acima do teto de arquivos (padrão 150)
+#   TESTES_AFETADOS_TEMPO_MS=60000 ... # teto de cada teste e hook (padrão 180000)
 #
 # Entra no conjunto de mudados: o que mudou nos commits da branch, o que mudou e
 # não foi commitado, e arquivo novo ainda não adicionado. Arquivo apagado fica
@@ -47,7 +49,8 @@ cd "$raiz"
 base_ref="${1:-origin/main}"
 lote="${TESTES_AFETADOS_LOTE:-40}"
 workers="${TESTES_AFETADOS_WORKERS:-2}"
-teto="${TESTES_AFETADOS_TETO:-400}"
+teto="${TESTES_AFETADOS_TETO:-150}"
+tempo_ms="${TESTES_AFETADOS_TEMPO_MS:-180000}"
 so_listar="${TESTES_AFETADOS_LISTAR:-}"
 
 falhou_o_comando() {
@@ -63,6 +66,7 @@ fi
 [[ "$lote" =~ ^[1-9][0-9]*$ ]] || falhou_o_comando "TESTES_AFETADOS_LOTE tem de ser um número maior que zero."
 [[ "$workers" =~ ^[1-9][0-9]*$ ]] || falhou_o_comando "TESTES_AFETADOS_WORKERS tem de ser um número maior que zero."
 [[ "$teto" =~ ^[0-9]+$ ]] || falhou_o_comando "TESTES_AFETADOS_TETO tem de ser um número (0 desliga o teto)."
+[[ "$tempo_ms" =~ ^[1-9][0-9]*$ ]] || falhou_o_comando "TESTES_AFETADOS_TEMPO_MS tem de ser um número maior que zero."
 
 base="$(git merge-base HEAD "$base_ref")"
 base_curta="$(git rev-parse --short "$base")"
@@ -211,14 +215,35 @@ rodar() {
   fi
 }
 
-rodar "pnpm cercas" npx vitest run --project cercas --maxWorkers="$workers"
+# O teto de 30 s por teste do vitest.config.ts é o da CI, numa máquina só dela.
+# No contêiner do time os 4 núcleos são divididos com o servidor e as outras
+# sessões, e as cercas que abrem processo (sabotagem com código real, varredura
+# do repositório inteiro) passaram de 30 s sem defeito nenhum: medido em
+# 04/12, de 31 s a 107 s por teste. Aqui o teto sobe pela linha de comando; o
+# vitest.config.ts e a CI ficam como estão. Travamento continua reprovando.
+vitest_comum=(--maxWorkers="$workers" --testTimeout="$tempo_ms" --hookTimeout="$tempo_ms")
+
+# O vitest roda com o ambiente LIMPO, como na CI, que não tem segredo nenhum.
+# O contêiner do time exporta credenciais de verdade (chaves de IA, um
+# SUPABASE_URL com a chave de serviço) que teste nenhum pode enxergar, e mais
+# duas coisas que reprovam sem defeito (medido em 04/12):
+#   - NODE_ENV=production: o vitest só põe "test" quando a variável está vazia,
+#     e com "production" o lib/env.ts cobra todos os segredos na importação
+#     (uns 15 arquivos de cerca com "Variáveis de ambiente inválidas");
+#   - OPENAI_BASE_URL e outras *_BASE_URL exportadas VAZIAS: o SDK da OpenAI
+#     recusa base vazia ("baseURL must be a non-empty string").
+# Passa só o que o node, o git e o vitest precisam. TZ=UTC é o fuso do runner.
+ambiente_limpo=(env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-C.UTF-8}" TZ=UTC NODE_ENV=test)
+vitest_bin="$raiz/node_modules/.bin/vitest"
+
+rodar "as cercas (pnpm cercas)" "${ambiente_limpo[@]}" "$vitest_bin" run --project cercas "${vitest_comum[@]}"
 
 # ── 3. Os testes do produto que importam o que mudou, em lotes ──────────────
 #
 # Acima do teto, as cercas já rodaram e os testes do produto ficam para a CI:
 # a saída é 2 ("não conferi"), ou 1 se uma cerca já ficou vermelha.
 if [[ "$teto" -gt 0 && $total -gt $teto ]]; then
-  echo "testes-afetados: $total arquivos de teste passam do teto de $teto (uns 2 a 3 s por arquivo, medição em docs/fork/ci-do-fork.md). Mudança assim (fusão, arquivo que o produto inteiro importa) fica para a CI, ou rode com TESTES_AFETADOS_TETO=0 sabendo do tempo." >&2
+  echo "testes-afetados: $total arquivos de teste passam do teto de $teto (uns 15 min por lote de 40 neste contêiner, medição em docs/fork/ci-do-fork.md). Mudança assim (fusão, arquivo que o produto inteiro importa) fica para a CI, ou rode com TESTES_AFETADOS_TETO=0 sabendo do tempo." >&2
   if [[ $pior -ne 0 ]]; then
     echo "testes-afetados: VERMELHO em $((SECONDS - inicio))s: ${vermelhos[*]}. Corrija antes do push."
     exit 1
@@ -239,7 +264,7 @@ if [[ $total -gt 0 ]]; then
     pedaco=()
     for t in "${selecionados[@]:i:lote}"; do pedaco+=("$raiz/$t"); done
     rodar "o lote $n de $lotes (${#pedaco[@]} arquivo(s))" \
-      npx vitest run --project produto --maxWorkers="$workers" --passWithNoTests "${pedaco[@]}"
+      "${ambiente_limpo[@]}" "$vitest_bin" run --project produto "${vitest_comum[@]}" --passWithNoTests "${pedaco[@]}"
   done
 fi
 
