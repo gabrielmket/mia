@@ -17,6 +17,7 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,md,json,css}\"",
     "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
     "typecheck:tocados": "bash scripts/typecheck-tocados.sh",
+    "testes:afetados": "bash scripts/testes-afetados.sh",
     "db:migrate": "echo 'TODO: wire supabase db push or pg-migrate' && exit 0",
     "db:reset": "supabase db reset",
     "test:e2e": "playwright test",
