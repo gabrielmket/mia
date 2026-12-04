@@ -118,6 +118,8 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "apagar um cadastro sem pagamento é da Time, na tela, com a verificação em duas etapas (docs/fork/mcp-de-implantacao.md, 'A área de cobrança')",
   },
+  // MIA-546: a baixa de incidente (a leitura dos sem baixa está em plataforma_ver_saude).
+  "admin/incidents/[id]/resolve": { classe: "ferramenta", ferramentas: ["plataforma_resolver_incidente"] },
   "admin/modelo-de-ia": {
     classe: "fica_na_tela",
     motivo:
@@ -152,6 +154,8 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
       "o preço do setup é só do painel, o MCP não mexe nele (docs/fork/mcp-de-implantacao.md, 'O rastro de cada mudança de plano')",
   },
   "admin/raio-x": { classe: "ferramenta", ferramentas: ["plataforma_criar_raio_x"] },
+  // MIA-546: a empresa da MIA e o teto de custo, depois de criado (o GET é o plataforma_ver_raio_x).
+  "admin/raio-x/[id]": { classe: "ferramenta", ferramentas: ["plataforma_ajustar_raio_x"] },
   "admin/raio-x/[id]/desconectar": {
     classe: "credencial",
     motivo:
@@ -219,6 +223,8 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   },
   "ai/agents": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
   "ai/agents/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
+  // MIA-546: duplicar é o `copiar_de` do garantir, pelo nome de destino.
+  "ai/agents/[id]/duplicate": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
   "ai/agents/[id]/pause": { classe: "ferramenta", ferramentas: ["plataforma_pausar_agente"] },
   "ai/agents/[id]/publish": { classe: "ferramenta", ferramentas: ["plataforma_publicar_agente"] },
   "ai/agents/[id]/versions": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
@@ -315,6 +321,8 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "ai/mapas/testar": { classe: "credencial", motivo: "testa a chave de mapas" },
   "ai/memory": { classe: "ferramenta", ferramentas: ["plataforma_gravar_memoria"] },
   "ai/memory/entries": { classe: "ferramenta", ferramentas: ["plataforma_gravar_memoria"] },
+  // MIA-546: arquivar, reativar e a validade de uma anotação (`ajustar_anotacoes`).
+  "ai/memory/entries/[id]": { classe: "ferramenta", ferramentas: ["plataforma_gravar_memoria"] },
   "ai/pacing": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
   "ai/providers": {
     classe: "fica_na_tela",
@@ -1276,12 +1284,10 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "admin/cobranca/regua", // pede decisão (quantos dias de atraso até suspender o cliente)
   "admin/fila-morta", // pede decisão (o agente responde agora mensagens de horas atrás)
   "admin/impersonate/end", // pede decisão
-  "admin/incidents/[id]/resolve", // lacuna
   "admin/numero-de-avisos", // pede decisão (o número que manda os avisos a todos os clientes)
   "admin/numero-de-avisos/origem", // pede decisão (o número que manda os avisos ao grupo do cliente)
   "admin/numero-de-avisos/report", // lacuna
   "admin/platform-admins", // pede decisão
-  "admin/raio-x/[id]", // lacuna
   "admin/repasses/extratos", // pede decisão (manda e-mail ao parceiro)
   "admin/tenants/[id]/agencia", // pede decisão
   "admin/tenants/[id]/impersonate", // pede decisão
@@ -1315,14 +1321,12 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "agenda/servicos/atualizar",
   "agenda/tipos",
   "agenda/tipos/reativar",
-  "ai/agents/[id]/duplicate", // lacuna
   "ai/agents/[id]/proposals/[pid]/apply", // pede decisão (publica a versão nova do agente)
   "ai/agents/[id]/reconcile", // pede decisão (põe o agente no ar)
   "ai/agents/[id]/versions/[vid]/test", // pede decisão (gasta IA no saldo real da conta)
   "ai/followup-flows/[id]/rollback", // pede decisão (volta a versão de um fluxo ligado)
   "ai/knowledge/busca", // lacuna (só registra a busca)
   "ai/knowledge/provedor", // pede decisão (escolha de IA: a família da base)
-  "ai/memory/entries/[id]", // lacuna
   "ai/pacing/teto-de-respostas", // pede decisão (muda o envio)
   "ai/skills/[name]/install", // pede decisão (vale para todo agente)
   "ai/skills/[name]/restore", // pede decisão (vale para todo agente)

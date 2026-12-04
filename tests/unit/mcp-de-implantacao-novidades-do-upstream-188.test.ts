@@ -132,7 +132,8 @@ describe("a lista: 69 ferramentas, e os tipos de ação seguem os do upstream", 
       // MIA-536: reindexar o conhecimento e as duas do catálogo de serviços.
       // MIA-535: os setores de atendimento (os grupos das respostas são campos da ferramenta delas).
       // MIA-539: as duas do catálogo financeiro e ver e ajustar o modelo de proposta.
-      (f) => daCobranca.has(f.name) || /analise_do_funil|conversas_do_mes|consumo_de_ia|coexistencia|sincronizacao_do_app|lista_de_espera|etiquetar_contatos|assistente|chamado|email|supressao|consentimentos|segmentos|trilhas|travam|melhoria_do_produto|parceiro|cupo[mn]|repasse|raio_x|travas?_de_robo|produto_no_negocio|palavra_do_segmento|contar_negocios|conex(ao|oes)_do_mcp|modulo_da_empresa|tela_inicial|precos_da_meta|conversoes_do_site|ia_das_empresas|teto_de_ia|versoes_do_agente|reverter_agente|avisos_da_equipe|reindexar_conhecimento|_servicos|garantir_setores|catalogo_financeiro|ajustar_modelo_de_proposta|ver_modelos_de_proposta/.test(f.name),
+      // MIA-546: dar baixa em incidente.
+      (f) => daCobranca.has(f.name) || /analise_do_funil|conversas_do_mes|consumo_de_ia|coexistencia|sincronizacao_do_app|lista_de_espera|etiquetar_contatos|assistente|chamado|email|supressao|consentimentos|segmentos|trilhas|travam|melhoria_do_produto|parceiro|cupo[mn]|repasse|raio_x|travas?_de_robo|produto_no_negocio|palavra_do_segmento|contar_negocios|conex(ao|oes)_do_mcp|modulo_da_empresa|tela_inicial|precos_da_meta|conversoes_do_site|ia_das_empresas|teto_de_ia|versoes_do_agente|reverter_agente|avisos_da_equipe|reindexar_conhecimento|_servicos|garantir_setores|catalogo_financeiro|ajustar_modelo_de_proposta|ver_modelos_de_proposta|incidente/.test(f.name),
     );
     expect(FERRAMENTAS.length - doFork.length).toBe(69);
   });
