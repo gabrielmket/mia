@@ -135,6 +135,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "o grupo é escolhido de uma lista, e um id errado manda nome e resumo de lead para o lugar errado (docs/fork/mcp-de-implantacao.md, seção 4)",
   },
+  // MIA-562: a irmã do `grupo`, pelo mesmo motivo (o mesmo número, a mesma lista, a mesma tela).
+  "admin/numero-de-avisos/report": {
+    classe: "fica_na_tela",
+    motivo:
+      "o grupo INTERNO é escolhido da mesma lista do número de avisos, e um id errado manda saldo de IA, número caído de cliente e resumo do dia da plataforma para o lugar errado (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
   "admin/paginas-da-meta": {
     classe: "fica_na_tela",
     motivo:
@@ -574,6 +580,7 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     ferramentas: ["plataforma_vincular_pessoas_a_empresas"],
   },
   contacts: { classe: "ferramenta", ferramentas: ["plataforma_importar_contatos"] },
+  "cold-call": { classe: "ferramenta", ferramentas: ["plataforma_garantir_cold_call"] },
   "cold-call/resultado": {
     classe: "dia_a_dia",
     motivo: "registrar o que aconteceu numa ligação, movendo ou encerrando o negócio",
@@ -1342,7 +1349,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "admin/impersonate/end", // pede decisão
   "admin/numero-de-avisos", // pede decisão (o número que manda os avisos a todos os clientes)
   "admin/numero-de-avisos/origem", // pede decisão (o número que manda os avisos ao grupo do cliente)
-  "admin/numero-de-avisos/report", // lacuna
   "admin/platform-admins", // pede decisão
   "admin/repasses/extratos", // pede decisão (manda e-mail ao parceiro)
   "admin/tenants/[id]/agencia", // pede decisão
@@ -1413,7 +1419,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "cobranca/pagamento-inicial/conferir", // pede decisão
   "cobranca/pagamento-inicial/cupom", // pede decisão
   "cobranca/pagamento-inicial/plano", // pede decisão
-  "cold-call", // lacuna
   "contacts/import/agenda", // lacuna
   "contacts/merge", // pede decisão
   "email-marketing/campanhas",

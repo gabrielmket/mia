@@ -136,7 +136,8 @@ describe("a lista: 69 ferramentas, e os tipos de ação seguem os do upstream", 
       // MIA-547: as três das campanhas de WhatsApp (garantir, excluir e ver).
       // MIA-552: o Broadcast oficial em rascunho.
       // MIA-553: importar a planilha de contatos ou empresas.
-      (f) => daCobranca.has(f.name) || /campanhas_de_whatsapp|excluir_das_campanhas|broadcasts_oficiais|analise_do_funil|conversas_do_mes|consumo_de_ia|coexistencia|sincronizacao_do_app|lista_de_espera|etiquetar_contatos|assistente|chamado|email|supressao|consentimentos|segmentos|trilhas|travam|melhoria_do_produto|parceiro|cupo[mn]|repasse|raio_x|travas?_de_robo|produto_no_negocio|palavra_do_segmento|contar_negocios|conex(ao|oes)_do_mcp|modulo_da_empresa|tela_inicial|precos_da_meta|conversoes_do_site|ia_das_empresas|teto_de_ia|versoes_do_agente|reverter_agente|avisos_da_equipe|reindexar_conhecimento|_servicos|garantir_setores|catalogo_financeiro|ajustar_modelo_de_proposta|ver_modelos_de_proposta|incidente|importar_planilha/.test(f.name),
+      // MIA-562: o funil de cold call e o roteiro dele.
+      (f) => daCobranca.has(f.name) || /campanhas_de_whatsapp|excluir_das_campanhas|broadcasts_oficiais|analise_do_funil|conversas_do_mes|consumo_de_ia|coexistencia|sincronizacao_do_app|lista_de_espera|etiquetar_contatos|assistente|chamado|email|supressao|consentimentos|segmentos|trilhas|travam|melhoria_do_produto|parceiro|cupo[mn]|repasse|raio_x|travas?_de_robo|produto_no_negocio|palavra_do_segmento|contar_negocios|conex(ao|oes)_do_mcp|modulo_da_empresa|tela_inicial|precos_da_meta|conversoes_do_site|ia_das_empresas|teto_de_ia|versoes_do_agente|reverter_agente|avisos_da_equipe|reindexar_conhecimento|_servicos|garantir_setores|catalogo_financeiro|ajustar_modelo_de_proposta|ver_modelos_de_proposta|incidente|importar_planilha|cold_call/.test(f.name),
     );
     expect(FERRAMENTAS.length - doFork.length).toBe(69);
   });
