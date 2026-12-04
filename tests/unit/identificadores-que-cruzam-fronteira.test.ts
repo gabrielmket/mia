@@ -212,6 +212,12 @@ const SITES: { arquivo: string; fronteira: string; papel?: "gerador" | "validado
   // plataforma gravarem pelo mesmo caminho. A chave é a mesma: `<org>/<uuid>.md`.
   { arquivo: "lib/ai/rag/criar-material.ts", fronteira: "storage.chave-de-objeto" },
   { arquivo: "app/api/v1/ai/knowledge/sources/[id]/texto/route.ts", fronteira: "storage.chave-de-objeto" },
+  // FORK MIA (MIA-536): a troca do texto de um documento colado pelo MCP de
+  // plataforma (`plataforma_garantir_conhecimento`), a mesma da rota acima. A
+  // chave não é montada aqui: vem de `source_metadata.blob_path` do material já
+  // gravado (`<org>/<uuid>.md`) e só é usada depois de `caminhoDaOrganizacao`
+  // confirmar que está na pasta desta organização.
+  { arquivo: "lib/implantacao/conhecimento.ts", fronteira: "storage.chave-de-objeto" },
   // O PDF da proposta comercial (#1832): `<org>/<proposta>.pdf`, dois uuids.
   { arquivo: "lib/propostas/storage.ts", fronteira: "storage.chave-de-objeto" },
   // FORK MIA — a importação de materiais pelo MCP de plataforma

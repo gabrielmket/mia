@@ -369,6 +369,14 @@ const conhecimento: AreaDoChecklist = {
     } else {
       r.pronto.push(`${plural(materiais.length, "material", "materiais")}, ${indexados} já indexado(s).`);
     }
+    // FORK MIA (MIA-536): material que falhou na indexação tem saída por ferramenta.
+    const comErro = materiais.filter((m) => m.last_index_status === "failed").length;
+    if (comErro > 0 && temChave) {
+      r.falta.push({
+        o_que: `${plural(comErro, "material com erro de indexação", "materiais com erro de indexação")}: o agente não os acha na busca.`,
+        como: "plataforma_reindexar_conhecimento, com o nome do material ou `todos: true`.",
+      });
+    }
     if (!temChave) {
       r.so_pela_tela.push({
         o_que: "Configurar a chave que INDEXA o conhecimento (sem ela o material é gravado e o agente não o acha na busca).",
