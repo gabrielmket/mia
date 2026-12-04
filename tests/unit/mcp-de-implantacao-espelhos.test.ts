@@ -262,6 +262,14 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   { rota: "app/api/v1/ai/cases/alerta/route.ts", espelho: "lib/implantacao/avisos-da-equipe.ts", impressao: "c84401f9d855a238" },
   // FORK MIA (MIA-469): o aviso de agendamento. O espelho segue o PUT: o grupo conferido no canal (confereGrupoDaConexao), as três portas (aviso, lembrete 9326, resumo 9434) numa transação só pela cópia do fork (9180), o ausente que não mexe no lembrete nem no resumo, a limpeza do memo do número interno e a auditoria agenda.aviso_whatsapp_configurado.
   { rota: "app/api/v1/agenda/aviso/route.ts", espelho: "lib/implantacao/avisos-da-equipe.ts", impressao: "fa91c7a723ba6c1e" },
+  // FORK MIA (MIA-536): trocar o texto colado de um documento (upstream #4596). O espelho (trocarTextoDoDocumento, em garantirConhecimento) tem as recusas da rota (só texto colado, só o arquivo da pasta da organização, nunca arquivado), regrava o MESMO arquivo com upsert, emite o mesmo `knowledge_source.updated` e audita `ai.knowledge_source_updated` só com o nome do campo. A mais: guarda a impressão do texto em `source_metadata`, para a reexecução igual responder `ja_estava`.
+  { rota: "app/api/v1/ai/knowledge/sources/[id]/texto/route.ts", espelho: "lib/implantacao/conhecimento.ts", impressao: "e6c8c52a9de87147" },
+  // FORK MIA (MIA-536): o "Preparar de novo" de um material. O espelho (reindexarConhecimento) limpa só `last_index_error`, emite o evento com `triggered_by: "manual_reindex"` e audita `ai.knowledge_source_reindexed`. A mais: recusa material arquivado (o indexador o ignora). O "Preparar tudo" (reindex-all) não é espelho: chama a mesma `enfileirarTodosOsMateriais`.
+  { rota: "app/api/v1/ai/knowledge/sources/[id]/reindex/route.ts", espelho: "lib/implantacao/conhecimento.ts", impressao: "617e345bad34a0db" },
+  // FORK MIA (MIA-536): o catálogo de serviços (módulo `catalogo_servicos`, upstream #3372). O espelho (garantirServicos) segue o POST: módulo da instalação, o principal da variação desta organização, `servicoCreateSchema`, a moeda da organização, `salvarServico` com o mesmo detalhe (a variação só com `pai_product_id` e `ia_oferece`), os mesmos motivos da escrita e a trilha `catalog_service.created`/`variation_created`.
+  { rota: "app/api/v1/servicos/route.ts", espelho: "lib/implantacao/servicos.ts", impressao: "9f6f48413ab92421" },
+  // FORK MIA (MIA-536): o PATCH. O espelho monta só o que veio e mudou, lê a revisão na hora e a passa como `expected_revision`, roda `problemasDoServico` sobre a linha MESCLADA como a rota, grava pelo mesmo `salvarServico` (a variação só muda `ia_oferece` no detalhe) e audita `catalog_service.updated`/`variation_updated`. A mais: recusa `instrucoes_ia` na variação (a rota ignora calada).
+  { rota: "app/api/v1/servicos/[id]/route.ts", espelho: "lib/implantacao/servicos.ts", impressao: "db68772e26eb3d3a" },
 ];
 
 describe("a regra copiada: gatilhos de follow-up que têm motor", () => {
