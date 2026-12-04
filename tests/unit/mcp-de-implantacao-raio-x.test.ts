@@ -16,9 +16,9 @@ import { operacaoPorChave } from "@/lib/mcp-plataforma/operacoes";
 const NOMES = ["plataforma_criar_raio_x", "plataforma_ver_raio_x", "plataforma_publicar_raio_x", "plataforma_encerrar_raio_x", "plataforma_reler_raio_x", "plataforma_precos_do_raio_x", "plataforma_ajustar_raio_x"];
 
 describe("as sete do raio-X", () => {
-  it("estão na lista, e a lista tem 152 (a quinta, reler, é da .105; a sexta, os preços, da .107; as três da trava de robô, da .108; as duas do produto no negócio, da .109; a da lista de espera, MIA-18; a do consumo de IA, MIA-44; as três da 1.117, MIA-67; as duas da 1.118, MIA-79; as duas dos preços da Meta, MIA-99; as duas da MIA-103; as duas das conversões do site, MIA-169; as três da coexistência, MIA-28; e o ranking do consumo de IA, MIA-136 + a da IA das empresas, MIA-218 + o teto de IA, MIA-309 + as duas das versões do agente, MIA-358 + a dos avisos da equipe, MIA-469 + as três de conhecimento e serviços, MIA-536 + a dos setores de atendimento, MIA-535 + as quatro do catálogo financeiro e do modelo de proposta, MIA-539 + as duas da MIA-546, ajustar o raio-X e dar baixa em incidente + as três das campanhas de WhatsApp, MIA-547)", () => {
+  it("estão na lista, e a lista tem 153 (a quinta, reler, é da .105; a sexta, os preços, da .107; as três da trava de robô, da .108; as duas do produto no negócio, da .109; a da lista de espera, MIA-18; a do consumo de IA, MIA-44; as três da 1.117, MIA-67; as duas da 1.118, MIA-79; as duas dos preços da Meta, MIA-99; as duas da MIA-103; as duas das conversões do site, MIA-169; as três da coexistência, MIA-28; e o ranking do consumo de IA, MIA-136 + a da IA das empresas, MIA-218 + o teto de IA, MIA-309 + as duas das versões do agente, MIA-358 + a dos avisos da equipe, MIA-469 + as três de conhecimento e serviços, MIA-536 + a dos setores de atendimento, MIA-535 + as quatro do catálogo financeiro e do modelo de proposta, MIA-539 + as duas da MIA-546, ajustar o raio-X e dar baixa em incidente + as três das campanhas de WhatsApp, MIA-547 + a do Broadcast oficial, MIA-552)", () => {
     for (const n of NOMES) expect(FERRAMENTA_POR_NOME.has(n), n).toBe(true);
-    expect(FERRAMENTAS).toHaveLength(152);
+    expect(FERRAMENTAS).toHaveLength(153);
   });
 
   it("ver é leitura; as outras seis exigem gerir_raio_x", () => {

@@ -41,8 +41,11 @@ import { lerConexoesDeBancoExterno, retratoDaConexao } from "@/lib/implantacao/b
 import { diasDaProspeccaoDe, lerAjustesDosCanais, lerCanais, lerPausasAgendadas } from "@/lib/implantacao/canal";
 import { lerFunisDeEntrada } from "@/lib/implantacao/funil-de-entrada";
 import { retratoDaOperacaoDoDia, retratoDoAvisoDeMensagem, retratoDoAvisoDeTransferencia } from "@/lib/implantacao/aviso-e-operacao-do-dia";
+// FORK MIA (MIA-552): a apresentação do produto pela IA e o Broadcast oficial.
+import { capacidadeDaApresentacao, lerApresentacoes } from "@/lib/implantacao/apresentacao-do-produto";
 // FORK MIA (MIA-469): o aviso de caso e o de agendamento, com o telefone só no final.
 import { lerAvisosDaEquipe } from "@/lib/implantacao/avisos-da-equipe";
+import { verBroadcastsOficiais } from "@/lib/implantacao/broadcasts-oficiais";
 import { lerRegrasDosNumeros, retratoDaDistribuicao } from "@/lib/implantacao/distribuicao-do-numero";
 import { iaDecideLigadaNa, mesCorrenteNoFuso } from "@/lib/implantacao/empresa";
 import { lerMetasDoMes } from "@/lib/implantacao/metas-por-vendedor";
@@ -130,6 +133,8 @@ const SECOES_DE_CONFIGURACAO = [
   "metas",
   // FORK MIA (MIA-469): o aviso de caso (1.123, #4989) e o de agendamento (1.122, 9434)
   "avisos_da_equipe",
+  // FORK MIA (MIA-552): o Broadcast pelo número oficial, com o andamento de cada disparo
+  "broadcasts",
 ] as const;
 
 /** O formato de cada ação de automação, para o modelo montar `acoes` sem adivinhar. */
@@ -724,11 +729,17 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
     description:
       "Os produtos e serviços do catálogo de um cliente: código, nome, descrição, marca, categoria, preço em centavos, moeda, estoque e se está ativo. " +
       "QUANDO USAR: para conferir o que plataforma_garantir_produtos gravou, ou para achar o código de um produto antes de atualizá-lo. " +
+      "Com `com_apresentacao`, cada produto traz também a APRESENTAÇÃO PELA IA (ligada, tipo, título, texto, fotos, preço e se tem áudio) e a resposta diz se a empresa ligou a apresentação de produtos. " +
       "Devolve até 200 por chamada; use `busca` para filtrar por parte do nome, do código ou da marca, e `pular` para a página seguinte.",
     inputSchema: {
       organization_id: ORGANIZACAO,
       busca: z.string().trim().min(1).max(120).optional().describe("Parte do nome, do código ou da marca."),
       pular: z.number().int().min(0).max(100_000).optional().describe("Quantos produtos pular (paginação). Padrão: 0."),
+      // FORK MIA (MIA-552): a apresentação do produto pela IA.
+      com_apresentacao: z
+        .boolean()
+        .optional()
+        .describe("true traz a apresentação pela IA de cada produto da página (`apresentacao`, null quando não há)."),
     },
     exemplo: { organization_id: ORG_DE_EXEMPLO, busca: "plano" },
     operacao: null,
@@ -763,7 +774,11 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
           [p.nome, p.codigo, p.marca].some((v) => typeof v === "string" && v.toLowerCase().includes(termo)),
       );
       const pagina = todos.slice(pular, pular + 200);
+      // FORK MIA (MIA-552): a apresentação pela IA, só da página e só quando pedida.
+      const apresentacoes =
+        args.com_apresentacao === true ? await lerApresentacoes(c, pagina.map((p) => String(p.id))) : null;
       return {
+        ...(apresentacoes ? { apresentacao_de_produtos_ligada: await capacidadeDaApresentacao(c) } : {}),
         total: todos.length,
         devolvidos: pagina.length,
         ...(pular + pagina.length < todos.length ? { proxima_pagina: { pular: pular + pagina.length } } : {}),
@@ -790,6 +805,7 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
           quantidade: p.quantidade,
           ativo: p.ativo,
           origem: p.origem,
+          ...(apresentacoes ? { apresentacao: apresentacoes.get(String(p.id)) ?? null } : {}),
         })),
       };
     },
@@ -806,7 +822,8 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
       "`planos_de_tarefa` (as sequências de tarefa com os passos), `fontes_de_formulario` (destino, perguntas, endereço de captação e a autorização de IA, sem o segredo), " +
       "`banco_externo` (as conexões, só com o nome e a coluna do cliente; nunca endereço, usuário ou senha), " +
       "`metas` (as metas de um mês: a do painel \"Meta do mês\", a da empresa e a de CADA VENDEDOR na tela Metas; `mes` escolhe o mês, o padrão é o corrente no fuso da empresa) " +
-      "e `avisos_da_equipe` (o aviso de caso e o de agendamento: ligado, conexão, destino, o resumo das 7h, e cada pessoa com o WhatsApp e a marca \"não enviar aviso de caso\"; telefone só com os 4 últimos dígitos). " +
+      "`avisos_da_equipe` (o aviso de caso e o de agendamento: ligado, conexão, destino, o resumo das 7h, e cada pessoa com o WhatsApp e a marca \"não enviar aviso de caso\"; telefone só com os 4 últimos dígitos) " +
+      "e `broadcasts` (os disparos do Broadcast pelo número oficial, os 100 mais recentes: nome, situação, modelo, valores fixos, preço por mensagem gravado e o andamento contado das linhas; só o rascunho se edita pelo MCP). " +
       "Em `canais`, cada número traz também os dias da prospecção, se guarda o histórico, se está pausado, as pausas agendadas, a distribuição do número (regra própria, modo, atendente padrão e responsáveis) e o funil de entrada. " +
       "QUANDO USAR: para ler antes de alterar, e para achar ids (de pessoa, de número, de fluxo) que outras ferramentas pedem. " +
       "Peça só as seções de que precisa: a resposta inteira é grande.",
@@ -1138,6 +1155,11 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
 
       if (pedidas.has("avisos_da_equipe")) {
         r.avisos_da_equipe = await lerAvisosDaEquipe(c.admin, c.orgId, org.settings);
+      }
+
+      // FORK MIA (MIA-552): o Broadcast oficial, a leitura do GET de /api/v1/broadcasts.
+      if (pedidas.has("broadcasts")) {
+        r.broadcasts = await verBroadcastsOficiais(c);
       }
 
       if (pedidas.has("mensagens")) {

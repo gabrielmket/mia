@@ -91,6 +91,8 @@ import { FERRAMENTAS_DO_FINANCEIRO } from "./ferramentas/financeiro";
 import { FERRAMENTAS_DE_MODELO_DE_PROPOSTA } from "./importacao/modelos-de-proposta";
 // FORK MIA (MIA-547): as campanhas de WhatsApp em rascunho, os textos salvos, a prévia e a lista de exclusão.
 import { FERRAMENTAS_DE_CAMPANHAS } from "./ferramentas/campanhas";
+// FORK MIA (MIA-552): o Broadcast pelo número oficial, em rascunho.
+import { FERRAMENTAS_DE_BROADCASTS } from "./ferramentas/broadcasts";
 import type { FerramentaDePlataforma } from "./tipos";
 
 export type { ContextoDaFerramenta, FerramentaDePlataforma } from "./tipos";
@@ -138,6 +140,8 @@ export const FERRAMENTAS: readonly FerramentaDePlataforma[] = [
   ...FERRAMENTAS_DE_EMAIL_MARKETING,
   // FORK MIA (MIA-547): as campanhas de WhatsApp em RASCUNHO, os textos salvos, a prévia do público e a lista de exclusão; o MCP nunca dispara (docs/fork/mcp-de-implantacao.md)
   ...FERRAMENTAS_DE_CAMPANHAS,
+  // FORK MIA (MIA-552): o Broadcast pelo número oficial em RASCUNHO; o MCP nunca dispara nem cobra (docs/fork/mcp-de-implantacao.md)
+  ...FERRAMENTAS_DE_BROADCASTS,
   // FORK MIA (.90): a cobrança da jornada de assinatura: planos, assinaturas, link, prazo, isenção e os pedidos de cadastro (docs/fork/jornada-de-assinatura.md)
   ...FERRAMENTAS_DE_COBRANCA,
   // FORK MIA (.98): os cupons, os parceiros e os repasses do mês; o MCP nunca manda dinheiro (docs/fork/cupons-e-parceiros.md)

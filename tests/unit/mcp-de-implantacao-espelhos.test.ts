@@ -306,6 +306,12 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   { rota: "app/api/v1/campaign-templates/[id]/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "efb2bb666b78f8e2" },
   // FORK MIA (MIA-547): a lista de exclusão. O espelho (porNaListaDeExclusao) segue o POST: `criarExclusaoSchema`, `enderecoValido`, o contato conferido na organização, o hash e o final, o 23505 como `ja_estava` e `campaign.suppression_added` sem o telefone.
   { rota: "app/api/v1/campaign-suppressions/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "17c9ada65afde165" },
+  // FORK MIA (MIA-552): o rascunho do Broadcast oficial. O contrato é um só (lib/broadcast/esquemas.ts); o espelho (criarRascunho) segue o resto do POST: `quemEntraNaLista`, `peneirar` com `nomeDoContato`, `podeComecar` com o saldo e o preço, a lista em blocos de 500 desfeita se um falha e `broadcast.criado`. E a leitura do GET (verBroadcastsOficiais, `contarAndamento`).
+  { rota: "app/api/v1/broadcasts/route.ts", espelho: "lib/implantacao/broadcasts-oficiais.ts", impressao: "8b42a3ca509aec6c" },
+  // FORK MIA (MIA-552): a edição e o apagar do rascunho. O espelho (editarRascunho e o `tirar`) segue o PATCH e o DELETE: só rascunho, modelo novo APROVADO, a lista nova lida antes de escrever, a velha que sai antes, o bloco que falha zerando a lista, `broadcast.editado` e `broadcast.excluido`.
+  { rota: "app/api/v1/broadcasts/[id]/route.ts", espelho: "lib/implantacao/broadcasts-oficiais.ts", impressao: "f3c44a8079d1dce6" },
+  // FORK MIA (MIA-552): a apresentação do produto pela IA. O espelho (garantirApresentacaoDoProduto) segue o PATCH do upstream: a capacidade ligada, `catalogProductPresentationPatchSchema` com o `expected_updated_at`, áudio e fotos para ligar, o comparar-e-trocar no `updated_at` e `catalog_product.ai_presentation_updated`.
+  { rota: "app/api/v1/products/[id]/ai-presentation/route.ts", espelho: "lib/implantacao/apresentacao-do-produto.ts", impressao: "9251d35722dfcc9b" },
 ];
 
 describe("a regra copiada: gatilhos de follow-up que têm motor", () => {

@@ -31,7 +31,7 @@ const { AINDA_SEM_CLASSE, CLASSE_DA_ROTA, julgarCoberturaDasRotas } =
  * A CATRACA. Só desce: quem classifica uma rota tira ela de `AINDA_SEM_CLASSE`
  * e baixa este número junto. Subir para caber rota nova desfaz a regra.
  */
-const TETO_AINDA_SEM_CLASSE = 170;
+const TETO_AINDA_SEM_CLASSE = 167;
 
 const ESCRITA =
   /export\s+(?:async\s+)?(?:function|const|let)\s+(?:POST|PATCH|PUT|DELETE)\b|export\s*\{[^}]*\b(?:POST|PATCH|PUT|DELETE)\b[^}]*\}/;

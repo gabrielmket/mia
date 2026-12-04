@@ -113,7 +113,11 @@ export const OPERACOES: readonly OperacaoDePlataforma[] = [
       // FORK MIA (MIA-547): as campanhas de WhatsApp em rascunho.
       "E os RASCUNHOS de campanha de WhatsApp (texto, público, base legal e ritmo), os textos salvos de campanha e a lista de exclusão " +
       "das campanhas: nada é disparado (preparar e iniciar são de uma pessoa, na tela), mas o rascunho gravado é o que a empresa " +
-      "dispara se não conferir; e o número posto na lista de exclusão deixa de receber campanha (tirar é só pela tela).",
+      "dispara se não conferir; e o número posto na lista de exclusão deixa de receber campanha (tirar é só pela tela). " +
+      // FORK MIA (MIA-552): o Broadcast oficial em rascunho e a apresentação do produto pela IA.
+      "E os RASCUNHOS do Broadcast pelo número oficial (modelo e lista montada): nada é disparado nem cobrado (disparar e agendar são de uma " +
+      "pessoa, na tela), mas o rascunho gravado é o que a empresa dispara se não conferir. E a apresentação de um produto pela IA: ligada, " +
+      "o agente passa a mandar aquele texto quando apresenta o produto na conversa.",
   },
   {
     chave: "colocar_no_ar",
