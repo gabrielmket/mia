@@ -58,6 +58,8 @@ export const TODAS_AS_OPERACOES = [
   "definir_custo_da_meta",
   // FORK MIA (MIA-309): o teto de IA de uma empresa.
   "definir_teto_de_ia",
+  // FORK MIA (MIA-546): dar baixa num incidente.
+  "resolver_incidentes",
 ];
 
 /** O funil de e-commerce que o gatilho de seed entrega a toda organização nova. */

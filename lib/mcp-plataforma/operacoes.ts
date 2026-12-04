@@ -287,6 +287,15 @@ export const OPERACOES: readonly OperacaoDePlataforma[] = [
       "um token vazado tira o freio de todas as empresas (a IA gasta sem limite, na conta da plataforma) ou arma a parada com um teto baixo, e a IA deixa de responder aos clientes " +
       "do cliente quando a carência de 72 horas acabar (ou na hora, se ele renunciar a ela). Não muda o teto do plano, não cobra nada e não apaga histórico de gasto. Marque só no token do Gabriel.",
   },
+  // FORK MIA (MIA-546): dar baixa num incidente (Admin › Incidentes). Chave própria:
+  // não muda nada de cliente nenhum, mas tira da lista um alerta que a Time precisa ver.
+  {
+    chave: "resolver_incidentes",
+    rotulo: "Dar baixa em incidente",
+    raio:
+      "Marca como resolvido, com a nota de resolução, incidente de QUALQUER cliente ou da própria instalação (Admin › Incidentes). Não conserta nada " +
+      "e não fala com ninguém: um token vazado tira da lista um problema que continua acontecendo, e a Time deixa de olhar para ele.",
+  },
 ] as const;
 
 const POR_CHAVE = new Map(OPERACOES.map((o) => [o.chave, o]));

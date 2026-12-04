@@ -101,9 +101,9 @@ beforeEach(() => {
 });
 
 describe("as três da trava de robô", () => {
-  it("estão na lista, e a lista tem 147 (112 da .107 + as três da .108 + as duas do produto no negócio da .109 + a da lista de espera, MIA-18 + a do consumo de IA, MIA-44 + as três da 1.117, MIA-67 + as duas da 1.118, MIA-79 + as duas dos preços da Meta, MIA-99 + as duas da MIA-103 + as duas das conversões do site, MIA-169 + as três da coexistência, MIA-28 + o ranking do consumo de IA, MIA-136 + a da IA das empresas, MIA-218 + o teto de IA, MIA-309 + as duas das versões do agente, MIA-358 + a dos avisos da equipe, MIA-469 + as três de conhecimento e serviços, MIA-536 + a dos setores de atendimento, MIA-535 + as quatro do catálogo financeiro e do modelo de proposta, MIA-539)", () => {
+  it("estão na lista, e a lista tem 149 (112 da .107 + as três da .108 + as duas do produto no negócio da .109 + a da lista de espera, MIA-18 + a do consumo de IA, MIA-44 + as três da 1.117, MIA-67 + as duas da 1.118, MIA-79 + as duas dos preços da Meta, MIA-99 + as duas da MIA-103 + as duas das conversões do site, MIA-169 + as três da coexistência, MIA-28 + o ranking do consumo de IA, MIA-136 + a da IA das empresas, MIA-218 + o teto de IA, MIA-309 + as duas das versões do agente, MIA-358 + a dos avisos da equipe, MIA-469 + as três de conhecimento e serviços, MIA-536 + a dos setores de atendimento, MIA-535 + as quatro do catálogo financeiro e do modelo de proposta, MIA-539 + as duas da MIA-546, ajustar o raio-X e dar baixa em incidente)", () => {
     for (const n of NOMES) expect(FERRAMENTA_POR_NOME.has(n), n).toBe(true);
-    expect(FERRAMENTAS).toHaveLength(147);
+    expect(FERRAMENTAS).toHaveLength(149);
   });
 
   it("ver é leitura; configurar é montagem; desfazer põe a IA de volta no ar", () => {

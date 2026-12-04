@@ -205,6 +205,14 @@ export async function duplicateAgentWithVersion(
      * quem duplica não escolhe IA (`iaDaCopia`, lib/ai/trava-da-ia.ts).
      */
     ia?: IaDaVersao | null;
+    /**
+     * FORK MIA (MIA-546): o nome da cópia, quando quem duplica escolhe (o MCP de
+     * plataforma duplica pelo nome de destino, para a segunda chamada achar a
+     * cópia em vez de criar outra). Sem ele, o primeiro nome livre, como antes.
+     * Nome escolhido que bate no índice não ganha sufixo: volta
+     * `agent_insert_failed` com o 23505, e quem chamou decide.
+     */
+    nome?: string;
   },
 ): Promise<DuplicateAgentResult> {
   const { orgId, agentId, actorUserId, requireVersion } = input;
@@ -254,7 +262,7 @@ export async function duplicateAgentWithVersion(
       ...tambemOcupados,
     ]);
   };
-  let nome = await nomeLivre();
+  let nome = input.nome ?? (await nomeLivre());
 
   // Para a origem legada a RECEITA é a da criação canônica (`mcpAgentDraftRecords`),
   // não uma reimplementação: os defaults de budgets/handoff/follow-up/operador
@@ -334,7 +342,7 @@ export async function duplicateAgentWithVersion(
 
   let { data: newAgent, error: agentErr } = await inserirAgente(nome);
   // ponytail: 3 tentativas cobrem o clique duplo; corrida maior vira o 500 de antes.
-  for (let tentativa = 1; tentativa < 3 && ehNomeRepetido(agentErr); tentativa++) {
+  for (let tentativa = 1; tentativa < 3 && input.nome === undefined && ehNomeRepetido(agentErr); tentativa++) {
     nome = await nomeLivre([nome]);
     ({ data: newAgent, error: agentErr } = await inserirAgente(nome));
   }

@@ -135,7 +135,7 @@ import { lerFiltroDePalavraChave } from "@/lib/agent-engine/agent/palavra-chave-
  * Quem pede, para a trava da IA: NÃO escolhe. É o que faz a ferramenta herdar a
  * IA da plataforma em vez de aceitar uma do pedido.
  */
-const QUEM_NAO_ESCOLHE_IA = { is_platform_admin: false, support: null } as const;
+export const QUEM_NAO_ESCOLHE_IA = { is_platform_admin: false, support: null } as const;
 
 /** A camada de segurança da empresa que a ferramenta alcança (as outras duas custam IA por mensagem e ficam na tela). */
 const CAMADA_CLINICA: CamadaSemantica = "afirmacao_clinica";
