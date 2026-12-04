@@ -1525,6 +1525,30 @@ fictício, passa sem mudança pelo schema, pelo editor e pelo executor), `lib/au
 
 ---
 
+### 35. A CI do fork: o typecheck dos arquivos tocados e os fluxos desligados · [`ci-do-fork.md`](ci-do-fork.md)
+**O que faz.** `pnpm typecheck:tocados` confere os tipos só dos `.ts`/`.tsx` que a branch mudou contra
+`origin/main`, com as regras do `tsconfig.typecheck.json`, e cabe no contêiner de 3 GB (o typecheck
+inteiro não cabe). O documento também registra os fluxos do upstream desligados no fork pela aba
+Actions (`release` e `acolhida`). **Migrations** nenhuma. **Mora em** `scripts/typecheck-tocados.sh`
+(escolhe os arquivos e divide em lotes) e `scripts/typecheck-tocados.mjs` (a API do TypeScript, só os
+tocados passam pelo checker).
+
+**Pontos de encaixe** (do upstream): o `package.json` (`typecheck:tocados` e a linha no `test:shell`). Lê
+o `tsconfig.typecheck.json` sem mexer nele.
+
+**Protege.** `tests/shell/typecheck-tocados.test.sh` (sai 0 sem `.ts` tocado, 1 com erro no tocado, 2
+com base inexistente; erro de arquivo não tocado não conta; mudança não commitada, arquivo novo, lotes e
+o `.d.ts` global).
+
+**Conferir.**
+1. `bash tests/shell/typecheck-tocados.test.sh`.
+2. Depois de fusão que mexa em `tsconfig.json`, `tsconfig.typecheck.json` ou na versão do `typescript`:
+   rodar `pnpm typecheck:tocados` sobre uma branch de MCP e comparar com o passo Typecheck da CI.
+
+**Riscos.** Não pega o erro em quem chama o que você mudou, se esse arquivo não foi tocado (a CI pega).
+
+---
+
 ## Tabela final: por função, o documento, as migrations e os testes principais
 
 | # | função | documento | migrations | testes principais |
@@ -1563,6 +1587,7 @@ fictício, passa sem mudança pelo schema, pelo editor e pelo executor), `lib/au
 | 32 | As fatias dos invariantes na CI | `fatias-dos-invariantes.md` | nenhuma | `fatia-por-peso.test.ts`, `invariants-majors-em-fatias.test.ts` |
 | 33 | A marca padrão desenha a MIA | `marca-padrao.md` | nenhuma | `marca-padrao-e-a-da-mia.test.ts`, `marca-do-produto.test.tsx`, `branding-icone-da-aba.test.ts` |
 | 34 | Aviso no grupo (fronteira com o aviso de caso do upstream) | `aviso-no-grupo.md` | nenhuma | `aviso-no-grupo-as-regras-de-hoje-seguem-iguais.test.ts`, `notify-group.test.ts`, `mcp-de-implantacao-aviso-no-grupo.test.ts` |
+| 35 | A CI do fork: typecheck dos tocados e fluxos desligados | `ci-do-fork.md` | nenhuma | `tests/shell/typecheck-tocados.test.sh` |
 
 Função nova do fork: crie `docs/fork/<nome>.md`, e **no mesmo PR** acrescente aqui a sua seção e a sua
 linha na tabela. A cerca acima reprova o PR que esquecer.
