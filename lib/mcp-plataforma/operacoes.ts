@@ -109,7 +109,11 @@ export const OPERACOES: readonly OperacaoDePlataforma[] = [
       "E os avisos no WhatsApp da equipe (o de caso e o de agendamento): para onde vão e quem não recebe. O número que recebe vira " +
       "interno: o que chegar dele deixa de virar contato e atendimento. Ligar um aviso faz o sistema mandar WhatsApp à equipe do cliente. " +
       // FORK MIA (MIA-535): os setores de atendimento e os grupos das respostas prontas.
-      "E os setores de atendimento e quem é de cada um: o roteamento lê na hora, e apagar um setor (só com confirmação) tira as pessoas dele.",
+      "E os setores de atendimento e quem é de cada um: o roteamento lê na hora, e apagar um setor (só com confirmação) tira as pessoas dele. " +
+      // FORK MIA (MIA-547): as campanhas de WhatsApp em rascunho.
+      "E os RASCUNHOS de campanha de WhatsApp (texto, público, base legal e ritmo), os textos salvos de campanha e a lista de exclusão " +
+      "das campanhas: nada é disparado (preparar e iniciar são de uma pessoa, na tela), mas o rascunho gravado é o que a empresa " +
+      "dispara se não conferir; e o número posto na lista de exclusão deixa de receber campanha (tirar é só pela tela).",
   },
   {
     chave: "colocar_no_ar",
