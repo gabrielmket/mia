@@ -200,7 +200,7 @@ hoje** (quantos itens dispararia e quais ficariam segurados), sem gravar nada. �
 | ferramenta | operação | para quê |
 |---|---|---|
 | `plataforma_ver_obrigacoes` | leitura | os contadores, os itens por situação e o catálogo |
-| `plataforma_garantir_tipos_de_obrigacao` | `implantar_configuracao` | o catálogo de um funil, inclusive `modelo_do_segmento` |
+| `plataforma_garantir_tipos_de_obrigacao` | `implantar_configuracao` | o catálogo de um funil, inclusive `modelo_do_segmento`; desde a MIA-539, `tirar` arquiva tipos (os itens ficam como estão) |
 | `plataforma_garantir_obrigacoes` | `importar_base` | os itens, em lote (até 100 por chamada): a implantação e a **migração da planilha de vencimentos** |
 
 - A **chave** de um item é o tipo mais a quem ele está ligado: a segunda rodada não
