@@ -227,8 +227,8 @@ async function chamar(nome: string, args: Record<string, unknown>) {
 }
 
 describe("a lista", () => {
-  it("as duas estão lá, as duas só leem, e a lista tem 153 (124 + as duas dos preços da Meta, MIA-99, + as duas da MIA-103 + as duas das conversões do site, MIA-169 + as três da coexistência, MIA-28 + o ranking do consumo de IA, MIA-136 + a da IA das empresas, MIA-218 + o teto de IA, MIA-309 + as duas das versões do agente, MIA-358 + a dos avisos da equipe, MIA-469 + as três de conhecimento e serviços, MIA-536 + a dos setores de atendimento, MIA-535 + as quatro do catálogo financeiro e do modelo de proposta, MIA-539 + as duas da MIA-546, ajustar o raio-X e dar baixa em incidente + as três das campanhas de WhatsApp, MIA-547 + a do Broadcast oficial, MIA-552)", () => {
-    expect(FERRAMENTAS).toHaveLength(153);
+  it("as duas estão lá, as duas só leem, e a lista tem 154 (124 + as duas dos preços da Meta, MIA-99, + as duas da MIA-103 + as duas das conversões do site, MIA-169 + as três da coexistência, MIA-28 + o ranking do consumo de IA, MIA-136 + a da IA das empresas, MIA-218 + o teto de IA, MIA-309 + as duas das versões do agente, MIA-358 + a dos avisos da equipe, MIA-469 + as três de conhecimento e serviços, MIA-536 + a dos setores de atendimento, MIA-535 + as quatro do catálogo financeiro e do modelo de proposta, MIA-539 + as duas da MIA-546, ajustar o raio-X e dar baixa em incidente + as três das campanhas de WhatsApp, MIA-547 + a do Broadcast oficial, MIA-552 + a da planilha da tela Importações, MIA-553)", () => {
+    expect(FERRAMENTAS).toHaveLength(154);
     const operacao = (nome: string) => FERRAMENTAS.find((f) => f.name === nome)?.operacao;
     expect(operacao("plataforma_ver_analise_do_funil")).toBeNull();
     expect(operacao("plataforma_ver_conversas_do_mes")).toBeNull();
