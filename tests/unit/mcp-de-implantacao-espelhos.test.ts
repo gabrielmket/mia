@@ -315,6 +315,10 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   { rota: "app/api/v1/broadcasts/[id]/route.ts", espelho: "lib/implantacao/broadcasts-oficiais.ts", impressao: "f3c44a8079d1dce6" },
   // FORK MIA (MIA-552): a apresentação do produto pela IA. O espelho (garantirApresentacaoDoProduto) segue o PATCH do upstream: a capacidade ligada, `catalogProductPresentationPatchSchema` com o `expected_updated_at`, áudio e fotos para ligar, o comparar-e-trocar no `updated_at` e `catalog_product.ai_presentation_updated`.
   { rota: "app/api/v1/products/[id]/ai-presentation/route.ts", espelho: "lib/implantacao/apresentacao-do-produto.ts", impressao: "9251d35722dfcc9b" },
+  // FORK MIA (MIA-562): o funil de cold call (upstream #3933). O espelho segue o POST (um funil só, o nome que não colide, os funis inteiros
+  // para o slug, as etapas e os motivos de perda de `lib/cold-call/regras.ts`, o funil desfeito se as etapas falham, `pipeline.created`) e o
+  // PATCH (o resto do `settings` fica, `cold_call.script_updated`). A trava do módulo pergunta também pela empresa, de propósito.
+  { rota: "app/api/v1/cold-call/route.ts", espelho: "lib/implantacao/cold-call.ts", impressao: "3666bd8f5563f8a0" },
 ];
 
 describe("a regra copiada: gatilhos de follow-up que têm motor", () => {

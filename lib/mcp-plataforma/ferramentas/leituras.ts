@@ -19,6 +19,7 @@ import { LEAD_STAGES } from "@/lib/agent-engine/agent/lead-state";
 import { tituloDaAgenda } from "@/lib/agenda/apresentacao";
 import { CATEGORIAS_DE_TIPO, LOCAIS_DE_TIPO } from "@/lib/agenda/tipos-de-agendamento";
 import { DIRECOES_DO_SILENCIO } from "@/lib/automation/gatilhos-de-tempo";
+import { configDoFunil } from "@/lib/cold-call/regras";
 import { escolherVersoesDaTela } from "@/lib/ai/agents/versoes-da-tela";
 import { estadoDoAgente } from "@/lib/ai/agents/no-ar";
 import { DEFAULT_VISIBILITY_MODE } from "@/lib/auth/types";
@@ -455,6 +456,8 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
       "prazo esperado, cor, critério), os campos personalizados (cada um com `ia_pode_ler`: se a IA lê o valor), os motivos de perda e de ganho e o vocabulário. " +
       // FORK MIA (.109)
       "Traz também `produto_no_negocio`: a palavra com que o funil chama o que o negócio vende e as opções de pedir o item no ganho e de mostrar o valor recorrente. " +
+      // FORK MIA (MIA-562)
+      "E `cold_call`: no funil de cold call, `{ roteiro }` (o texto que aparece na ligação); nos outros, null. Muda com plataforma_garantir_cold_call. " +
       "QUANDO USAR: antes de plataforma_garantir_funil (para ver o que existe e não duplicar), e sempre que precisar do id de um funil ou etapa " +
       "(automações e follow-ups pedem esses ids). Com `funil`, devolve só aquele.",
     inputSchema: {
@@ -537,6 +540,8 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
             vocabulario: f.vocabulary ?? {},
             // FORK MIA (.109): a palavra do que o negócio vende e as duas opções.
             produto_no_negocio: produtoNoNegocioDoFunil({ id: String(f.id), vocabulary: f.vocabulary, settings: f.settings }),
+            // FORK MIA (MIA-562): o roteiro do funil de cold call (a marca de `settings.cold_call`).
+            cold_call: configDoFunil(f.settings),
           };
         }),
       };
