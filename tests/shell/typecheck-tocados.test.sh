@@ -32,6 +32,14 @@ fi
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+# ── isolamento do git: nada aqui escreve fora de "$TMP" (molde de colisao-de-migration) ──
+# Um GIT_DIR herdado (a suíte rodada de dentro de um hook ou de um `rebase --exec`)
+# manda por cima do `git -C`, e um diretório que não é repositório sobe até o pai.
+#   1. zera o ambiente local do git herdado — o idioma canônico do próprio git, na
+#      forma que a cerca `testes-de-shell-nao-vazam-identidade` reconhece;
+#   2. a descoberta de repositório nunca sobe para fora de "$TMP".
+unset $(git rev-parse --local-env-vars)
+export GIT_CEILING_DIRECTORIES="$TMP"
 
 # Repositório descartável: a branch "principal" faz o papel da origin/main.
 novo_repo() {
