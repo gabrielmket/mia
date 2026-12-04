@@ -1340,7 +1340,8 @@ Desde a MIA-304 o MCP do CRM (leituras de agente) e `/api/v1/prospecting/agents*
 provedor e modelo (`lib/prospecting/sem-modelo-ao-cliente.ts`; `git grep -n "FORK MIA (MIA-304)"`).
 
 **Pontos de encaixe** (`FORK MIA (9172)` e `FORK MIA (MIA-218)`): do upstream,
-`app/api/v1/ai/providers/route.ts` (o `ia` do GET e a trava do PATCH e do PUT),
+`app/api/v1/ai/providers/route.ts` (o `ia` do GET e a trava do PATCH e do PUT; desde a MIA-582 a regra mora
+em `lib/ai/providers-mia.ts` e a rota tem só o import e um trecho por verbo),
 `app/api/v1/admin/modelo-de-ia/route.ts` (`empresas` do GET e a trava do PUT),
 `lib/agent-engine/edge/llm/credentials.ts`, `app/api/v1/health/route.ts` (`lerIaDasEmpresas` e o bloco `ia`),
 `app/api/v1/cron/report-da-plataforma/route.ts` (seção 3b), `components/admin/modelo-de-ia/ModeloDeIa.tsx` (a
