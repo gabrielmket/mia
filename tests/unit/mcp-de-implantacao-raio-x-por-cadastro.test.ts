@@ -95,8 +95,8 @@ beforeEach(() => {
 });
 
 describe("o raio-X por cadastro no MCP", () => {
-  it("a lista tem 153 (112 + as três da trava de robô da .108 + as duas do produto no negócio da .109 + a da lista de espera, MIA-18 + a do consumo de IA, MIA-44 + as três da 1.117, MIA-67 + as duas da 1.118, MIA-79 + as duas dos preços da Meta, MIA-99 + as duas da MIA-103 + as duas das conversões do site, MIA-169 + as três da coexistência, MIA-28 + o ranking do consumo de IA, MIA-136 + a da IA das empresas, MIA-218 + o teto de IA, MIA-309 + as duas das versões do agente, MIA-358 + a dos avisos da equipe, MIA-469 + as três de conhecimento e serviços, MIA-536 + a dos setores de atendimento, MIA-535 + as três das campanhas de WhatsApp, MIA-547 + a do Broadcast oficial, MIA-552), e a sexta do raio-X é a dos preços, com gerir_raio_x + as quatro do catálogo financeiro e do modelo de proposta (MIA-539)", () => {
-    expect(FERRAMENTAS).toHaveLength(153);
+  it("a lista tem 154 (112 + as três da trava de robô da .108 + as duas do produto no negócio da .109 + a da lista de espera, MIA-18 + a do consumo de IA, MIA-44 + as três da 1.117, MIA-67 + as duas da 1.118, MIA-79 + as duas dos preços da Meta, MIA-99 + as duas da MIA-103 + as duas das conversões do site, MIA-169 + as três da coexistência, MIA-28 + o ranking do consumo de IA, MIA-136 + a da IA das empresas, MIA-218 + o teto de IA, MIA-309 + as duas das versões do agente, MIA-358 + a dos avisos da equipe, MIA-469 + as três de conhecimento e serviços, MIA-536 + a dos setores de atendimento, MIA-535 + as três das campanhas de WhatsApp, MIA-547 + a do Broadcast oficial, MIA-552 + a da planilha da tela Importações, MIA-553), e a sexta do raio-X é a dos preços, com gerir_raio_x + as quatro do catálogo financeiro e do modelo de proposta (MIA-539)", () => {
+    expect(FERRAMENTAS).toHaveLength(154);
     expect(FERRAMENTA_POR_NOME.get("plataforma_precos_do_raio_x")!.operacao).toBe("gerir_raio_x");
     expect(FERRAMENTA_POR_NOME.get("plataforma_precos_do_raio_x")!.description).toMatch(/INTERESSE/);
     expect(FERRAMENTA_POR_NOME.get("plataforma_ver_raio_x")!.description).toMatch(/ORIGEM/);
