@@ -3,10 +3,8 @@
  * PLATAFORMA (regra do dono do produto: toda função nova entra no MCP na mesma
  * versão; protótipo de 25/10/2026, tela 8). docs/fork/jornada-de-assinatura.md.
  *
- * A CONTAGEM da lista mora aqui desde a .90: 92 (as 83 da .89 e as nove da
- * cobrança), 94 com as duas das propostas do assistente (.91), 98 com as
- * quatro das trilhas (.93) e 99 com o
- * desfazer da proposta (.94), 100 com a de etiquetar os contatos (.97), 106 com as seis de cupons, parceiros e repasses (.98), 110 com as quatro do raio-X do atendimento (.101), 111 com a de ler o raio-X de novo (.105), 112 com a dos preços do raio-X por cadastro (.107), 115 com as três da trava de robô (.108), 117 com as duas do produto no negócio (.109), 118 com a da lista de espera da agenda (MIA-18), 119 com a do consumo de IA (MIA-44), 122 com as três da 1.117 (MIA-67), 124 com as duas da 1.118 (MIA-79), 126 com as duas dos preços da Meta (MIA-99), 128 com as duas leituras do funil e das conversas (MIA-103), 130 com as duas das conversões do site (MIA-169), 133 com as três da coexistência (MIA-28), 134 com o ranking do consumo de IA da plataforma (MIA-136), 135 com a da IA das empresas (MIA-218), 136 com o teto de IA de uma empresa (MIA-309), 138 com ver as versões de um agente e voltar para uma anterior (MIA-358), 139 com a dos avisos da equipe (MIA-469) + as três de conhecimento e serviços (MIA-536), 143 com a dos setores de atendimento (MIA-535), 147 com as quatro do catálogo financeiro e do modelo de proposta (MIA-539), 149 com ajustar o raio-X e dar baixa em incidente (MIA-546), 152 com as três das campanhas de WhatsApp (MIA-547), 153 com a do Broadcast oficial (MIA-552), 154 com a da planilha da tela Importações (MIA-553), 155 com a do funil de cold call (MIA-562); a .95 (o preço do e-mail por plano) não pediu
+ * A CONTAGEM da lista mora em `mcp-lista-de-ferramentas.test.ts` (dívida 29):
+ * aqui ficam as nove da cobrança. A .95 (o preço do e-mail por plano) não pediu
  * ferramenta nova, só o campo `preco_email` nos planos e os preços na leitura da
  * assinatura. E as regras que não podem virar: o MCP não conecta a chave do
  * provedor, não marca como pago, não cancela a assinatura do cliente, não muda
@@ -25,7 +23,7 @@ vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/lib/cobranca/configuracao", () => ({ toleranciaDias: async () => 7, provedorDaInstalacao: async () => "asaas", chaveDoProvedor: async () => null }));
 vi.mock("@/lib/auth/politica-de-cadastro", () => ({ modoDeCadastro: async () => "com_aprovacao" }));
 
-import { FERRAMENTAS, FERRAMENTA_POR_NOME } from "@/lib/mcp-plataforma/ferramentas";
+import { FERRAMENTA_POR_NOME } from "@/lib/mcp-plataforma/ferramentas";
 import { FERRAMENTAS_DE_COBRANCA } from "@/lib/mcp-plataforma/ferramentas/cobranca";
 import { OPERACOES } from "@/lib/mcp-plataforma/operacoes";
 import { Recusa } from "@/lib/mcp-plataforma/recusa";
@@ -76,11 +74,10 @@ const banco = () =>
     return {};
   });
 
-describe("a lista: 155 ferramentas, nove delas da cobrança", () => {
-  it("155 = as 83 da .89 + as nove da cobrança (.90) + as duas das propostas do assistente (.91) + as quatro das trilhas e de onde os clientes travam (.93) + o desfazer da proposta (.94) + a de etiquetar os contatos (.97) + as seis de cupons, parceiros e repasses (.98) + as quatro do raio-X (.101) + a de ler o raio-X de novo (.105) + a dos preços do raio-X por cadastro (.107) + as três da trava de robô (.108) + as duas do produto no negócio (.109) + a da lista de espera da agenda (MIA-18) + a do consumo de IA (MIA-44) + as três da 1.117 (MIA-67: contar os negócios e as conexões do MCP) + as duas da 1.118 (MIA-79: o módulo opcional por empresa e a tela inicial) + as duas dos preços da Meta (MIA-99) + as duas da MIA-103 (a Análise do funil e as conversas do mês) + as duas das conversões do site (MIA-169: garantir e testar) + as três da coexistência (MIA-28) + o ranking do consumo de IA da plataforma (MIA-136) + a da IA das empresas (MIA-218) + o teto de IA de uma empresa (MIA-309) + as duas das versões do agente (MIA-358) + a dos avisos da equipe (MIA-469) + as três de conhecimento e serviços (MIA-536) + a dos setores de atendimento (MIA-535) + as quatro do catálogo financeiro e do modelo de proposta (MIA-539) + as duas da MIA-546 (ajustar o raio-X e dar baixa em incidente) + as três das campanhas de WhatsApp (MIA-547) + a do Broadcast oficial (MIA-552) + a da planilha da tela Importações (MIA-553) + a do funil de cold call (MIA-562)", () => {
-    expect(FERRAMENTAS).toHaveLength(155);
+describe("nove delas da cobrança", () => {
+  it("as nove estão no registro", () => {
     expect(FERRAMENTAS_DE_COBRANCA).toHaveLength(9);
-    expect(new Set(FERRAMENTAS.map((f) => f.name)).size).toBe(FERRAMENTAS.length);
+    for (const f of FERRAMENTAS_DE_COBRANCA) expect(FERRAMENTA_POR_NOME.has(f.name), f.name).toBe(true);
   });
 
   it("leitura livre, escrita nomeada: três chaves novas, pelo estrago", () => {
