@@ -202,11 +202,13 @@ describe("a lista de ferramentas", () => {
 
   it("NOMES está em ordem alfabética e sem nome repetido (é o que deixa o merge limpo)", () => {
     const problemas: string[] = [];
-    for (let i = 1; i < NOMES.length; i++) {
-      if (NOMES[i - 1] === NOMES[i]) problemas.push(`${NOMES[i]} aparece duas vezes em NOMES.`);
-      else if (NOMES[i - 1] > NOMES[i])
-        problemas.push(`${NOMES[i]} está fora da ordem alfabética: vem antes de ${NOMES[i - 1]}.`);
-    }
+    NOMES.forEach((atual, i) => {
+      const anterior = NOMES[i - 1];
+      if (anterior === undefined) return;
+      if (anterior === atual) problemas.push(`${atual} aparece duas vezes em NOMES.`);
+      else if (anterior > atual)
+        problemas.push(`${atual} está fora da ordem alfabética: vem antes de ${anterior}.`);
+    });
     expect(problemas).toEqual([]);
   });
 
