@@ -763,6 +763,7 @@ acrescenta, anonimização, débito por lote).
 3. `npx vitest run tests/unit/email-marketing-regras.test.ts tests/unit/email-marketing-rotas-publicas.test.ts`.
 4. Se o upstream mexeu em `lib/email/` (roteador, SMTP, Resend): `lib/email/ses.ts` não pode depender do que ele mudou.
 5. MCP (lê só): `plataforma_ver_email_marketing`, `plataforma_ver_campanhas_de_email`.
+6. Desde a MIA-609 o POST de `email-marketing/textos` grava pela `salvarVersaoDoTexto` de `lib/email-marketing/consentimentos.ts`, a mesma de `plataforma_garantir_textos_de_consentimento`; a classe de cada rota `email-marketing/*` está em `lib/mcp-plataforma/cobertura-das-rotas.ts`.
 
 **Riscos.** Tópicos de assunto ainda não existem. A imagem do bloco vai para o bucket privado
 `email-marketing-imagens`; imagem apagada da campanha não sai do bucket.
@@ -900,6 +901,11 @@ Desde a MIA-607, a agenda da empresa (`lib/implantacao/agenda-da-empresa.ts`): o
 (`plataforma_garantir_dias_fora_da_rotina`), e as 25 rotas `agenda/*` com classe na catraca
 (`lib/mcp-plataforma/cobertura-das-rotas.ts`). Os prazos da agenda só se leem: a gravação exige sessão com
 MFA (`fn_agenda_settings`) e fica na tela (MIA-610).
+Desde a MIA-609, as versões do texto de consentimento do e-mail marketing
+(`plataforma_garantir_textos_de_consentimento`, pela mesma `salvarVersaoDoTexto` da rota
+`email-marketing/textos`, em `lib/email-marketing/consentimentos.ts`) e as 21 rotas do e-mail marketing
+(`email-marketing/*`, `campaigns/[id]/[acao]` e `campaign-suppressions/[id]`) com classe na catraca. O MCP
+continua sem disparar: confirmar, pausar, retomar e cancelar são do cliente, na tela.
 
 **Pontos de encaixe.** As **seis rotas do upstream** de onde a lógica foi tirada para uma função
 compartilhada, e as rotas espelhadas (seção 5): a cerca dos espelhos guarda a impressão de cada uma e
