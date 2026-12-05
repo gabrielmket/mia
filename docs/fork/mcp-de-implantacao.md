@@ -53,7 +53,7 @@ decide nada).
    | `liberar_modulo` | ligar módulo vendido | se o cliente contratou algum módulo |
    | `implantar_configuracao` | montar tudo, inclusive os **rascunhos** de agente, follow-up e automação, os planos de tarefa, a fonte de formulário, os ajustes de um número (dias da prospecção, guardar o histórico, pausa agendada) e a coluna do cliente no banco externo | sempre |
    | `colocar_no_ar` | publicar e pausar agente, publicar follow-up, ligar automação, ligar lembrete, ligar o roteador de intenção, submeter modelo à Meta, ligar regra de conversão e a volta dos leads de formulário | quando o agente também publica |
-   | `convidar_equipe` | mandar convite por e-mail com o papel escolhido | quando o agente também convida |
+   | `convidar_equipe` | mandar convite por e-mail com o papel escolhido e, desde a MIA-605, ajustar a equipe: trocar papel, devolver acesso, cancelar convite e revogar acesso (os dois últimos com confirmação na chamada) | quando o agente também convida ou conserta a equipe |
 
    As três últimas são separadas pelo tamanho do estrago. Um token só com
    `implantar_configuracao` monta o cliente inteiro e não faz o sistema mandar
@@ -350,6 +350,8 @@ traz as contagens. Sem `SUPABASE_DB_URL` no app, a recusa ensina o caminho do te
 | `plataforma_garantir_tipos_de_agendamento` | tipos de agendamento (duração, local, categoria), com o lembrete desligado; desde a .81, o número que manda o lembrete (`canal_do_lembrete`), com aviso quando a empresa tem 2 ou mais números e um tipo com lembrete está sem ele; desde a MIA-539, `titulo_da_agenda`: o título que a tela Agenda mostra no lugar de «Agendamentos» (até 80 caracteres; null ou vazio volta ao padrão), pelo espelho de `PATCH /api/v1/settings/agenda-apresentacao` (grava só `settings.agenda_presentation.title`, com comparar-e-trocar, e audita `settings.agenda_presentation_updated`). Pode vir sem `tipos` | nome do tipo; o título igual responde `ja_estava` | 30 tipos |
 | `plataforma_garantir_catalogo_financeiro` | (MIA-539) o catálogo financeiro em lote (Financeiro › Catálogo): `contas` (caixa, banco ou outro, saldo inicial em centavos, a moeda da empresa), `formas_de_pagamento` (cada uma com a conta, pelo nome ou id, inclusive criada na mesma chamada; sem conta é aceita e não fecha comanda) e `planos_de_conta` (entrada ou saida, obrigatória no novo). É o POST e o PATCH de `/api/v1/financeiro/catalogo/[tipo]` com o mesmo contrato (`SCHEMA_POR_ENTIDADE`, `lerAlteracao`), a moeda pela `moedaDaOrganizacao` e as trilhas `financeiro.catalogo_criado` e `catalogo_alterado`. Recusa item a item, com a frase da regra, sem derrubar os outros. NÃO inativa (ver "Falta no MCP" abaixo) | o nome entre os ativos de cada entidade, sem diferença de maiúscula nem acento; só o campo que veio e mudou é gravado | 50 itens por lista |
 | `plataforma_ajustar_modelo_de_proposta` | (MIA-539) ajusta um modelo de proposta (nome, descrição, seções com título, texto, obrigatória e condicional), pelo espelho de `PATCH /api/v1/settings/proposal-templates/[slug]`: a mesma porta (Propostas ligadas), `secaoSchema` e `validarModelo`, `proximaVersao`, `secoesParaGravar` e `proposal_template.saved`. O que não vem fica; `secoes` é a lista completa, na ordem, e numa seção existente o que não vier fica o gravado. O modelo PRONTO da plataforma sem cópia é personalizado na hora (o `personalizar` da tela) já com o ajuste. Não gasta IA. NÃO desativa modelo (ver "Falta no MCP" abaixo) | o slug ou o nome do modelo; o igual ao gravado responde `ja_estava` e não sobe a versão | um modelo, até 40 seções |
+| `plataforma_configurar_propostas` | (MIA-605) liga as Propostas da empresa e grava os padrões de toda proposta nova: `ligadas`, `validade_em_dias`, `condicoes` (texto do cliente, gravado como veio; null tira), `followup_dias` e `avisar_no_whatsapp`. Espelho de `PATCH /api/v1/settings/proposals`: o módulo `propostas` pela empresa (desligado, a recusa diz quem liga cada camada), os limites do `patchSchema`, a mescla sobre `settings.proposals` e `proposals.config_changed`. A leitura é `configuracao` em `plataforma_ver_modelos_de_proposta`, e a recusa "Propostas desligadas" das três ferramentas de modelo passou a apontar esta | a organização; só o que veio muda, e o igual ao gravado responde `ja_estava` | uma empresa |
+| `plataforma_configurar_catalogo` | (MIA-605) as duas opções do catálogo da empresa: `apresentacao_pela_ia` (sem ela, o campo `apresentacao` de `plataforma_garantir_produtos` é recusado, e a recusa aponta esta) e `campo_capacidade`. Espelho de `PATCH /api/v1/settings/catalogo`: mescla em `settings.catalogo`, uma trilha por chave (`catalogo.apresentacao_changed`, `catalogo.capacidade_changed`). Desligar não apaga o cadastrado. A leitura é `opcoes_do_catalogo` em `plataforma_ver_catalogo` | a organização; o igual ao gravado responde `ja_estava` | uma empresa |
 | `plataforma_definir_jornada` | a jornada de uma pessoa da equipe, pelo e-mail | a pessoa | uma pessoa |
 | `plataforma_garantir_respostas_prontas` | respostas prontas compartilhadas da equipe; desde a .81, até 5 imagens por resposta, por endereço https público (a lista inteira; a imagem entra pelo conteúdo e repetir não empilha); desde a MIA-535, os GRUPOS da lista (`respostas[].grupo`, `grupos` com `novo_nome` e `na_ordem`, `apagar_grupos` só com `confirmar_apagar_grupos: true`; ver "Setores de atendimento e grupos de respostas prontas") | título da resposta; nome do grupo | 50 respostas; 30 grupos |
 | `plataforma_garantir_setores` | (MIA-535) os setores de atendimento (nome, descrição, cor, horário) e quem é de cada um (a lista inteira de setores de cada pessoa); `apagar` só com `confirmar_apagar: true`. Módulo opcional `setores`: desligado, recusa e diz quem liga | nome do setor; a pessoa, pelo e-mail | 30 setores; 50 pessoas |
@@ -383,6 +385,7 @@ Todas respondem `criou`, `atualizou` ou `ja_estava`, item a item quando a chamad
 | ferramenta | o que faz | reexecução |
 |---|---|---|
 | `plataforma_convidar_pessoas` | convida por e-mail, até 20 pessoas por chamada, cada uma com um papel (`viewer`, `agent`, `manager`, `admin`). Funciona também na empresa de demonstração. Convite que o banco não grava volta como `nao_gravou`, sem e-mail, e os outros seguem. Desde a `9023` cada convite emitido (`convidou`, `reenviou`) volta com `link_curto` (`https://<instalação>/c/<código>`), o mesmo link do e-mail, para mandar por WhatsApp | quem já é da equipe é pulado; convite pendente **não** é reenviado, salvo com `reenviar: true`, e volta **sem** link (o código do e-mail não fica guardado); `gerar_link: true` devolve um link NOVO sem e-mail, e o anterior, inclusive o do e-mail, deixa de valer |
+| `plataforma_ajustar_equipe` | (MIA-605) o conserto da equipe depois do convite: `papeis` (troca o papel de quem já é membro), `cancelar_convites` (pelo e-mail), `revogar` (tira o acesso agora; as conversas abertas da pessoa voltam para a fila) e `reativar` (devolve o acesso com o papel que tinha). Espelho das rotas da tela Equipe (`team/[user_id]`, `.../role`, `.../revoke`, `.../reactivate` e `team/invites/[id]/revoke`), com as mesmas regras e trilhas e `via: mcp_plataforma`. **Revogar e cancelar convite pedem `confirmar_tirar_acesso: true`**: sem isso nada é gravado e a recusa diz quem perderia o acesso e quantas conversas voltariam para a fila. O último admin não é rebaixado nem revogado, quem criou o token não revoga o próprio acesso, e tudo é conferido antes da primeira escrita | o que já está como pedido volta `ja_estava`, sem escrever; desfazer a revogação é `reativar`, e o convite cancelado, um convite novo |
 
 O link curto (migration `9023`, `lib/team/link-curto.ts`): 12 caracteres de um
 alfabeto sem os que se confundem (~59 bits), guardado só como hash (HMAC com o
@@ -591,8 +594,8 @@ tirar e criar de novo.
 **A apresentação do produto pela IA** entra como o campo `apresentacao` do item de
 `plataforma_garantir_produtos` (vem só o que muda, o resto fica como está) e se lê com
 `com_apresentacao` em `plataforma_ver_catalogo`. Pede a apresentação de produtos ligada na empresa
-(`settings.catalogo.apresentacao`); ligar é `settings/catalogo`, que segue "pede decisão" (a IA passa
-a apresentar o catálogo nas conversas). As recusas são as da rota: ligar sem texto, ligar com áudio
+(`settings.catalogo.apresentacao`); desde a MIA-605, ligar é `plataforma_configurar_catalogo`
+(`apresentacao_pela_ia: true`), com o ok da empresa: a IA passa a apresentar o catálogo nas conversas. As recusas são as da rota: ligar sem texto, ligar com áudio
 que não subiu, ligar com as fotos do catálogo sem foto no produto. Na empresa de demonstração a
 apresentação é gravada (é configuração; nada sai de lá).
 
@@ -741,6 +744,57 @@ pausa, por padrão) e o teto da trava de robô (o do fork, 30 em 60 min) convive
 `plataforma_ver_respostas_da_ia` mostra os dois lado a lado, e a descrição de
 `plataforma_configurar_respostas_da_ia` avisa que subir só um não deixa a IA responder mais que o
 outro.
+
+### A fatia configuração da empresa da catraca do MCP (MIA-605)
+
+Dívida 25 da MIA-137, fatia configuração da empresa: as 19 rotas de escrita de `settings`, `team` e
+`extensions` que estavam em `AINDA_SEM_CLASSE` (`lib/mcp-plataforma/cobertura-das-rotas.ts`)
+ganharam classe, e a lista congelada foi de 148 para 129. Três ferramentas novas cobrem sete delas,
+porque a implantação as usa no primeiro dia e as ferramentas de hoje paravam mandando uma pessoa
+clicar: `plataforma_ajustar_equipe` (operação `convidar_equipe`), `plataforma_configurar_propostas`
+e `plataforma_configurar_catalogo` (as duas em `implantar_configuracao`). Moram em
+`lib/mcp-plataforma/ferramentas/configuracao-da-empresa.ts`, a regra em
+`lib/implantacao/ajustes-da-equipe.ts` e `lib/implantacao/propostas-e-catalogo.ts`, e a prova em
+`tests/unit/mcp-de-implantacao-configuracao-da-empresa.test.ts`. Uma ficou `pendente`, com a tarefa
+que decide.
+
+| rota | classe | por quê |
+|---|---|---|
+| `settings/campanhas` | fica na tela | os padrões de campanha só pré-preenchem o formulário de campanha nova (o único leitor fora da rota é `hooks/campanhas/useConfiguracao.ts`); o rascunho do MCP já grava o ritmo de cada campanha |
+| `settings/catalogo` | `plataforma_configurar_catalogo` | a apresentação do produto pela IA (MIA-552) era recusada com a capacidade desligada, e ligar só pela tela |
+| `settings/links-de-contato` | pendente, MIA-410 | o campo `links_de_contato` de `plataforma_configurar_empresa` está no #202, que parte da fusão do #195 |
+| `settings/proposals` | `plataforma_configurar_propostas` | as três ferramentas de modelo de proposta recusavam com "Ligue em Configurações › Propostas" |
+| `settings/prospeccao` | fica na tela | a voz e o vocabulário da campanha de prospecção, que o MCP não monta (1.120 e 1.124); o texto da abordagem é do cliente |
+| `settings/sons` | fica na tela | o som do aviso é um arquivo de áudio por formulário, que não cabe no JSON de uma chamada |
+| `team/[user_id]` | `plataforma_ajustar_equipe` | trocar o papel (o dono convidado como atendente) |
+| `team/[user_id]/role` | `plataforma_ajustar_equipe` | o apelido da mesma troca de papel |
+| `team/[user_id]/revoke` | `plataforma_ajustar_equipe` | tirar o acesso de quem não fica, com confirmação na entrada |
+| `team/[user_id]/reactivate` | `plataforma_ajustar_equipe` | o desfazer da revogação |
+| `team/invites/[id]/revoke` | `plataforma_ajustar_equipe` | cancelar o convite do e-mail digitado errado, com confirmação na entrada |
+| `extensions/[id]/configuration` | fica na tela | só de sessão de quem administra a empresa, por desenho do upstream (spec 33), e nenhuma implantação instala módulo conectado |
+| `extensions/[id]/consentimento` | fica na tela | consentir que um módulo de terceiro leia áreas do CRM é ato de quem administra a empresa; o MCP não consente em nome do cliente |
+| `extensions/[id]/remove` | fica na tela | ato do administrador da instalação, com MFA, que vale para todas as empresas |
+| `extensions/[id]/revert` | fica na tela | idem |
+| `extensions/[id]/switch` | fica na tela | idem |
+| `extensions/catalogs` | fica na tela | idem, e o catálogo é um arquivo assinado de até 512 KB |
+| `extensions/install` | fica na tela | idem: baixa e instala o pacote de um módulo de terceiro |
+| `extensions/operations/[id]/cancel` | fica na tela | idem |
+
+**O que não mudou.** Nenhuma das 19 rotas nem o que o cliente vê: as ferramentas são espelhos das
+rotas (a mesma linha, as mesmas regras, a mesma trilha, com `via: "mcp_plataforma"`), e as seis rotas
+espelhadas entraram na cerca dos espelhos. Nenhuma credencial passou pelo MCP (`extensions/token`,
+`extensions/[id]/segredo` e `extensions/[id]/contexto` seguem `credencial`).
+
+**Onde o MCP difere da rota, a favor de quem implanta.** Revogar e cancelar convite pedem
+`confirmar_tirar_acesso: true`; sem ela a recusa mostra o que mudaria. A pessoa é o e-mail, não o id.
+O pedido da equipe é conferido inteiro antes da primeira escrita (a exceção é o limite de pessoas do
+plano, que o banco confere a cada acesso devolvido). Em Propostas vem só o que muda, e o trio que a
+tela sempre manda (ligada, validade, condições) é gravado com o valor que ela já mostrava. Pedido
+igual ao gravado responde `ja_estava` sem escrever.
+
+**As recusas que mudaram.** "Propostas desligadas" (importar, ver e ajustar modelo) e "apresentação
+desligada" (`plataforma_garantir_produtos`) passaram a apontar a ferramenta que liga, e a área
+`modelos_de_proposta` de `plataforma_ver_importacao` passou o item de "só pela tela" para "falta".
 
 ### Recusas
 
@@ -1228,7 +1282,7 @@ A fusão entra sem ferramenta nova e sem ajuste no MCP de plataforma.
 Falta no MCP (cada item com o motivo):
 
 - o módulo conectado na tela (grupo Módulos, rota `/app/m/[modulo]`, eventos 9445 e 9446):
-  segue fora pelo mesmo motivo da 1.122. As rotas do fork entraram no mapa de áreas do
+  segue fora pelo mesmo motivo da 1.122 (decidido na MIA-605: as rotas `extensions/*` ficam na tela). As rotas do fork entraram no mapa de áreas do
   token de módulo (`lib/auth/portas-de-token/areas.ts`, trechos `FORK MIA`) para o dia em
   que alguém ligar um módulo;
 - os agentes de voz pela aba Telefone (#5066): a voz não tem fiação no fork
@@ -1257,8 +1311,8 @@ Falta no MCP (cada item com o motivo):
   ligar sozinha. Nasce desligado;
 - o módulo conectado (9436 a 9442: pacote, interruptor, consentimento por área, token de uma
   hora, rotas `/api/v1/extensions/*`): superfície nova de autorização, instalada pelo
-  administrador da instalação. Fica fora até alguém decidir se a implantação de um cliente
-  instala módulo.
+  administrador da instalação. Decidido na MIA-605: fica na tela (ver "A fatia configuração da
+  empresa da catraca do MCP").
 
 Nada a configurar pela implantação: a foto do contato no card, "Suas campanhas" por nicho,
 o contador de Tarefas no menu, a lista de horários livres como evidência da conferência de

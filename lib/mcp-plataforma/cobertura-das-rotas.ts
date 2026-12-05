@@ -846,6 +846,43 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "a consulta à Receita é só pela tela, por uma pessoa (docs/fork/empresa-unica.md, seção 3; docs/fork/mcp-de-implantacao.md, seção 4)",
   },
+  // MIA-605 (dívida 25, fatia configuração da empresa): o módulo conectado fica na tela. As seis da instalação são
+  // de platform admin com MFA e valem para todas as empresas; as duas da empresa são só de sessão por desenho do
+  // upstream. Nenhuma implantação instala módulo (docs/fork/mcp-de-implantacao.md, 1.122 e "A fatia configuração da empresa").
+  "extensions/[id]/configuration": {
+    classe: "fica_na_tela",
+    motivo:
+      "a configuração do módulo na empresa é só de sessão de quem a administra, por desenho do upstream (spec 33: nenhum token alcança a rota), e nenhuma implantação instala módulo conectado",
+  },
+  "extensions/[id]/consentimento": {
+    classe: "fica_na_tela",
+    motivo:
+      "consentir que um módulo de terceiro leia áreas do CRM é ato de quem administra a empresa, só por sessão (spec 33, F3: nenhum token alcança a rota); o MCP não consente em nome do cliente",
+  },
+  "extensions/[id]/remove": {
+    classe: "fica_na_tela",
+    motivo: "remover o módulo da instalação é ato do administrador da INSTALAÇÃO, com a verificação em duas etapas (requireExtensionPlatform), que vale para todas as empresas de uma vez: não é implantação de um cliente, e nenhum token alcança a rota (spec 33)",
+  },
+  "extensions/[id]/revert": {
+    classe: "fica_na_tela",
+    motivo: "desfazer a troca de versão do módulo é ato do administrador da INSTALAÇÃO, com a verificação em duas etapas (requireExtensionPlatform), que vale para todas as empresas de uma vez: não é implantação de um cliente, e nenhum token alcança a rota (spec 33)",
+  },
+  "extensions/[id]/switch": {
+    classe: "fica_na_tela",
+    motivo: "o interruptor do módulo na instalação é ato do administrador da INSTALAÇÃO, com a verificação em duas etapas (requireExtensionPlatform), que vale para todas as empresas de uma vez: não é implantação de um cliente, e nenhum token alcança a rota (spec 33)",
+  },
+  "extensions/catalogs": {
+    classe: "fica_na_tela",
+    motivo: "admitir um catálogo assinado de módulos (arquivo de até 512 KB) é ato do administrador da INSTALAÇÃO, com a verificação em duas etapas (requireExtensionPlatform), que vale para todas as empresas de uma vez: não é implantação de um cliente, e nenhum token alcança a rota (spec 33)",
+  },
+  "extensions/install": {
+    classe: "fica_na_tela",
+    motivo: "baixar e instalar o pacote de um módulo de terceiro é ato do administrador da INSTALAÇÃO, com a verificação em duas etapas (requireExtensionPlatform), que vale para todas as empresas de uma vez: não é implantação de um cliente, e nenhum token alcança a rota (spec 33)",
+  },
+  "extensions/operations/[id]/cancel": {
+    classe: "fica_na_tela",
+    motivo: "cancelar a instalação de um módulo em andamento é ato do administrador da INSTALAÇÃO, com a verificação em duas etapas (requireExtensionPlatform), que vale para todas as empresas de uma vez: não é implantação de um cliente, e nenhum token alcança a rota (spec 33)",
+  },
   "extensions/[id]/contexto": {
     classe: "credencial",
     motivo:
@@ -1200,6 +1237,32 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "o tamanho, a ordem e o que sai do painel são do cliente: o MCP só completa o que falta (docs/fork/mcp-de-implantacao.md, seção 3, plataforma_garantir_relatorios)",
   },
+  // MIA-605 (dívida 25, fatia configuração da empresa): campanhas, catálogo, links, propostas, prospecção e sons.
+  "settings/campanhas": {
+    classe: "fica_na_tela",
+    motivo:
+      "os padrões de campanha só pré-preenchem o formulário de campanha nova na tela (o único leitor fora da rota é hooks/campanhas/useConfiguracao.ts); o rascunho do MCP já grava o ritmo de cada campanha (plataforma_garantir_campanhas_de_whatsapp)",
+  },
+  "settings/catalogo": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_catalogo", "plataforma_ver_catalogo"],
+  },
+  // O campo `links_de_contato` de plataforma_configurar_empresa está no #202, que parte da fusão do #195.
+  "settings/links-de-contato": { classe: "pendente", tarefa: "MIA-410" },
+  "settings/proposals": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_propostas", "plataforma_ver_modelos_de_proposta"],
+  },
+  "settings/prospeccao": {
+    classe: "fica_na_tela",
+    motivo:
+      "a voz e o vocabulário da campanha de prospecção, que o MCP não monta (docs/fork/mcp-de-implantacao.md, 1.120 e 1.124): o texto da abordagem é do cliente, na tela da campanha",
+  },
+  "settings/sons": {
+    classe: "fica_na_tela",
+    motivo:
+      "o som do aviso é um arquivo de áudio enviado por formulário, que não cabe no JSON de uma chamada (o motivo de broadcasts/midia e ai/skills/import)",
+  },
   // MIA-539: o título da tela Agenda, pela plataforma_garantir_tipos_de_agendamento (`titulo_da_agenda`).
   "settings/agenda-apresentacao": {
     classe: "ferramenta",
@@ -1243,6 +1306,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "tags/vocabulario": { classe: "ferramenta", ferramentas: ["plataforma_garantir_etiquetas"] },
   tasks: { classe: "dia_a_dia", motivo: "criar uma tarefa de uma pessoa da equipe" },
   "tasks/[id]": { classe: "dia_a_dia", motivo: "editar ou apagar uma tarefa" },
+  // MIA-605 (dívida 25): o conserto da equipe depois do convite. Revogar e cancelar convite pedem confirmação na entrada.
+  "team/[user_id]": { classe: "ferramenta", ferramentas: ["plataforma_ajustar_equipe"] },
+  "team/[user_id]/reactivate": { classe: "ferramenta", ferramentas: ["plataforma_ajustar_equipe"] },
+  "team/[user_id]/revoke": { classe: "ferramenta", ferramentas: ["plataforma_ajustar_equipe"] },
+  "team/[user_id]/role": { classe: "ferramenta", ferramentas: ["plataforma_ajustar_equipe"] },
+  "team/invites/[id]/revoke": { classe: "ferramenta", ferramentas: ["plataforma_ajustar_equipe"] },
   // MIA-553: o menu e a tela inicial da pessoa (Equipe › Interface do membro).
   "team/[user_id]/interface": { classe: "ferramenta", ferramentas: ["plataforma_definir_tela_inicial"] },
   "team/invite": { classe: "ferramenta", ferramentas: ["plataforma_convidar_pessoas"] },
@@ -1487,14 +1556,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "email-marketing/supressao/importar",
   "email-marketing/textos",
   "empresas/mesclar", // pede decisão
-  "extensions/[id]/configuration", // pede decisão (mcp-de-implantacao.md, módulo conectado)
-  "extensions/[id]/consentimento", // pede decisão (mcp-de-implantacao.md, módulo conectado)
-  "extensions/[id]/remove", // pede decisão (mcp-de-implantacao.md, módulo conectado)
-  "extensions/[id]/revert", // pede decisão (mcp-de-implantacao.md, módulo conectado)
-  "extensions/[id]/switch", // pede decisão (mcp-de-implantacao.md, módulo conectado)
-  "extensions/catalogs", // pede decisão (mcp-de-implantacao.md, módulo conectado)
-  "extensions/install", // pede decisão (mcp-de-implantacao.md, módulo conectado)
-  "extensions/operations/[id]/cancel", // pede decisão (mcp-de-implantacao.md, módulo conectado)
   "external-db/connections/[id]/recipes/preview", // lacuna (não grava: a prévia lê o banco do cliente)
   "financeiro/comandas", // pede decisão
   "financeiro/comandas/[id]", // pede decisão
@@ -1527,22 +1588,11 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "relatorios/exportar", // pede decisão (planilha com nome e telefone de cliente)
   "relatorios/lista", // pede decisão (não grava: devolve nome e telefone de cliente)
   "relatorios/valores", // lacuna (não grava: os valores de um filtro do editor)
-  "settings/campanhas", // pede decisão (o ritmo do envio)
-  "settings/catalogo", // pede decisão (a IA passa a apresentar o catálogo)
-  "settings/links-de-contato", // lacuna (ferramenta só no #202)
-  "settings/proposals", // pede decisão (as condições e o aviso no WhatsApp)
-  "settings/prospeccao", // pede decisão (o texto da abordagem)
-  "settings/sons", // lacuna
   "system/agent", // pede decisão (rota de máquina)
   "system/relogio/tick", // pede decisão (rota de máquina)
   "system/update", // pede decisão
   "tabelas-de-valores", // ferramenta só no #209
   "tabelas-de-valores/[id]/importar", // ferramenta só no #209
-  "team/[user_id]", // pede decisão
-  "team/[user_id]/reactivate", // pede decisão
-  "team/[user_id]/revoke", // pede decisão
-  "team/[user_id]/role", // pede decisão
-  "team/invites/[id]/revoke", // pede decisão
   "tenants/provision", // pede decisão
   "voice/opt-in", // pede decisão (ligar é aceitar o risco de bloqueio da conta)
 ];

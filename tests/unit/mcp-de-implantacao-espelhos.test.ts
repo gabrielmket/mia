@@ -328,6 +328,23 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // FORK MIA (MIA-602): instalar skill da plataforma (plataforma_instalar_skill). O espelho chama a mesma `installPlatformSkill` e audita
   // `ai.skill_installed`; a diferença é não copiar por cima da skill que a empresa já tem.
   { rota: "app/api/v1/ai/skills/[name]/install/route.ts", espelho: "lib/implantacao/skills-do-agente.ts", impressao: "5a8767a386801680" },
+  // FORK MIA (MIA-605): ajustar a equipe depois do convite (plataforma_ajustar_equipe). O papel segue `changeMemberRole` (a lógica do PATCH
+  // canônico e do apelido `/role`): revogado não troca, o último admin não é rebaixado, `invalidarUsuario` antes e depois, `team.role_changed`.
+  // Revogar segue o POST: não o próprio (aqui o autor do token), não o último admin, as conversas abertas lidas antes, o push apagado, cada
+  // conversa com `conversation.released` e `registrarTrocaDeComando`, e `member.revoked`. Reativar segue o POST (o PT402 do plano vira recusa,
+  // `member.reactivated`); cancelar convite segue o POST (aceito recusa, revogado é `ja_estava`, `member.invite_revoked`). A mais: tirar
+  // acesso pede `confirmar_tirar_acesso`.
+  { rota: "app/api/v1/team/[user_id]/_shared.ts", espelho: "lib/implantacao/ajustes-da-equipe.ts", impressao: "06ce86ed9cfcb226" },
+  { rota: "app/api/v1/team/[user_id]/revoke/route.ts", espelho: "lib/implantacao/ajustes-da-equipe.ts", impressao: "2d4be8557bba4301" },
+  { rota: "app/api/v1/team/[user_id]/reactivate/route.ts", espelho: "lib/implantacao/ajustes-da-equipe.ts", impressao: "57cf858d4ff71afb" },
+  { rota: "app/api/v1/team/invites/[id]/revoke/route.ts", espelho: "lib/implantacao/ajustes-da-equipe.ts", impressao: "384438519c39f528" },
+  // FORK MIA (MIA-605): as Propostas da empresa (plataforma_configurar_propostas). O espelho segue o PATCH: o módulo `propostas` pela empresa
+  // (`moduloLigado`), os limites do `patchSchema`, a mescla rasa sobre `settings.proposals` e `proposals.config_changed`. A diferença: vem só o
+  // que muda, e o trio da tela (ligada, validade, condições) é gravado com o valor que ela já mostrava.
+  { rota: "app/api/v1/settings/proposals/route.ts", espelho: "lib/implantacao/propostas-e-catalogo.ts", impressao: "e82a69c6cb6d4d04" },
+  // FORK MIA (MIA-605): as opções do catálogo (plataforma_configurar_catalogo). O espelho segue o PATCH: `apresentacao` e `capacidade`
+  // mesclados em `settings.catalogo`, uma trilha por chave (`catalogo.apresentacao_changed`, `catalogo.capacidade_changed`).
+  { rota: "app/api/v1/settings/catalogo/route.ts", espelho: "lib/implantacao/propostas-e-catalogo.ts", impressao: "464985fdf66b97c9" },
 ];
 
 describe("a regra copiada: gatilhos de follow-up que têm motor", () => {

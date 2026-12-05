@@ -459,11 +459,12 @@ describe("a apresentação do produto pela IA (PATCH de products/[id]/ai-present
     expect(FERRAMENTAS.map((f) => f.name).filter((n) => /apresentacao/.test(n))).toEqual([]);
   });
 
-  it("⭐ com a apresentação de produtos DESLIGADA na empresa, o produto entra e a apresentação é recusada ensinando que ligar é da tela", async () => {
+  // FORK MIA (MIA-605): ligar ganhou ferramenta (plataforma_configurar_catalogo), e a recusa passou a apontá-la.
+  it("⭐ com a apresentação de produtos DESLIGADA na empresa, o produto entra e a apresentação é recusada apontando plataforma_configurar_catalogo", async () => {
     const c = await preparar();
     const r = await ok(c, PRODUTOS, { produtos: [{ ...PRODUTO, apresentacao: APRESENTACAO }] });
     expect(r.itens[0]).toMatchObject({ desfecho: "criou" });
-    expect((r.itens[0]!.apresentacao as Record<string, string>).motivo).toMatch(/desligada.*decisão de uma pessoa da empresa.*O produto foi gravado/s);
+    expect((r.itens[0]!.apresentacao as Record<string, string>).motivo).toMatch(/desligada.*decisão da empresa.*plataforma_configurar_catalogo.*O produto foi gravado/s);
     expect(r.apresentacoes).toMatchObject({ recusadas: 1 });
     expect(c.tabela("catalog_product_presentations")).toHaveLength(0);
   });
