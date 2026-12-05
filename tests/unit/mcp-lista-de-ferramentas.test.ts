@@ -79,6 +79,8 @@ const NOMES = [
   "plataforma_garantir_conversoes_do_google",
   "plataforma_garantir_conversoes_do_site",
   "plataforma_garantir_cupom",
+  "plataforma_garantir_dias_fora_da_rotina",
+  "plataforma_garantir_enderecos_da_agenda",
   "plataforma_garantir_etiquetas",
   "plataforma_garantir_followup",
   "plataforma_garantir_fonte_de_formulario",

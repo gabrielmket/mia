@@ -229,6 +229,71 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "trocar o e-mail de login de alguém ficou fora do MCP por decisão na fusão da .76 (docs/fork/mcp-de-implantacao.md, seção 3, 'O que chegou do upstream 1.85')",
   },
+  // MIA-607: as rotas da Agenda, que estavam em AINDA_SEM_CLASSE desde 01/12.
+  "agenda/agendamentos": { classe: "dia_a_dia", motivo: "marcar, remarcar e cancelar um horário" },
+  "agenda/agendamentos/[id]/google/meet/deliver": { classe: "dia_a_dia", motivo: "a sincronia de UM compromisso com a agenda do Google ou do Outlook da pessoa responsável (decidir o conflito, tentar de novo, entregar o link da reunião): operação sobre um horário marcado, decidida por quem o atende" },
+  "agenda/agendamentos/[id]/google/meet/resend": { classe: "dia_a_dia", motivo: "a sincronia de UM compromisso com a agenda do Google ou do Outlook da pessoa responsável (decidir o conflito, tentar de novo, entregar o link da reunião): operação sobre um horário marcado, decidida por quem o atende" },
+  "agenda/agendamentos/[id]/google/meet/retry": { classe: "dia_a_dia", motivo: "a sincronia de UM compromisso com a agenda do Google ou do Outlook da pessoa responsável (decidir o conflito, tentar de novo, entregar o link da reunião): operação sobre um horário marcado, decidida por quem o atende" },
+  "agenda/agendamentos/[id]/google/resolver": { classe: "dia_a_dia", motivo: "a sincronia de UM compromisso com a agenda do Google ou do Outlook da pessoa responsável (decidir o conflito, tentar de novo, entregar o link da reunião): operação sobre um horário marcado, decidida por quem o atende" },
+  "agenda/agendamentos/[id]/google/retry": { classe: "dia_a_dia", motivo: "a sincronia de UM compromisso com a agenda do Google ou do Outlook da pessoa responsável (decidir o conflito, tentar de novo, entregar o link da reunião): operação sobre um horário marcado, decidida por quem o atende" },
+  "agenda/agendamentos/[id]/microsoft/resolver": { classe: "dia_a_dia", motivo: "a sincronia de UM compromisso com a agenda do Google ou do Outlook da pessoa responsável (decidir o conflito, tentar de novo, entregar o link da reunião): operação sobre um horário marcado, decidida por quem o atende" },
+  // O PUT do aviso de agendamento no WhatsApp (MIA-469).
+  "agenda/aviso": { classe: "ferramenta", ferramentas: ["plataforma_configurar_avisos_da_equipe"] },
+  "agenda/aviso/teste": {
+    classe: "fica_na_tela",
+    motivo:
+      "o teste manda WhatsApp de verdade ao destino do aviso, e o MCP de plataforma não envia mensagem (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "agenda/configuracao": {
+    classe: "fica_na_tela",
+    motivo: "a gravação exige sessão com MFA (fn_agenda_settings)",
+  },
+  "agenda/enderecos": { classe: "ferramenta", ferramentas: ["plataforma_garantir_enderecos_da_agenda"] },
+  "agenda/excecoes": { classe: "ferramenta", ferramentas: ["plataforma_garantir_dias_fora_da_rotina"] },
+  "agenda/google/calendarios": {
+    classe: "credencial",
+    motivo: "os calendários da conta Google de cada pessoa: a conta é dela, e o login também",
+  },
+  "agenda/google/calendarios/atualizar": {
+    classe: "credencial",
+    motivo: "relê os calendários da conta Google conectada pela própria pessoa",
+  },
+  "agenda/google/desconectar": { classe: "credencial", motivo: "desconecta a conta Google da pessoa" },
+  // O PATCH liga a lista e escolhe os prazos (a ferramenta). O POST inscreve um contato com o aceite dele: dia a dia, na tela.
+  "agenda/lista-de-espera": { classe: "ferramenta", ferramentas: ["plataforma_configurar_lista_de_espera"] },
+  "agenda/lista-de-espera/[id]": {
+    classe: "dia_a_dia",
+    motivo: "registrar a resposta de uma pessoa à oferta da vaga (aceitar, recusar, sair da fila)",
+  },
+  "agenda/microsoft/calendarios": {
+    classe: "credencial",
+    motivo: "os calendários da conta Microsoft de cada pessoa: a conta é dela, e o login também",
+  },
+  "agenda/microsoft/calendarios/atualizar": {
+    classe: "credencial",
+    motivo: "relê os calendários da conta Microsoft conectada pela própria pessoa",
+  },
+  "agenda/microsoft/desconectar": { classe: "credencial", motivo: "desconecta a conta Microsoft da pessoa" },
+  "agenda/microsoft/notificacoes": {
+    classe: "credencial",
+    motivo:
+      "a entrada das notificações da Microsoft (Graph) da conta conectada, provada pelo segredo de cada assinatura: parte da conexão, não é função do sistema",
+  },
+  "agenda/servicos": {
+    classe: "fica_na_tela",
+    motivo:
+      "a programação do serviço (profissionais, capacidade, recursos, lugares) e a ativação: a porta do banco confere gerente MEMBRO ou token da própria empresa, e o lugar com capacidade é o módulo reservas_de_lugar, desligado. O MCP cria o tipo como serviço em rascunho (docs/fork/mcp-de-implantacao.md, MIA-18)",
+  },
+  "agenda/servicos/atualizar": {
+    classe: "fica_na_tela",
+    motivo: "relê as fontes de disponibilidade (agendas Google conectadas por pessoa) de um serviço configurado na tela",
+  },
+  "agenda/tipos": { classe: "ferramenta", ferramentas: ["plataforma_garantir_tipos_de_agendamento"] },
+  "agenda/tipos/reativar": {
+    classe: "fica_na_tela",
+    motivo:
+      "desativar e reativar um tipo têm rota e trilha próprias na tela: reativar volta a oferecer horário ao cliente final, e a implantação cria e ajusta, não desfaz (lib/implantacao/agenda.ts)",
+  },
   "ai/agents": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
   "ai/agents/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
   // MIA-546: duplicar é o `copiar_de` do garantir, pelo nome de destino.
@@ -1486,31 +1551,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "agencia/clientes", // pede decisão
   "agencia/clientes/[id]/abrir", // pede decisão
   "agencia/sessao/encerrar", // pede decisão
-  "agenda/agendamentos",
-  "agenda/agendamentos/[id]/google/meet/deliver",
-  "agenda/agendamentos/[id]/google/meet/resend",
-  "agenda/agendamentos/[id]/google/meet/retry",
-  "agenda/agendamentos/[id]/google/resolver",
-  "agenda/agendamentos/[id]/google/retry",
-  "agenda/agendamentos/[id]/microsoft/resolver",
-  "agenda/aviso",
-  "agenda/aviso/teste",
-  "agenda/configuracao",
-  "agenda/enderecos",
-  "agenda/excecoes",
-  "agenda/google/calendarios",
-  "agenda/google/calendarios/atualizar",
-  "agenda/google/desconectar",
-  "agenda/lista-de-espera",
-  "agenda/lista-de-espera/[id]",
-  "agenda/microsoft/calendarios",
-  "agenda/microsoft/calendarios/atualizar",
-  "agenda/microsoft/desconectar",
-  "agenda/microsoft/notificacoes",
-  "agenda/servicos",
-  "agenda/servicos/atualizar",
-  "agenda/tipos",
-  "agenda/tipos/reativar",
   "automation-rules/runs/[runId]/disparar", // pede decisão
   "automation-rules/runs/[runId]/resend", // pede decisão
   "broadcasts/[id]/disparar", // pede decisão

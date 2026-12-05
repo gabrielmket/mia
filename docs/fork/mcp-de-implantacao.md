@@ -199,7 +199,7 @@ ferramenta (desliga, ajusta, religa), como as automações.
 
 ## 3. Todas as ferramentas
 
-São **135** ferramentas no servidor (a .105 somou a de ler o raio-X de novo, a .107 a dos preços do raio-X, a .108 as três da trava de robô, a .109 as duas do produto no negócio, a MIA-18 a da lista de espera da agenda, a MIA-44 a do consumo de IA, [`consumo-de-ia.md`](consumo-de-ia.md), a MIA-67 as três da 1.117: contar os negócios e ver e revogar as conexões do MCP da empresa, a MIA-79 as duas da 1.118: o módulo opcional por empresa e a tela inicial, a MIA-99 as duas do preço que a Meta cobra por mensagem, a MIA-103 as duas leituras da Análise do funil e das conversas do mês, e a MIA-169 as duas das conversões do site: garantir as regras e testar com a Ana Exemplo, [`conversoes-da-meta.md`](conversoes-da-meta.md#conversões-do-site), a MIA-28 as três da coexistência do WhatsApp, a MIA-136 o ranking do consumo de IA da plataforma, [`consumo-de-ia.md`](consumo-de-ia.md), seção 10, e a MIA-218 a da IA de cada empresa, [`ia-da-plataforma.md`](ia-da-plataforma.md)): as 127 desta página e as 8 da migração
+São **157** ferramentas no servidor em 05/12/2026 (o número que vale é o tamanho de `NOMES`, veja "Como acrescentar uma ferramenta", abaixo). A MIA-607 somou as duas da agenda da empresa: os endereços e os dias fora da rotina (veja "A agenda da empresa: prazos, endereços e dias fora da rotina (MIA-607)", nesta seção). Antes disso (a .105 somou a de ler o raio-X de novo, a .107 a dos preços do raio-X, a .108 as três da trava de robô, a .109 as duas do produto no negócio, a MIA-18 a da lista de espera da agenda, a MIA-44 a do consumo de IA, [`consumo-de-ia.md`](consumo-de-ia.md), a MIA-67 as três da 1.117: contar os negócios e ver e revogar as conexões do MCP da empresa, a MIA-79 as duas da 1.118: o módulo opcional por empresa e a tela inicial, a MIA-99 as duas do preço que a Meta cobra por mensagem, a MIA-103 as duas leituras da Análise do funil e das conversas do mês, e a MIA-169 as duas das conversões do site: garantir as regras e testar com a Ana Exemplo, [`conversoes-da-meta.md`](conversoes-da-meta.md#conversões-do-site), a MIA-28 as três da coexistência do WhatsApp, a MIA-136 o ranking do consumo de IA da plataforma, [`consumo-de-ia.md`](consumo-de-ia.md), seção 10, e a MIA-218 a da IA de cada empresa, [`ia-da-plataforma.md`](ia-da-plataforma.md)): as desta página e as da migração
 ([`mcp-de-migracao.md`](mcp-de-migracao.md)). A .95 (o preço do e-mail por plano) não pediu
 ferramenta nova, só campos: `plataforma_garantir_planos` aceita `preco_email`,
 `plataforma_ver_cobranca` e `plataforma_ver_assinatura` devolvem o preço por e-mail (veja "A
@@ -353,6 +353,8 @@ traz as contagens. Sem `SUPABASE_DB_URL` no app, a recusa ensina o caminho do te
 | `plataforma_configurar_propostas` | (MIA-605) liga as Propostas da empresa e grava os padrões de toda proposta nova: `ligadas`, `validade_em_dias`, `condicoes` (texto do cliente, gravado como veio; null tira), `followup_dias` e `avisar_no_whatsapp`. Espelho de `PATCH /api/v1/settings/proposals`: o módulo `propostas` pela empresa (desligado, a recusa diz quem liga cada camada), os limites do `patchSchema`, a mescla sobre `settings.proposals` e `proposals.config_changed`. A leitura é `configuracao` em `plataforma_ver_modelos_de_proposta`, e a recusa "Propostas desligadas" das três ferramentas de modelo passou a apontar esta | a organização; só o que veio muda, e o igual ao gravado responde `ja_estava` | uma empresa |
 | `plataforma_configurar_catalogo` | (MIA-605) as duas opções do catálogo da empresa: `apresentacao_pela_ia` (sem ela, o campo `apresentacao` de `plataforma_garantir_produtos` é recusado, e a recusa aponta esta) e `campo_capacidade`. Espelho de `PATCH /api/v1/settings/catalogo`: mescla em `settings.catalogo`, uma trilha por chave (`catalogo.apresentacao_changed`, `catalogo.capacidade_changed`). Desligar não apaga o cadastrado. A leitura é `opcoes_do_catalogo` em `plataforma_ver_catalogo` | a organização; o igual ao gravado responde `ja_estava` | uma empresa |
 | `plataforma_definir_jornada` | a jornada de uma pessoa da equipe, pelo e-mail | a pessoa | uma pessoa |
+| `plataforma_garantir_enderecos_da_agenda` | (MIA-607) os ENDEREÇOS salvos da agenda, que a tela oferece ao marcar presencial. Espelho de `POST /api/v1/agenda/enderecos`: `normalizarEndereco`, o teto de 300 caracteres, o 23505 como já salvo e a trilha `agenda.endereco_salvo`. Recusa item a item. Não apaga (a tela também não) | o endereço sem caixa e sem espaço nas pontas (o índice único `lower(btrim(address))`) | 30 endereços |
+| `plataforma_garantir_dias_fora_da_rotina` | (MIA-607) fecha ou abre a agenda de pessoas num DIA (feriado, folga, férias, o sábado excepcional com `abre: true`), para `pessoas` (e-mails) ou `toda_a_equipe` (cada pessoa ativa hoje); sem `inicio` e `fim`, o dia inteiro; `remover: true` tira. Espelho de `POST` e `DELETE /api/v1/agenda/excecoes`: o contrato do corpo (data AAAA-MM-DD, faixa de 0 a 1440 minutos no fuso da jornada, fim depois do começo, motivo até 200), o DELETE de verdade e as trilhas `agenda.dia_bloqueado`, `agenda.dia_aberto` e `agenda.bloqueio_removido`. A mesma chave com outro fim, sentido ou motivo é recusada, como o 409 da rota, e a recusa diz como trocar. Recusa item a item (pessoa fora da equipe, data que não existe) | a pessoa, o dia e o minuto do começo (o índice único da tabela) | 60 dias |
 | `plataforma_garantir_respostas_prontas` | respostas prontas compartilhadas da equipe; desde a .81, até 5 imagens por resposta, por endereço https público (a lista inteira; a imagem entra pelo conteúdo e repetir não empilha); desde a MIA-535, os GRUPOS da lista (`respostas[].grupo`, `grupos` com `novo_nome` e `na_ordem`, `apagar_grupos` só com `confirmar_apagar_grupos: true`; ver "Setores de atendimento e grupos de respostas prontas") | título da resposta; nome do grupo | 50 respostas; 30 grupos |
 | `plataforma_garantir_setores` | (MIA-535) os setores de atendimento (nome, descrição, cor, horário) e quem é de cada um (a lista inteira de setores de cada pessoa); `apagar` só com `confirmar_apagar: true`. Módulo opcional `setores`: desligado, recusa e diz quem liga | nome do setor; a pessoa, pelo e-mail | 30 setores; 50 pessoas |
 | `plataforma_garantir_conversoes_da_meta` | o que cada etapa aberta de um funil informa à Meta (a régua do upstream, 0524): o evento padrão; com `usar_recomendado: true`, o sistema escolhe o evento pelo nome da etapa. A regra nasce **desligada** | a etapa do funil | 20 regras |
@@ -1275,7 +1277,7 @@ A fusão entra sem ferramenta nova e sem ajuste no MCP de plataforma.
 
 | novidade do upstream | versão | como o MCP alcança | operação |
 |---|---|---|---|
-| Na véspera e no dia do feriado nacional, o agente marca pelos horários livres da Agenda quando "Não atender em feriado nacional" está desligada (#5039) | 1.123 | nada a gravar: no fork a opção não tem efeito (ver "Falta no MCP" da 1.108 a 1.116: o horário da IA zera o `business_hours`). O que a implantação faz para fechar no feriado é bloquear o dia na Agenda | |
+| Na véspera e no dia do feriado nacional, o agente marca pelos horários livres da Agenda quando "Não atender em feriado nacional" está desligada (#5039) | 1.123 | nada a gravar: no fork a opção não tem efeito (ver "Falta no MCP" da 1.108 a 1.116: o horário da IA zera o `business_hours`). O que a implantação faz para fechar no feriado é bloquear o dia na Agenda: desde a MIA-607, `plataforma_garantir_dias_fora_da_rotina` com `toda_a_equipe: true` | |
 | A tarefa recorrente concluída pelo MCP gera a próxima (#5058, `lib/mcp/tools/tarefas.ts`) | 1.123 | nada a fazer: é ferramenta do MCP da EMPRESA | |
 | O "Não enviar aviso de caso" por pessoa da equipe (#4989, `settings.aviso_de_caso_nao_avisar`): no destino `responsavel` a cadeia para em quem está marcado e o caso vai ao número da empresa | 1.123 | (MIA-469) ferramenta nova `plataforma_configurar_avisos_da_equipe`, seção `aviso_de_caso`: `conexao`, `telefone`, `destino` ("fixo" ou "responsavel"), `ligado`, `rotulo`, `responder_pelo_whatsapp`, `modelo_id`, `whatsapp_da_equipe` (por e-mail; quem não vem fica como está, #3935) e `nao_avisar` (por e-mail). A porta do upstream (`fn_definir_aviso_de_caso`) exige sessão de admin com MFA; o MCP grava pela cópia do fork, `fn_mia_aviso_de_caso_pela_plataforma` (migration `9180`), com o token como ator, as mesmas recusas e a mesma trilha `ai.case_alert_settings_changed`. A marca vai pela MESMA `gravarMembrosSemAviso` da tela (só a marca não passa pelo RPC, como o `PATCH`), com a trilha `ai.case_alert_nao_avisar_changed`. Só o que vem muda; sem `ligado`, nada liga. Número que já é de cliente é recusado até `confirma_numero_de_cliente: true`; na demonstração, ligar é recusado. A leitura é a seção `avisos_da_equipe` de `plataforma_ver_configuracao` (telefone só com os 4 últimos dígitos). Remover o destinatário e enviar o teste ficam na tela | `implantar_configuracao` |
 
@@ -1873,6 +1875,46 @@ Falta no MCP: nada destas quatro rotas. O corpo de uma anotação continua sem e
 edita; corpo novo é `anotacoes` com o mesmo título). Reconhecer um incidente (`acknowledged`) não tem rota de
 escrita e segue fora. Nenhuma área nova no checklist `plataforma_ver_implantacao`: nenhuma das quatro trava o
 `pode_atender`.
+
+### A agenda da empresa: prazos, endereços e dias fora da rotina (MIA-607)
+
+A catraca das rotas (`lib/mcp-plataforma/cobertura-das-rotas.ts`) congelou em 01/12 as 25 rotas de
+escrita `agenda/*` sem classe. A MIA-607 deu classe a todas e fez ferramenta do que a implantação
+precisava e só saía pela tela. As duas novas são de montagem (`implantar_configuracao`) e espelhos de
+rotas finas do upstream, em `lib/implantacao/agenda-da-empresa.ts`, com a impressão de cada rota em
+`tests/unit/mcp-de-implantacao-espelhos.test.ts`:
+
+- `plataforma_garantir_enderecos_da_agenda`: os endereços salvos.
+- `plataforma_garantir_dias_fora_da_rotina`: o feriado da empresa (`toda_a_equipe: true`), a folga de
+  uma pessoa e o sábado excepcional (`abre: true`). É o "bloquear o dia na Agenda" que a 1.123 pedia.
+
+A leitura é a seção `agenda` de `plataforma_ver_configuracao`: `prazos` (o que vale, gravado ou
+padrão), `enderecos_salvos` e `dias_fora_da_rotina` (de hoje em diante, a pessoa pelo e-mail, horas em
+"HH:MM"). Os prazos só se LEEM pelo MCP: a gravação continua na tela (veja "Falta no MCP", abaixo).
+
+A classe das outras 23 rotas `agenda/*`:
+
+| rota | classe |
+|---|---|
+| `agenda/tipos` | ferramenta: `plataforma_garantir_tipos_de_agendamento` |
+| `agenda/lista-de-espera` | ferramenta: `plataforma_configurar_lista_de_espera` (o PATCH; o POST, que inscreve um contato com o aceite dele, é dia a dia) |
+| `agenda/aviso` | ferramenta: `plataforma_configurar_avisos_da_equipe` (MIA-469) |
+| `agenda/agendamentos`, `agenda/lista-de-espera/[id]` | dia a dia: marcar, remarcar, cancelar, a resposta à oferta da vaga |
+| `agenda/agendamentos/[id]/google/*` (cinco) e `.../microsoft/resolver` | dia a dia: a sincronia de UM compromisso, decidida por quem o atende |
+| `agenda/google/*` e `agenda/microsoft/*` (calendários, atualizar, desconectar, notificações) | credencial: a conta de cada pessoa, e a entrada da Graph provada pelo segredo da assinatura |
+| `agenda/configuracao` | fica na tela: a gravação exige sessão com MFA (`fn_agenda_settings`). MIA-610 |
+| `agenda/aviso/teste` | fica na tela: manda WhatsApp de verdade |
+| `agenda/servicos`, `agenda/servicos/atualizar` | fica na tela: a programação do serviço (a porta confere gerente membro ou token da empresa; o lugar é o módulo `reservas_de_lugar`, desligado) |
+| `agenda/tipos/reativar` | fica na tela: desativar e reativar têm rota e trilha próprias |
+
+Falta no MCP (cada item com o motivo):
+
+- os PRAZOS da agenda (confirmação, proteção, validade do pedido): a gravação exige sessão com MFA
+  (`fn_agenda_settings`), e o token de plataforma não tem sessão. Uma ferramenta gravaria
+  `settings.agenda` pelo servidor, pulando essa trava; isso pede decisão do Gabriel e, se vier, entra
+  num PR próprio (MIA-610). Os padrões valem até alguém mexer na tela, e a leitura mostra o que vale;
+- ficam de fora também, com a classe acima, a conta Google ou Microsoft de cada pessoa, o teste do
+  aviso, a programação do serviço e reativar tipo.
 
 ---
 
