@@ -23,6 +23,14 @@ import {
 } from "@/lib/implantacao/agenda";
 import { garantirAutomacao, ligarAutomacao, type PedidoDeAutomacao } from "@/lib/implantacao/automacoes";
 import { configurarListaDeEspera } from "@/lib/implantacao/lista-de-espera";
+import {
+  definirPrazosDaAgenda,
+  garantirDiasForaDaRotina,
+  garantirEnderecosDaAgenda,
+  TETO_DE_DIAS_POR_CHAMADA,
+  TETO_DE_ENDERECOS_POR_CHAMADA,
+  type DiaPedido,
+} from "@/lib/implantacao/agenda-da-empresa";
 import { garantirPlanosDeTarefa, TETO_DE_PASSOS, TETO_DE_PLANOS, type PlanoPedido } from "@/lib/implantacao/planos-de-tarefa";
 import { GATILHOS_OFERECIDOS } from "@/lib/schemas/webhooks";
 import { PRIORIDADES_DA_TAREFA } from "@/lib/tarefas/tipos";
@@ -251,7 +259,7 @@ export const FERRAMENTAS_DE_AUTOMACAO_E_AGENDA: readonly FerramentaDePlataforma[
       "`modelo_do_lembrete` escolhe o MODELO APROVADO da Meta que leva o lembrete quando a janela de 24 h do cliente fechou (número oficial): só entre os aprovados do número que manda o lembrete (plataforma_ver_configuracao, seção modelos_aprovados). " +
       "`titulo_da_agenda` muda o TÍTULO que a tela Agenda mostra no lugar de «Agendamentos» (ex.: «Consultas», «Aulas»); null ou vazio volta ao padrão. Pode vir sozinho, sem `tipos`, e o mesmo título de novo responde `ja_estava`. " +
       "O QUE NÃO FAZ: não liga o lembrete (plataforma_ligar_lembrete), não cria nem submete modelo à Meta, não escolhe o modelo do aviso à equipe (é pela tela Aviso no WhatsApp, que pede a verificação em duas etapas), não desativa nem reativa tipo, não define a jornada de ninguém (plataforma_definir_jornada), " +
-      "não cria tipo com Microsoft Teams e não mexe nos prazos da agenda (esses são pela tela: Configurações › Agenda).",
+      "não cria tipo com Microsoft Teams e não mexe nos prazos da agenda (plataforma_definir_prazos_da_agenda).",
     inputSchema: {
       organization_id: ORGANIZACAO,
       tipos: z
@@ -352,7 +360,7 @@ export const FERRAMENTAS_DE_AUTOMACAO_E_AGENDA: readonly FerramentaDePlataforma[
       "A pessoa precisa JÁ fazer parte da equipe (ter aceitado o convite): veja os e-mails em plataforma_ver_configuracao, seção equipe. " +
       "`janelas` é a lista COMPLETA de janelas (substitui a jornada da pessoa); lista vazia tira a restrição de horário. " +
       "Chamar de novo com o mesmo pedido responde `ja_estava`. " +
-      "O QUE NÃO FAZ: não conecta a agenda do Google ou do Outlook da pessoa (é o login dela, pela tela Agenda), e não cria folga ou feriado.",
+      "O QUE NÃO FAZ: não conecta a agenda do Google ou do Outlook da pessoa (é o login dela, pela tela Agenda), e não cria folga ou feriado (plataforma_garantir_dias_fora_da_rotina).",
     inputSchema: {
       organization_id: ORGANIZACAO,
       pessoa: z.string().trim().min(3).max(200).describe("O e-mail (ou o id) de uma pessoa da equipe."),
@@ -452,6 +460,107 @@ export const FERRAMENTAS_DE_AUTOMACAO_E_AGENDA: readonly FerramentaDePlataforma[
         margem_antes_minutos: args.margem_antes_minutos as number | undefined,
         prazo_minimo_minutos: args.prazo_minimo_minutos as number | undefined,
       });
+    },
+  },
+
+  // FORK MIA (MIA-607): os prazos, o PATCH /api/v1/agenda/configuracao.
+  {
+    name: "plataforma_definir_prazos_da_agenda",
+    description:
+      "Define os PRAZOS da agenda de um cliente, os mesmos de Configurações › Agenda › Confirmação de presença: " +
+      "`confirmacao_minutos` (quantos minutos depois do FIM do horário o sistema pede a confirmação de presença), " +
+      "`protecao_minutos` (quantos minutos depois do fim o contato fica protegido das cobranças por silêncio do follow-up; não pode ser menor que a confirmação) e " +
+      "`validade_do_pedido_minutos` (quanto tempo um pedido não confirmado segura o horário antes de soltá-lo; de 15 a 10080). " +
+      "Confirmação e proteção vão de 1 a 10080 (7 dias). Sem nada gravado, valem os padrões: 10, 1440 e 1440. " +
+      "Só o prazo que vier muda; os outros ficam os que valem. Chamar de novo com os mesmos prazos responde `ja_estava`. " +
+      "Veja os atuais em plataforma_ver_configuracao, seção agenda (`prazos`). " +
+      "O QUE NÃO FAZ: não mexe nos tipos de agendamento (antecedência, janela, folgas: plataforma_garantir_tipos_de_agendamento), nem na lista de espera (plataforma_configurar_lista_de_espera).",
+    inputSchema: {
+      organization_id: ORGANIZACAO,
+      confirmacao_minutos: z.number().int().min(1).max(10_080).optional().describe("Pedir a confirmação de presença X minutos depois do fim do horário."),
+      protecao_minutos: z.number().int().min(1).max(10_080).optional().describe("Proteger o contato das cobranças por silêncio até X minutos depois do fim. Não pode ser menor que a confirmação."),
+      validade_do_pedido_minutos: z.number().int().min(15).max(10_080).optional().describe("Soltar o horário de um pedido não confirmado depois de X minutos."),
+    },
+    exemplo: { organization_id: ORG_DE_EXEMPLO, confirmacao_minutos: 30, protecao_minutos: 1440, validade_do_pedido_minutos: 720 },
+    operacao: "implantar_configuracao",
+    handler: async (ctx, args) => {
+      const { c } = await alvo(ctx, args);
+      return definirPrazosDaAgenda(c, {
+        confirmacao_minutos: args.confirmacao_minutos as number | undefined,
+        protecao_minutos: args.protecao_minutos as number | undefined,
+        validade_do_pedido_minutos: args.validade_do_pedido_minutos as number | undefined,
+      });
+    },
+  },
+
+  // FORK MIA (MIA-607): os endereços salvos, o POST /api/v1/agenda/enderecos.
+  {
+    name: "plataforma_garantir_enderecos_da_agenda",
+    description:
+      "Salva os ENDEREÇOS da agenda de um cliente: os lugares onde a empresa atende (unidade, sala, consultório), que a tela oferece ao marcar um horário presencial. " +
+      `Até ${TETO_DE_ENDERECOS_POR_CHAMADA} por chamada, cada um com até 300 caracteres. GARANTIR quer dizer: o endereço que já está salvo (sem diferença de maiúscula nem de espaço) responde \`ja_estava\` e não duplica. ` +
+      "Cada endereço recusado vem com o motivo e não derruba os outros. Veja os salvos em plataforma_ver_configuracao, seção agenda (`enderecos_salvos`). " +
+      "O QUE NÃO FAZ: não apaga endereço (a tela também não), não põe o endereço num tipo de agendamento (é o `detalhes_do_local` de plataforma_garantir_tipos_de_agendamento) e não grava endereço de contato.",
+    inputSchema: {
+      organization_id: ORGANIZACAO,
+      enderecos: z
+        .array(z.string().max(1000))
+        .min(1)
+        .max(TETO_DE_ENDERECOS_POR_CHAMADA)
+        .describe("Os endereços, como a equipe os escolhe na tela. Ex.: «Rua Exemplo, 100 · Sala 2»."),
+    },
+    exemplo: { organization_id: ORG_DE_EXEMPLO, enderecos: ["Rua Exemplo, 100 · Sala 2", "Unidade Centro"] },
+    operacao: "implantar_configuracao",
+    handler: async (ctx, args) => {
+      const { c } = await alvo(ctx, args);
+      return garantirEnderecosDaAgenda(c, args.enderecos as string[]);
+    },
+  },
+
+  // FORK MIA (MIA-607): os dias fora da rotina, o POST e o DELETE /api/v1/agenda/excecoes.
+  {
+    name: "plataforma_garantir_dias_fora_da_rotina",
+    description:
+      "Fecha (ou abre) a AGENDA de pessoas da equipe de um cliente num DIA: o feriado, a folga, as férias, o congresso, ou o sábado excepcional em que se atende. " +
+      "Fechado, a agenda daquela pessoa não oferece horário naquele dia (ou naquela faixa), nem pelo agente nem pela tela. É o que a implantação faz para a empresa não atender num feriado. " +
+      "Cada dia vale para `pessoas` (e-mails de quem JÁ é da equipe) ou para `toda_a_equipe: true` (cada pessoa ativa HOJE; quem entrar depois não ganha o bloqueio). " +
+      "Sem `inicio` e `fim`, o dia inteiro. `abre: true` ABRE a faixa fora da jornada semanal. Os horários são no fuso da jornada de cada pessoa. " +
+      "GARANTIR quer dizer: a mesma pessoa, no mesmo dia, começando no mesmo horário, com o mesmo fim, sentido e motivo, responde `ja_estava`. Se já houver um registro diferente nessa chave, a pessoa é recusada e a recusa diz o que está lá: " +
+      "para trocar, mande o mesmo dia com `remover: true` e depois o novo. `remover: true` tira o registro daquela pessoa, daquele dia, que começa naquele horário (o que não existe responde `ja_estava`). " +
+      `Até ${TETO_DE_DIAS_POR_CHAMADA} dias por chamada; cada pessoa recusada vem com o motivo e não derruba as outras. Veja os que vêm pela frente em plataforma_ver_configuracao, seção agenda (\`dias_fora_da_rotina\`). ` +
+      "O QUE NÃO FAZ: não muda a jornada semanal (plataforma_definir_jornada), não desmarca horário já marcado no dia e não mexe na agenda do Google ou do Outlook.",
+    inputSchema: {
+      organization_id: ORGANIZACAO,
+      dias: z
+        .array(
+          z
+            .object({
+              data: z.string().trim().describe("O dia, em AAAA-MM-DD."),
+              pessoas: z.array(z.string().trim().min(3).max(200)).max(200).optional().describe("E-mails (ou ids) de pessoas da equipe."),
+              toda_a_equipe: z.boolean().optional().describe("true: vale para cada pessoa ativa da equipe hoje. Use isto OU `pessoas`."),
+              inicio: z.string().trim().optional().describe('"HH:MM". Sem `inicio` e `fim`, o dia inteiro.'),
+              fim: z.string().trim().optional().describe('"HH:MM", ou "24:00" para o fim do dia.'),
+              abre: z.boolean().optional().describe("true ABRE a faixa fora da jornada (o sábado excepcional). Padrão: fecha."),
+              motivo: z.string().max(400).nullable().optional().describe("Até 200 caracteres. Ex.: «Feriado municipal»."),
+              remover: z.boolean().optional().describe("true tira o registro desta pessoa, deste dia, que começa neste horário."),
+            })
+            .strict(),
+        )
+        .min(1)
+        .max(TETO_DE_DIAS_POR_CHAMADA)
+        .describe("Os dias a fechar, abrir ou tirar. Cada um com `pessoas` OU `toda_a_equipe`."),
+    },
+    exemplo: {
+      organization_id: ORG_DE_EXEMPLO,
+      dias: [
+        { data: "2026-12-25", toda_a_equipe: true, motivo: "Natal" },
+        { data: "2026-12-26", pessoas: ["recepcao@exemplo.invalid"], inicio: "08:00", fim: "12:00", abre: true, motivo: "Mutirão de sábado" },
+      ],
+    },
+    operacao: "implantar_configuracao",
+    handler: async (ctx, args) => {
+      const { c } = await alvo(ctx, args);
+      return garantirDiasForaDaRotina(c, args.dias as DiaPedido[]);
     },
   },
 ];
