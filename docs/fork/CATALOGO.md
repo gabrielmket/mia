@@ -906,6 +906,9 @@ Desde a MIA-609, as versões do texto de consentimento do e-mail marketing
 `email-marketing/textos`, em `lib/email-marketing/consentimentos.ts`) e as 21 rotas do e-mail marketing
 (`email-marketing/*`, `campaigns/[id]/[acao]` e `campaign-suppressions/[id]`) com classe na catraca. O MCP
 continua sem disparar: confirmar, pausar, retomar e cancelar são do cliente, na tela.
+Desde a MIA-613, as 13 rotas da comanda, dos lançamentos, da fidelidade e dos honorários com classe na
+catraca, todas `dia_a_dia`, sem ferramenta nova: o MCP não abre, não finaliza, não estorna, não fatura,
+não lança e não paga. A cerca `tests/unit/mcp-nao-mexe-no-dinheiro-do-cliente.test.ts` segura isso.
 
 **Pontos de encaixe.** As **seis rotas do upstream** de onde a lógica foi tirada para uma função
 compartilhada, e as rotas espelhadas (seção 5): a cerca dos espelhos guarda a impressão de cada uma e
