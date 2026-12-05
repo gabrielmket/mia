@@ -1,7 +1,7 @@
 /**
  * FORK MIA (.89) — as ferramentas do DISPARO DE E-MAIL MARKETING
  * (docs/fork/email-marketing.md). Regra da casa: toda função nova entra no MCP
- * na mesma versão. São nove:
+ * na mesma versão. São dez (a décima, dos textos de consentimento, é da MIA-609):
  *
  *   plataforma_ver_email_marketing          leitura: o retrato da configuração
  *   plataforma_verificar_dominio_de_email   `implantar_configuracao`: cadastra o domínio
@@ -10,6 +10,7 @@
  *                                           "responder para", rodapé, ritmo e janela
  *   plataforma_garantir_segmentos           `implantar_configuracao`: os segmentos salvos
  *   plataforma_garantir_modelos_de_email    `implantar_configuracao`: os modelos do segmento
+ *   plataforma_garantir_textos_de_consentimento `implantar_configuracao`: as versões do texto aceito
  *   plataforma_importar_consentimentos      `importar_consentimentos`: aceites com data e origem
  *   plataforma_importar_supressao           `implantar_configuracao`: descadastros da ferramenta anterior
  *   plataforma_criar_campanha_de_email      `criar_campanha_de_email`: RASCUNHO e TESTE
@@ -48,7 +49,7 @@ import {
   remetenteSchema,
   verificarDominio,
 } from "@/lib/email-marketing/configuracao";
-import { importarAceites } from "@/lib/email-marketing/consentimentos";
+import { garantirVersoesDoTexto, importarAceites } from "@/lib/email-marketing/consentimentos";
 import { recorteSchema } from "@/lib/email-marketing/recorte";
 import { MAXIMO_DE_ENDERECOS_NO_TESTE, MODULO_EMAIL_MARKETING } from "@/lib/email-marketing/regras";
 import { resultadosDaCampanha } from "@/lib/email-marketing/resultados";
@@ -64,6 +65,7 @@ import {
 } from "@/lib/email-marketing/segmentos-e-modelos";
 import { importarSupressao } from "@/lib/email-marketing/supressao";
 import { Recusa } from "@/lib/mcp-plataforma/recusa";
+import { moduloLiberado } from "@/lib/modulos/liberacao";
 
 import type { ContextoDaFerramenta, FerramentaDePlataforma } from "../tipos";
 import { alvo, ORGANIZACAO, ORG_DE_EXEMPLO } from "./comum";
@@ -348,6 +350,60 @@ export const FERRAMENTAS_DE_EMAIL_MARKETING: readonly FerramentaDePlataforma[] =
         modelos: await semRecusaCrua(() =>
           garantirModelos(ctx.admin, org.id, { segmentos, modelos }, ctx.autorUserId),
         ),
+      };
+    },
+  },
+  // FORK MIA (MIA-609): o POST /api/v1/email-marketing/textos, pela mesma função.
+  {
+    name: "plataforma_garantir_textos_de_consentimento",
+    description:
+      "Garante as VERSÕES DO TEXTO DE CONSENTIMENTO do e-mail marketing de um cliente: o texto que a pessoa aceita (na ficha, na importação e na página de preferências), " +
+      'cada um com um código curto (`versao`, ex.: "v2"), o `texto` (10 a 2000 caracteres; {empresa} vira o nome da empresa) e `inclui_aviso_de_medicao` ' +
+      "(o texto avisa que aberturas e cliques são medidos; sem o aviso, o pixel de abertura não entra para quem aceitou aquela versão). " +
+      "Sem versão da empresa valem as padrão, que são RASCUNHO PARA REVISÃO JURÍDICA: a versão da empresa é o texto revisado por ela. " +
+      "VERSÃO NÃO SE EDITA (o aceite antigo continua apontando para o texto que a pessoa leu): o código já gravado com o mesmo texto responde `ja_estava`; " +
+      "com outro texto é recusado, e o caminho é um código novo. Cada versão recusada vem com o motivo e não derruba as outras. " +
+      "Veja as versões em plataforma_ver_email_marketing (`textos_de_consentimento`). Pede o módulo email_marketing liberado. " +
+      "O QUE NÃO FAZ: não registra aceite de ninguém (é plataforma_importar_consentimentos), não arquiva versão e não manda e-mail.",
+    inputSchema: {
+      organization_id: ORGANIZACAO,
+      versoes: z
+        .array(z.record(z.string(), z.unknown()))
+        .min(1)
+        .max(10)
+        .describe(
+          'As versões, ex.: [{"versao": "v2", "texto": "Aceito receber novidades da {empresa} por e-mail.", "inclui_aviso_de_medicao": false}].',
+        ),
+    },
+    exemplo: {
+      organization_id: ORG_DE_EXEMPLO,
+      versoes: [
+        {
+          versao: "v2",
+          texto: "Aceito receber novidades da {empresa} por e-mail e posso sair quando quiser.",
+          inclui_aviso_de_medicao: false,
+        },
+      ],
+    },
+    operacao: "implantar_configuracao",
+    handler: async (ctx, args) => {
+      const { org } = await alvo(ctx, args);
+      if (!(await moduloLiberado(ctx.admin, org.id, MODULO_EMAIL_MARKETING))) {
+        throw new Recusa(
+          "O disparo de e-mail não está contratado para esta empresa. Libere o módulo com plataforma_liberar_modulo (modulo email_marketing) e chame de novo. Nada foi gravado.",
+        );
+      }
+      const versoes = await garantirVersoesDoTexto(ctx.admin, {
+        organizationId: org.id,
+        versoes: args.versoes as unknown[],
+        autorId: ctx.autorUserId,
+        requestId: ctx.requestId,
+      });
+      return {
+        criadas: versoes.filter((v) => v.desfecho === "criou").length,
+        ja_estavam: versoes.filter((v) => v.desfecho === "ja_estava").length,
+        recusadas: versoes.filter((v) => v.desfecho === "recusado").length,
+        versoes,
       };
     },
   },
