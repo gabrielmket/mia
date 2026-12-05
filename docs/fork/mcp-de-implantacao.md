@@ -53,7 +53,7 @@ decide nada).
    | `liberar_modulo` | ligar módulo vendido | se o cliente contratou algum módulo |
    | `implantar_configuracao` | montar tudo, inclusive os **rascunhos** de agente, follow-up e automação, os planos de tarefa, a fonte de formulário, os ajustes de um número (dias da prospecção, guardar o histórico, pausa agendada) e a coluna do cliente no banco externo | sempre |
    | `colocar_no_ar` | publicar e pausar agente, publicar follow-up, ligar automação, ligar lembrete, ligar o roteador de intenção, submeter modelo à Meta, ligar regra de conversão e a volta dos leads de formulário | quando o agente também publica |
-   | `convidar_equipe` | mandar convite por e-mail com o papel escolhido | quando o agente também convida |
+   | `convidar_equipe` | mandar convite por e-mail com o papel escolhido e, desde a MIA-605, ajustar a equipe: trocar papel, devolver acesso, cancelar convite e revogar acesso (os dois últimos com confirmação na chamada) | quando o agente também convida ou conserta a equipe |
 
    As três últimas são separadas pelo tamanho do estrago. Um token só com
    `implantar_configuracao` monta o cliente inteiro e não faz o sistema mandar
@@ -125,11 +125,12 @@ pessoa faz (com a tela e o caminho).
 | 9 | Conhecimento por texto (perguntas e respostas, documento; desde a MIA-536, trocar o texto de um documento colado) e, quando um material ficou com erro, reindexar | `plataforma_garantir_conhecimento`, `plataforma_reindexar_conhecimento` | agente |
 | 10 | Instalar os follow-ups (rascunho), de um modelo ou copiados de outra empresa | `plataforma_listar_modelos`, `plataforma_garantir_followup`, `plataforma_copiar_followup` | agente |
 | 11 | Criar o agente de IA (rascunho), com o funil, os materiais, os follow-ups e, desde a .85, o horário de atendimento da IA (as faixas em que ela fica ativa) | `plataforma_garantir_agente` | agente |
+| 11a | Desde a MIA-602, como a IA responde na empresa inteira: o teto de respostas por conversa, os ajustes de estilo e a voz das respostas em áudio (o voice_id que o cliente escolheu ouvindo as prévias na tela); e a skill do catálogo da plataforma que vai ganhar etiquetas, instalada antes de `skills_por_etiqueta` | `plataforma_configurar_respostas_da_ia`, `plataforma_instalar_skill` | agente |
 | 12 | Automações (nascem desligadas), tipos de agendamento, jornada e respostas prontas | `plataforma_garantir_automacao`, `plataforma_garantir_tipos_de_agendamento`, `plataforma_definir_jornada`, `plataforma_garantir_respostas_prontas` | agente |
 | 12a | Planos de tarefa (antes da automação que os aplica) e a fonte de formulário do site (antes da automação que reage a ela) | `plataforma_garantir_planos_de_tarefa`, `plataforma_garantir_fonte_de_formulario` | agente |
 | 13 | **Conectar o número de WhatsApp** | tela **Conexões** (`/app/connections`) | **pessoa do cliente** |
 | 13a | Depois do número: os dias da prospecção, por QR Code guardar o histórico, desde a .83 quem recebe as conversas dele (a distribuição do número: responsáveis, modo próprio e atendente padrão; a equipe já tem de ter aceitado o convite) e, desde a .85, a janela de RESPOSTA do número quando o horário da IA cai fora dela (`plataforma_ver_agentes` avisa) e, da 1.119, o funil de entrada do número quando ele não deve cair no funil padrão | `plataforma_configurar_canal` | agente |
-| 14 | Conferir o rascunho com o cliente antes de pôr no ar | `plataforma_ver_agentes`, `plataforma_ver_followup` | agente e pessoa |
+| 14 | Conferir o rascunho com o cliente antes de pôr no ar e, desde a MIA-602, testá-lo com perguntas reais do cliente (gasta IA, não envia nada) | `plataforma_ver_agentes`, `plataforma_ver_followup`, `plataforma_testar_agente` | agente e pessoa |
 | 15 | Publicar os follow-ups e o agente | `plataforma_publicar_followup`, `plataforma_publicar_agente` | agente |
 | 15a | Só com dois ou mais agentes no MESMO número: montar o roteador de intenção (uma intenção por agente, e o funil de destino de cada uma) e ligá-lo | `plataforma_garantir_roteador`, `plataforma_ligar_roteador` | agente |
 | 16 | Ligar as automações e os lembretes | `plataforma_ligar_automacao`, `plataforma_ligar_lembrete` | agente |
@@ -239,6 +240,20 @@ e `plataforma_revogar_link_do_dono`. As quatro da .76 são
 `plataforma_garantir_planos_de_tarefa`, `plataforma_configurar_canal`,
 `plataforma_garantir_fonte_de_formulario` e `plataforma_configurar_banco_externo`.
 
+### Como acrescentar uma ferramenta (sem número para mudar)
+
+Desde a dívida 29 (MIA-601), o total de ferramentas não está escrito em teste nenhum: é o
+tamanho de `NOMES`, em `tests/unit/mcp-lista-de-ferramentas.test.ts`, um nome por linha, em
+ordem alfabética. Ferramenta nova é uma linha ali, no lugar dela na ordem; o teste diz o que
+falta de cada lado ("está no registro e não em NOMES" ou "está em NOMES e saiu do registro").
+O teste da entrega confere só os nomes dele (`FERRAMENTA_POR_NOME.has`), sem `toHaveLength`.
+Na catraca das rotas (`lib/mcp-plataforma/cobertura-das-rotas.ts`), classificar uma rota é
+tirar a linha dela de `AINDA_SEM_CLASSE` e pôr a classe em `CLASSE_DA_ROTA`, sem teto para
+baixar: `tests/unit/mcp-cobertura-das-rotas.test.ts` confere cada rota de `AINDA_SEM_CLASSE`
+contra `CONGELADAS_NA_ORIGEM`, a lista de 04/12/2026, que nunca é editada, então rota nova
+não entra lá. Com nomes diferentes, dois PRs de MCP mexem em linhas diferentes e o git junta
+os dois sem conflito.
+
 ### Leitura (nenhuma operação: qualquer token de plataforma lê)
 
 | ferramenta | o que devolve | reexecução |
@@ -256,6 +271,7 @@ e `plataforma_revogar_link_do_dono`. As quatro da .76 são
 | `plataforma_ver_funis` | os funis inteiros: etapas (desde a 1.118, com a cor e o `criterio`), passo do agente, campos (desde a 1.118, cada um com `ia_pode_ler`: se a IA lê o valor), motivos; desde a MIA-562, `cold_call` (`{ roteiro }` no funil de cold call, `null` nos outros) | leitura |
 | `plataforma_ver_agentes` | os agentes, a versão no ar, o rascunho, o limiar de sentimento, a passagem por assunto jurídico e o que falta para publicar; desde a .85, o horário de atendimento da IA da versão publicada (`horario_de_atendimento`: faixas, fuso, `ativa_agora`, `proxima_troca` e se cai fora da janela de resposta do número); com `agente`, o horário da versão vigente; o bloqueio de afirmação clínica da empresa (`seguranca_da_empresa`); os **roteadores** de intenção (número, se está ligado, agente reserva, janela de contexto do classificador e cada intenção com o agente e o funil de destino); e os servidores MCP de cada agente (`servidores_mcp`, 9095: host, autenticação, chave só como "configurada" e 4 últimos, ferramentas da versão vigente); desde a MIA-250 D, a vaga do plano (`limite_de_agentes`: `em_uso`, todo agente não arquivado, e `limite_do_plano`, null = sem limite) | leitura |
 | `plataforma_ver_versoes_do_agente` | (MIA-358) as versões de um agente, da mais nova: número, situação (`publicada`, `rascunho`, `rascunho_superado`, `antiga`), quando foi criada e publicada, quem publicou (`tela`, `token_da_empresa` ou `mcp_de_plataforma`, com a pessoa; lido do `api_audit_log`, sem coluna nova), de qual versão é cópia quando nasceu de uma reversão, o tamanho do prompt (o texto não vem) e o que cada uma tem de diferente da publicada. Até 100 (`limite`, padrão 20) | leitura |
+| `plataforma_ver_respostas_da_ia` | (MIA-602) como a IA responde na EMPRESA INTEIRA: o teto de respostas por conversa (`efetivo`, o `padrao` da instalação lido do mesmo env do worker e se a empresa já `configurado`), com o teto da trava de robô ao lado (os dois convivem e o menor para a IA primeiro); os ajustes de estilo (lista fechada do código); e o voice_id das respostas em áudio (sem ele, o agente com áudio ligado responde em texto) | leitura |
 | `plataforma_ver_catalogo` | os produtos e serviços, com busca e paginação. Desde a MIA-552, com `com_apresentacao`, a APRESENTAÇÃO PELA IA de cada produto da página (`GET /api/v1/products/[id]/ai-presentation`: ligada, tipo, título, texto, fotos, preço e se tem áudio, sem o endereço do áudio) e se a empresa ligou a apresentação de produtos | leitura |
 | `plataforma_ver_servicos` | (MIA-536) os SERVIÇOS do módulo `catalogo_servicos`, como a tela os mostra (`GET /api/v1/servicos`): cada principal com código, tipo, unidade, prazo, o sinal já calculado, o «a partir de», as instruções para a IA, se a IA oferece, a revisão e as variações com o preço de cada uma; 50 por página. Com o módulo da instalação desligado, recusa | leitura |
 | `plataforma_ver_catalogo_financeiro` | (MIA-539) o catálogo financeiro como a tela o mostra (`GET /api/v1/financeiro/catalogo/[tipo]`): as contas (tipo, saldo inicial, moeda), as formas de pagamento com o nome da conta e o plano de contas (entrada ou saida); só os ativos, ou todos com `inativos: true`. Avisa quando há forma sem conta | leitura |
@@ -319,6 +335,9 @@ traz as contagens. Sem `SUPABASE_DB_URL` no app, a recusa ensina o caminho do te
 | `plataforma_garantir_followup` | instala um fluxo a partir de um modelo e ajusta textos, esperas, etapa do gatilho e política; no gatilho de silêncio, o teto do silêncio e a pausa antes de recomeçar; e garante as caixas que mexem no negócio sem falar com o cliente (`mover_no_funil` e `etiquetar`), antes de um nó do fluxo; desde a .83, a `midia` do passo de texto fixo (imagem ou PDF por endereço, com o texto de legenda); desde a .84, no gatilho de silêncio, `so_se_a_equipe_respondeu` e `repeticoes_por_contato` | nome do fluxo; a caixa, pelo lugar onde está | um fluxo; 10 caixas de cada tipo |
 | `plataforma_copiar_followup` | (.84) copia um fluxo de follow-up de OUTRA EMPRESA da plataforma (`de_outra_empresa`) ou de um `.fluxo.json` exportado pela tela (`arquivo`), pelo caminho da importação do upstream (#3056): nasce RASCUNHO; etapas, modelos, responsáveis e próximos fluxos casam por id ou por nome, e o que não casa volta em `pendencias` (com a frase da tela e se bloqueia a publicação). Não copia roteiro de atendimento | o NOME no cliente: nome que já existe responde `ja_estava` e nada é copiado | um fluxo |
 | `plataforma_garantir_agente` | cria ou altera o **rascunho** do agente: prompt, capacidades por pacote, funis, materiais, follow-ups, palavras de passagem, passagem por assunto jurídico, o horário de atendimento da IA (faixas por dia; desde a .85), o filtro de palavras (desde a .86), número. O limiar de sentimento e os servidores MCP do agente (`servidores_mcp`, 9095) são do cadastro e valem na hora; o bloqueio de afirmação clínica é da EMPRESA (todos os agentes) e vale na hora. Desde a MIA-250 D, agente NOVO com o teto de agentes do plano cheio é recusado com o teto e os três caminhos (arquivar, aumentar o teto em `plataforma_garantir_planos` campo `agentes`, trocar o plano); o que já existe pelo nome é atualizado e não conta de novo. Desde a MIA-546, `copiar_de` (nome ou id) faz o "Duplicar" da tela pelo NOME DE DESTINO: se `nome` ainda não existe, ele nasce como cópia da origem (o rascunho mais novo, sem rascunho a publicada, vira a versão 1 em rascunho, com a IA atual da origem; `duplicateAgentWithVersion`, a mesma função da rota e do botão) e os outros campos do pedido valem por cima; se já existe, nada é copiado. A cópia conta no limite de agentes do plano, não vai ao ar e, sem `numero`, fica com o número da origem (a resposta avisa). Não vai junto com `agente_id` | nome do agente | um agente |
+| `plataforma_configurar_respostas_da_ia` | (MIA-602) três escolhas da EMPRESA que valem na hora para todo agente, cada uma pelo espelho da rota da tela (`lib/implantacao/respostas-da-ia.ts`, impressões na cerca dos espelhos): `teto_de_respostas` (os três campos juntos, como em `PUT /api/v1/ai/pacing/teto-de-respostas`: `por_conversa` 1 a 500, `janela_minutos` 1 a 1440, `silenciar_minutos` 0 a 1440; em `settings.anti_ban.teto_de_respostas`, trilha `ai.teto_de_respostas_updated`); `ajustes_de_estilo` (a lista fechada de `PUT /api/v1/ai/style-adjustments`, hoje `sem_travessao_longo`; upsert em `org_guardrail_layers`, trilha `ai.style_adjustment_changed`); `voz` (só o voice_id de `PATCH /api/v1/ai/voz`: o modelo de voz e a chave são da plataforma, e o modelo gravado fica; trilha `ai.voz_settings_updated`). `settings` grava por comparar-e-trocar. Não mexe no teto da trava de robô (`plataforma_configurar_trava_de_robo`) nem liga o áudio de agente (`voz_enabled`, em `plataforma_garantir_agente`) | a empresa; cada parte igual à gravada responde `ja_estava` sem escrever | as três partes |
+| `plataforma_testar_agente` | (MIA-602) o Testar da tela: simula a mensagem de um cliente contra o rascunho (padrão), a publicada ou um número de versão, pela mesma `testarVersaoDoAgente` da rota `POST /api/v1/ai/agents/[id]/versions/[vid]/test` e do `crm_test_ai_agent_version` (prévia: não chama o canal, não cria mensagem, não toca contato; abre `ai_agent_runs` com `is_dry_run` e audita `ai_agent.tested`). Devolve a resposta, as ferramentas, as ações propostas e a avaliação. Recusa antes de gastar IA o histórico acima de 30 mensagens ou 20.000 caracteres e a versão que não existe (com a lista). **Gasta IA**, como a tela | não há: cada chamada é um teste novo | uma mensagem |
+| `plataforma_instalar_skill` | (MIA-602) o "Instalar" da tela Skills (`POST /api/v1/ai/skills/[name]/install`, `installPlatformSkill`): a empresa ganha a cópia da skill do catálogo da plataforma, que passa a se editar (`skills_por_etiqueta` em `plataforma_garantir_agente`, que antes mandava uma pessoa instalar na tela). A cópia fica parada no texto de hoje. Trilha `ai.skill_installed` | o nome da skill; a que a empresa já tem responde `ja_estava` e NADA é copiado por cima (a rota copia de novo e desfaz a edição) | uma skill |
 | `plataforma_garantir_roteador` | cria ou ajusta o roteador de intenção de um número, **desligado**: nome, número, agente reserva, a janela de contexto do classificador (0 a 16 mensagens, 8 no roteador novo) e as intenções, cada uma com o agente e o funil (e a etapa) de destino do negócio | nome do roteador; nome da intenção | 20 intenções |
 | `plataforma_garantir_automacao` | cria ou ajusta uma regra de automação, **desligada**. É também o webhook de saída: os gatilhos de ganho, perda, reabertura e troca de responsável com a ação `call_webhook`. Aceita o passo "a IA decide" (`ai_decide`, com as ações das opções conferidas pela mesma régua), aplicar um plano de tarefas, etiqueta no contato, o recorte por fonte de formulário e o funil e a etapa dos gatilhos de tempo; desde a .83, a `media_url` da mensagem de WhatsApp (imagem ou PDF, conferida antes de gravar); desde a .84, o RODÍZIO da ação atribuir (`{ "modo": "rodizio", "fila": [...] }`, cada pessoa conferida contra a equipe) e a recusa do gatilho por data num campo do contato | nome da regra | uma regra |
 | `plataforma_garantir_planos_de_tarefa` | os planos de tarefa (a sequência de tarefas que uma automação aplica ao negócio), com título, prazo, prioridade e responsável de cada passo | o `id` do plano, ou o nome | 50 planos; 30 passos por plano |
@@ -331,6 +350,8 @@ traz as contagens. Sem `SUPABASE_DB_URL` no app, a recusa ensina o caminho do te
 | `plataforma_garantir_tipos_de_agendamento` | tipos de agendamento (duração, local, categoria), com o lembrete desligado; desde a .81, o número que manda o lembrete (`canal_do_lembrete`), com aviso quando a empresa tem 2 ou mais números e um tipo com lembrete está sem ele; desde a MIA-539, `titulo_da_agenda`: o título que a tela Agenda mostra no lugar de «Agendamentos» (até 80 caracteres; null ou vazio volta ao padrão), pelo espelho de `PATCH /api/v1/settings/agenda-apresentacao` (grava só `settings.agenda_presentation.title`, com comparar-e-trocar, e audita `settings.agenda_presentation_updated`). Pode vir sem `tipos` | nome do tipo; o título igual responde `ja_estava` | 30 tipos |
 | `plataforma_garantir_catalogo_financeiro` | (MIA-539) o catálogo financeiro em lote (Financeiro › Catálogo): `contas` (caixa, banco ou outro, saldo inicial em centavos, a moeda da empresa), `formas_de_pagamento` (cada uma com a conta, pelo nome ou id, inclusive criada na mesma chamada; sem conta é aceita e não fecha comanda) e `planos_de_conta` (entrada ou saida, obrigatória no novo). É o POST e o PATCH de `/api/v1/financeiro/catalogo/[tipo]` com o mesmo contrato (`SCHEMA_POR_ENTIDADE`, `lerAlteracao`), a moeda pela `moedaDaOrganizacao` e as trilhas `financeiro.catalogo_criado` e `catalogo_alterado`. Recusa item a item, com a frase da regra, sem derrubar os outros. NÃO inativa (ver "Falta no MCP" abaixo) | o nome entre os ativos de cada entidade, sem diferença de maiúscula nem acento; só o campo que veio e mudou é gravado | 50 itens por lista |
 | `plataforma_ajustar_modelo_de_proposta` | (MIA-539) ajusta um modelo de proposta (nome, descrição, seções com título, texto, obrigatória e condicional), pelo espelho de `PATCH /api/v1/settings/proposal-templates/[slug]`: a mesma porta (Propostas ligadas), `secaoSchema` e `validarModelo`, `proximaVersao`, `secoesParaGravar` e `proposal_template.saved`. O que não vem fica; `secoes` é a lista completa, na ordem, e numa seção existente o que não vier fica o gravado. O modelo PRONTO da plataforma sem cópia é personalizado na hora (o `personalizar` da tela) já com o ajuste. Não gasta IA. NÃO desativa modelo (ver "Falta no MCP" abaixo) | o slug ou o nome do modelo; o igual ao gravado responde `ja_estava` e não sobe a versão | um modelo, até 40 seções |
+| `plataforma_configurar_propostas` | (MIA-605) liga as Propostas da empresa e grava os padrões de toda proposta nova: `ligadas`, `validade_em_dias`, `condicoes` (texto do cliente, gravado como veio; null tira), `followup_dias` e `avisar_no_whatsapp`. Espelho de `PATCH /api/v1/settings/proposals`: o módulo `propostas` pela empresa (desligado, a recusa diz quem liga cada camada), os limites do `patchSchema`, a mescla sobre `settings.proposals` e `proposals.config_changed`. A leitura é `configuracao` em `plataforma_ver_modelos_de_proposta`, e a recusa "Propostas desligadas" das três ferramentas de modelo passou a apontar esta | a organização; só o que veio muda, e o igual ao gravado responde `ja_estava` | uma empresa |
+| `plataforma_configurar_catalogo` | (MIA-605) as duas opções do catálogo da empresa: `apresentacao_pela_ia` (sem ela, o campo `apresentacao` de `plataforma_garantir_produtos` é recusado, e a recusa aponta esta) e `campo_capacidade`. Espelho de `PATCH /api/v1/settings/catalogo`: mescla em `settings.catalogo`, uma trilha por chave (`catalogo.apresentacao_changed`, `catalogo.capacidade_changed`). Desligar não apaga o cadastrado. A leitura é `opcoes_do_catalogo` em `plataforma_ver_catalogo` | a organização; o igual ao gravado responde `ja_estava` | uma empresa |
 | `plataforma_definir_jornada` | a jornada de uma pessoa da equipe, pelo e-mail | a pessoa | uma pessoa |
 | `plataforma_garantir_respostas_prontas` | respostas prontas compartilhadas da equipe; desde a .81, até 5 imagens por resposta, por endereço https público (a lista inteira; a imagem entra pelo conteúdo e repetir não empilha); desde a MIA-535, os GRUPOS da lista (`respostas[].grupo`, `grupos` com `novo_nome` e `na_ordem`, `apagar_grupos` só com `confirmar_apagar_grupos: true`; ver "Setores de atendimento e grupos de respostas prontas") | título da resposta; nome do grupo | 50 respostas; 30 grupos |
 | `plataforma_garantir_setores` | (MIA-535) os setores de atendimento (nome, descrição, cor, horário) e quem é de cada um (a lista inteira de setores de cada pessoa); `apagar` só com `confirmar_apagar: true`. Módulo opcional `setores`: desligado, recusa e diz quem liga | nome do setor; a pessoa, pelo e-mail | 30 setores; 50 pessoas |
@@ -364,6 +385,7 @@ Todas respondem `criou`, `atualizou` ou `ja_estava`, item a item quando a chamad
 | ferramenta | o que faz | reexecução |
 |---|---|---|
 | `plataforma_convidar_pessoas` | convida por e-mail, até 20 pessoas por chamada, cada uma com um papel (`viewer`, `agent`, `manager`, `admin`). Funciona também na empresa de demonstração. Convite que o banco não grava volta como `nao_gravou`, sem e-mail, e os outros seguem. Desde a `9023` cada convite emitido (`convidou`, `reenviou`) volta com `link_curto` (`https://<instalação>/c/<código>`), o mesmo link do e-mail, para mandar por WhatsApp | quem já é da equipe é pulado; convite pendente **não** é reenviado, salvo com `reenviar: true`, e volta **sem** link (o código do e-mail não fica guardado); `gerar_link: true` devolve um link NOVO sem e-mail, e o anterior, inclusive o do e-mail, deixa de valer |
+| `plataforma_ajustar_equipe` | (MIA-605) o conserto da equipe depois do convite: `papeis` (troca o papel de quem já é membro), `cancelar_convites` (pelo e-mail), `revogar` (tira o acesso agora; as conversas abertas da pessoa voltam para a fila) e `reativar` (devolve o acesso com o papel que tinha). Espelho das rotas da tela Equipe (`team/[user_id]`, `.../role`, `.../revoke`, `.../reactivate` e `team/invites/[id]/revoke`), com as mesmas regras e trilhas e `via: mcp_plataforma`. **Revogar e cancelar convite pedem `confirmar_tirar_acesso: true`**: sem isso nada é gravado e a recusa diz quem perderia o acesso e quantas conversas voltariam para a fila. O último admin não é rebaixado nem revogado, quem criou o token não revoga o próprio acesso, e tudo é conferido antes da primeira escrita | o que já está como pedido volta `ja_estava`, sem escrever; desfazer a revogação é `reativar`, e o convite cancelado, um convite novo |
 
 O link curto (migration `9023`, `lib/team/link-curto.ts`): 12 caracteres de um
 alfabeto sem os que se confundem (~59 bits), guardado só como hash (HMAC com o
@@ -572,8 +594,8 @@ tirar e criar de novo.
 **A apresentação do produto pela IA** entra como o campo `apresentacao` do item de
 `plataforma_garantir_produtos` (vem só o que muda, o resto fica como está) e se lê com
 `com_apresentacao` em `plataforma_ver_catalogo`. Pede a apresentação de produtos ligada na empresa
-(`settings.catalogo.apresentacao`); ligar é `settings/catalogo`, que segue "pede decisão" (a IA passa
-a apresentar o catálogo nas conversas). As recusas são as da rota: ligar sem texto, ligar com áudio
+(`settings.catalogo.apresentacao`); desde a MIA-605, ligar é `plataforma_configurar_catalogo`
+(`apresentacao_pela_ia: true`), com o ok da empresa: a IA passa a apresentar o catálogo nas conversas. As recusas são as da rota: ligar sem texto, ligar com áudio
 que não subiu, ligar com as fotos do catálogo sem foto no produto. Na empresa de demonstração a
 apresentação é gravada (é configuração; nada sai de lá).
 
@@ -680,6 +702,99 @@ como "lacuna" sem decisão pendente (ronda de 03/12). Teto da catraca de 195 par
 `cold-call/resultado` continua `dia_a_dia`. Nenhuma das duas envia mensagem: na empresa de
 demonstração a ferramenta vale como em qualquer outra (o teste cobre). Prova:
 `tests/unit/mcp-de-implantacao-cold-call.test.ts`.
+
+### A fatia IA da catraca do MCP (MIA-602)
+
+Dívida 25 da MIA-137, fatia IA: as 13 rotas de escrita de `app/api/v1/ai/` que estavam em
+`AINDA_SEM_CLASSE` (`lib/mcp-plataforma/cobertura-das-rotas.ts`) ganharam classe, e a lista
+congelada foi de 161 para 148. Cinco viraram ferramenta, porque a implantação as usa no meio do
+caminho; as outras ficam na tela ou são do dia a dia, cada uma com o motivo no mapa. Nenhuma ficou
+`pendente`. As ferramentas moram em `lib/mcp-plataforma/ferramentas/configuracao-da-ia.ts`, e a
+prova está em `tests/unit/mcp-de-implantacao-configuracao-da-ia.test.ts`.
+
+| rota | classe | por quê |
+|---|---|---|
+| `ai/agents/[id]/proposals/[pid]/apply` | fica na tela | aplicar proposta do aprendizado publica versão nova do agente, e a rota a declara o gate humano; a proposta só nasce de conversas reais, depois da implantação |
+| `ai/agents/[id]/reconcile` | fica na tela | conserto do agente legado (anterior às versões) que nunca foi ao ar; o agente da implantação nasce com versão |
+| `ai/agents/[id]/versions/[vid]/test` | `plataforma_testar_agente` | testar o rascunho antes de publicar é o passo 14 do roteiro |
+| `ai/followup-flows/[id]/rollback` | fica na tela | voltar fluxo a uma versão anterior é conserto depois do uso; na implantação o fluxo é refeito e publicado |
+| `ai/knowledge/busca` | dia a dia | o operador pergunta ao acervo e a pergunta vira métrica; a implantação confere a base pelo teste do agente |
+| `ai/knowledge/provedor` | fica na tela | a família da base é escolha de IA (MIA-262), exige a chave da família e refaz a base inteira |
+| `ai/pacing/teto-de-respostas` | `plataforma_configurar_respostas_da_ia` | o teto por empresa que a 1.119 trouxe e que estava em "Falta no MCP" |
+| `ai/skills/[name]/install` | `plataforma_instalar_skill` | a recusa de `skills_por_etiqueta` mandava uma pessoa instalar na tela |
+| `ai/skills/[name]/restore` | fica na tela | voltar skill a uma versão anterior é conserto depois do uso, no histórico da tela |
+| `ai/skills/import` | fica na tela | o pacote é um .zip por formulário, que não cabe no JSON de uma chamada (o motivo do `broadcasts/midia`) |
+| `ai/style-adjustments` | `plataforma_configurar_respostas_da_ia` | o estilo do texto da IA é escolha da implantação |
+| `ai/voz` | `plataforma_configurar_respostas_da_ia` | sem voice_id, o agente com áudio ligado responde em texto: a implantação que liga o áudio precisa gravar a voz |
+| `ai/voz/preview` | fica na tela | a prévia é áudio para uma pessoa ouvir, e cada uma é síntese paga |
+
+**O que não mudou.** Nenhuma regra de IA nem o que o cliente vê: as gravações são espelhos das
+rotas (a mesma chave, os mesmos limites, a mesma trilha, com `via: "mcp_plataforma"`), e o teste
+do agente é a mesma função da tela. As quatro rotas espelhadas (teto, estilo, voz e instalar
+skill) estão na cerca dos espelhos. O MCP não escolhe o modelo de voz nem toca chave de
+provedor, e `ai/providers` e `ai/credentials` seguem como estavam.
+
+**Onde o MCP difere da rota, a favor de quem implanta.** Pedido igual ao gravado responde
+`ja_estava` sem escrever. Instalar uma skill que a empresa já tem não copia o catálogo por cima
+(a rota copia, e desfaz a edição da empresa). A voz grava só o voice_id, e o modelo gravado fica.
+
+**Os dois tetos.** O teto de respostas por empresa (o do upstream, 20 em 60 min e 60 min de
+pausa, por padrão) e o teto da trava de robô (o do fork, 30 em 60 min) convivem desde a fusão da
+1.119, enquanto a seção 3.1 do PR #119 não é decidida. O menor para a IA primeiro. Por isso
+`plataforma_ver_respostas_da_ia` mostra os dois lado a lado, e a descrição de
+`plataforma_configurar_respostas_da_ia` avisa que subir só um não deixa a IA responder mais que o
+outro.
+
+### A fatia configuração da empresa da catraca do MCP (MIA-605)
+
+Dívida 25 da MIA-137, fatia configuração da empresa: as 19 rotas de escrita de `settings`, `team` e
+`extensions` que estavam em `AINDA_SEM_CLASSE` (`lib/mcp-plataforma/cobertura-das-rotas.ts`)
+ganharam classe, e a lista congelada foi de 148 para 129. Três ferramentas novas cobrem sete delas,
+porque a implantação as usa no primeiro dia e as ferramentas de hoje paravam mandando uma pessoa
+clicar: `plataforma_ajustar_equipe` (operação `convidar_equipe`), `plataforma_configurar_propostas`
+e `plataforma_configurar_catalogo` (as duas em `implantar_configuracao`). Moram em
+`lib/mcp-plataforma/ferramentas/configuracao-da-empresa.ts`, a regra em
+`lib/implantacao/ajustes-da-equipe.ts` e `lib/implantacao/propostas-e-catalogo.ts`, e a prova em
+`tests/unit/mcp-de-implantacao-configuracao-da-empresa.test.ts`. Uma ficou `pendente`, com a tarefa
+que decide.
+
+| rota | classe | por quê |
+|---|---|---|
+| `settings/campanhas` | fica na tela | os padrões de campanha só pré-preenchem o formulário de campanha nova (o único leitor fora da rota é `hooks/campanhas/useConfiguracao.ts`); o rascunho do MCP já grava o ritmo de cada campanha |
+| `settings/catalogo` | `plataforma_configurar_catalogo` | a apresentação do produto pela IA (MIA-552) era recusada com a capacidade desligada, e ligar só pela tela |
+| `settings/links-de-contato` | pendente, MIA-410 | o campo `links_de_contato` de `plataforma_configurar_empresa` está no #202, que parte da fusão do #195 |
+| `settings/proposals` | `plataforma_configurar_propostas` | as três ferramentas de modelo de proposta recusavam com "Ligue em Configurações › Propostas" |
+| `settings/prospeccao` | fica na tela | a voz e o vocabulário da campanha de prospecção, que o MCP não monta (1.120 e 1.124); o texto da abordagem é do cliente |
+| `settings/sons` | fica na tela | o som do aviso é um arquivo de áudio por formulário, que não cabe no JSON de uma chamada |
+| `team/[user_id]` | `plataforma_ajustar_equipe` | trocar o papel (o dono convidado como atendente) |
+| `team/[user_id]/role` | `plataforma_ajustar_equipe` | o apelido da mesma troca de papel |
+| `team/[user_id]/revoke` | `plataforma_ajustar_equipe` | tirar o acesso de quem não fica, com confirmação na entrada |
+| `team/[user_id]/reactivate` | `plataforma_ajustar_equipe` | o desfazer da revogação |
+| `team/invites/[id]/revoke` | `plataforma_ajustar_equipe` | cancelar o convite do e-mail digitado errado, com confirmação na entrada |
+| `extensions/[id]/configuration` | fica na tela | só de sessão de quem administra a empresa, por desenho do upstream (spec 33), e nenhuma implantação instala módulo conectado |
+| `extensions/[id]/consentimento` | fica na tela | consentir que um módulo de terceiro leia áreas do CRM é ato de quem administra a empresa; o MCP não consente em nome do cliente |
+| `extensions/[id]/remove` | fica na tela | ato do administrador da instalação, com MFA, que vale para todas as empresas |
+| `extensions/[id]/revert` | fica na tela | idem |
+| `extensions/[id]/switch` | fica na tela | idem |
+| `extensions/catalogs` | fica na tela | idem, e o catálogo é um arquivo assinado de até 512 KB |
+| `extensions/install` | fica na tela | idem: baixa e instala o pacote de um módulo de terceiro |
+| `extensions/operations/[id]/cancel` | fica na tela | idem |
+
+**O que não mudou.** Nenhuma das 19 rotas nem o que o cliente vê: as ferramentas são espelhos das
+rotas (a mesma linha, as mesmas regras, a mesma trilha, com `via: "mcp_plataforma"`), e as seis rotas
+espelhadas entraram na cerca dos espelhos. Nenhuma credencial passou pelo MCP (`extensions/token`,
+`extensions/[id]/segredo` e `extensions/[id]/contexto` seguem `credencial`).
+
+**Onde o MCP difere da rota, a favor de quem implanta.** Revogar e cancelar convite pedem
+`confirmar_tirar_acesso: true`; sem ela a recusa mostra o que mudaria. A pessoa é o e-mail, não o id.
+O pedido da equipe é conferido inteiro antes da primeira escrita (a exceção é o limite de pessoas do
+plano, que o banco confere a cada acesso devolvido). Em Propostas vem só o que muda, e o trio que a
+tela sempre manda (ligada, validade, condições) é gravado com o valor que ela já mostrava. Pedido
+igual ao gravado responde `ja_estava` sem escrever.
+
+**As recusas que mudaram.** "Propostas desligadas" (importar, ver e ajustar modelo) e "apresentação
+desligada" (`plataforma_garantir_produtos`) passaram a apontar a ferramenta que liga, e a área
+`modelos_de_proposta` de `plataforma_ver_importacao` passou o item de "só pela tela" para "falta".
 
 ### Recusas
 
@@ -1041,9 +1156,10 @@ Fica de fora por natureza (não é montagem da empresa):
 - Agências (9373 a 9379) e o módulo Amigo (9392, 9393): módulos opcionais desligados no
   fork; entram no MCP só se forem ligados.
 
-Nada a configurar pela implantação: o teto de respostas da IA por conversa (#4590) é
-variável de ambiente do worker (`TETO_DE_RESPOSTAS_POR_CONVERSA`), e a origem da conexão
-oficial (9328) é gravada pelo próprio cadastro.
+Nada a configurar pela implantação: a origem da conexão oficial (9328) é gravada pelo próprio
+cadastro. O teto de respostas da IA por conversa (#4590) era variável de ambiente do worker
+(`TETO_DE_RESPOSTAS_POR_CONVERSA`); desde a 1.119 é também por empresa, e desde a MIA-602 a
+implantação o grava com `plataforma_configurar_respostas_da_ia`.
 
 ### O que chegou do upstream 1.126 (fusão de 26/11, MIA-290)
 
@@ -1166,7 +1282,7 @@ A fusão entra sem ferramenta nova e sem ajuste no MCP de plataforma.
 Falta no MCP (cada item com o motivo):
 
 - o módulo conectado na tela (grupo Módulos, rota `/app/m/[modulo]`, eventos 9445 e 9446):
-  segue fora pelo mesmo motivo da 1.122. As rotas do fork entraram no mapa de áreas do
+  segue fora pelo mesmo motivo da 1.122 (decidido na MIA-605: as rotas `extensions/*` ficam na tela). As rotas do fork entraram no mapa de áreas do
   token de módulo (`lib/auth/portas-de-token/areas.ts`, trechos `FORK MIA`) para o dia em
   que alguém ligar um módulo;
 - os agentes de voz pela aba Telefone (#5066): a voz não tem fiação no fork
@@ -1195,8 +1311,8 @@ Falta no MCP (cada item com o motivo):
   ligar sozinha. Nasce desligado;
 - o módulo conectado (9436 a 9442: pacote, interruptor, consentimento por área, token de uma
   hora, rotas `/api/v1/extensions/*`): superfície nova de autorização, instalada pelo
-  administrador da instalação. Fica fora até alguém decidir se a implantação de um cliente
-  instala módulo.
+  administrador da instalação. Decidido na MIA-605: fica na tela (ver "A fatia configuração da
+  empresa da catraca do MCP").
 
 Nada a configurar pela implantação: a foto do contato no card, "Suas campanhas" por nicho,
 o contador de Tarefas no menu, a lista de horários livres como evidência da conferência de
@@ -1338,11 +1454,11 @@ mudou, e nada liga sozinho: cada campo só grava quando vem no pedido. A prova e
 
 Falta no MCP (cada item com o motivo):
 
-- o teto de respostas da IA por conversa agora é **por empresa** (#4590): `por_conversa`,
-  `janela_minutos` e `silenciar_minutos` em `organizations.settings.anti_ban`, pela rota
-  `/api/v1/ai/pacing/teto-de-respostas`. Antes era só variável do worker (ver a 1.116,
-  acima). Fica de fora até a decisão do teto duplo (seção 3 do PR #119): a decisão diz
-  também junto de qual ferramenta o campo entra (a da trava de robô ou a do agente);
+- ~~o teto de respostas da IA por conversa por empresa (#4590)~~: entrou na MIA-602, com
+  `plataforma_configurar_respostas_da_ia` e `plataforma_ver_respostas_da_ia` (seção 3, "A fatia
+  IA da catraca do MCP"). A decisão do teto duplo (seção 3.1 do PR #119: conviver ou encaixar o
+  nosso no dele) continua aberta e não muda com isso: os dois tetos convivem como antes, e a
+  leitura mostra os dois lado a lado;
 - ~~o catálogo de serviços (9432)~~: entrou na MIA-536, com `plataforma_garantir_servicos` e
   `plataforma_ver_servicos` (seção 3). O módulo é da INSTALAÇÃO (módulo de tabela, ADR-0002), e
   não por empresa: com ele desligado, as duas ferramentas recusam e dizem o caminho;

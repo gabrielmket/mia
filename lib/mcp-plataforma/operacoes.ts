@@ -145,7 +145,11 @@ export const OPERACOES: readonly OperacaoDePlataforma[] = [
       "Manda e-mail de convite, com o papel que o token escolher, para entrar na empresa " +
       "de QUALQUER cliente. Quem aceita passa a ler as conversas e os dados dos clientes " +
       "daquela empresa. É a operação que entrega dado de terceiro, e a mais difícil de " +
-      "desfazer: um token vazado convida um e-mail de fora como administrador.",
+      "desfazer: um token vazado convida um e-mail de fora como administrador. " +
+      // FORK MIA (MIA-605): ajustar a equipe depois do convite.
+      "E ajusta a equipe: troca o papel de quem já é membro (inclusive para administrador), devolve o acesso de quem foi " +
+      "revogado, cancela convite e revoga o acesso de um membro (os dois últimos só com confirmação na chamada): um token " +
+      "vazado promove a administrador quem já está na equipe, ou tira o acesso de quem atende.",
   },
   // O fluxo de convite que justificava a ausência desta operação foi atravessado
   // com o cuidado que a tela tem: papel conferido, expiração do convite e linha em
