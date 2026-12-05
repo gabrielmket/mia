@@ -93,6 +93,8 @@ import { FERRAMENTAS_DE_MODELO_DE_PROPOSTA } from "./importacao/modelos-de-propo
 import { FERRAMENTAS_DE_CAMPANHAS } from "./ferramentas/campanhas";
 // FORK MIA (MIA-552): o Broadcast pelo número oficial, em rascunho.
 import { FERRAMENTAS_DE_BROADCASTS } from "./ferramentas/broadcasts";
+// FORK MIA (MIA-602, dívida 25): o teto de respostas, o estilo e a voz da empresa, o teste do agente e a skill da plataforma.
+import { FERRAMENTAS_DA_CONFIGURACAO_DA_IA } from "./ferramentas/configuracao-da-ia";
 import type { FerramentaDePlataforma } from "./tipos";
 
 export type { ContextoDaFerramenta, FerramentaDePlataforma } from "./tipos";
@@ -110,6 +112,8 @@ export const FERRAMENTAS: readonly FerramentaDePlataforma[] = [
   ...FERRAMENTAS_DE_ETIQUETAS_E_MEMORIA,
   ...FERRAMENTAS_DE_CONHECIMENTO_E_FOLLOWUP,
   ...FERRAMENTAS_DE_AGENTE,
+  // FORK MIA (MIA-602): como a IA responde na empresa inteira, o Testar do agente e instalar skill da plataforma
+  ...FERRAMENTAS_DA_CONFIGURACAO_DA_IA,
   // o roteador de intenção entre dois agentes do mesmo número (upstream 1.73: destino de funil por intenção)
   ...FERRAMENTAS_DE_ROTEADOR,
   ...FERRAMENTAS_DE_AUTOMACAO_E_AGENDA,

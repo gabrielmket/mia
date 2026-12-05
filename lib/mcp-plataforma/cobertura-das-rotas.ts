@@ -18,14 +18,16 @@
  *    deixaria passar sem classe).
  * 2. `CLASSE_DA_ROTA`: a rota tem uma classe (ver `ClasseDaRota`).
  * 3. `AINDA_SEM_CLASSE`: as rotas que já existiam em 01/12/2026, congeladas. A
- *    lista SÓ DIMINUI (é a catraca). O teto mora no teste.
+ *    lista SÓ DIMINUI (é a catraca): toda rota dela tem de estar em
+ *    `CONGELADAS_NA_ORIGEM`, no teste, que nunca é editada.
  *
  * ── Rota nova reprovou. E agora? ─────────────────────────────────────────
  *
  * Dê uma classe em `CLASSE_DA_ROTA`, neste arquivo. NÃO ponha a rota em
- * `AINDA_SEM_CLASSE`: subir o teto da catraca para caber rota nova desfaz a
- * regra. Se ainda não dá para decidir, use `pendente` com o número da tarefa
- * que vai decidir.
+ * `AINDA_SEM_CLASSE`: ela não aceita rota nova (o teste confere contra a
+ * lista de origem, fechada), e abrir caminho para isso desfaz a regra. Se
+ * ainda não dá para decidir, use `pendente` com o número da tarefa que vai
+ * decidir.
  *
  * ── A chave ──────────────────────────────────────────────────────────────
  *
@@ -85,7 +87,7 @@ export const PREFIXOS_DE_INFRAESTRUTURA: readonly PrefixoDeInfraestrutura[] = [
 
 /**
  * A classe de cada rota já decidida. Comece por aqui ao classificar: tire a rota
- * de `AINDA_SEM_CLASSE` e baixe o teto no teste.
+ * de `AINDA_SEM_CLASSE`, e só. Não há número para baixar.
  */
 export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "admin/assistente/melhorias": {
@@ -232,12 +234,25 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   // MIA-546: duplicar é o `copiar_de` do garantir, pelo nome de destino.
   "ai/agents/[id]/duplicate": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
   "ai/agents/[id]/pause": { classe: "ferramenta", ferramentas: ["plataforma_pausar_agente"] },
+  // MIA-602: aplicar proposta do aprendizado publica versão nova; a rota diz "o clique É o gate humano".
+  "ai/agents/[id]/proposals/[pid]/apply": {
+    classe: "fica_na_tela",
+    motivo:
+      "aplicar uma proposta do aprendizado publica versão nova do agente e a rota a declara o gate humano; a proposta só nasce de conversas reais, depois da implantação",
+  },
   "ai/agents/[id]/publish": { classe: "ferramenta", ferramentas: ["plataforma_publicar_agente"] },
+  "ai/agents/[id]/reconcile": {
+    classe: "fica_na_tela",
+    motivo:
+      "conserto do agente legado (anterior às versões) que nunca foi ao ar; o agente da implantação nasce com versão (plataforma_garantir_agente e plataforma_publicar_agente)",
+  },
   "ai/agents/[id]/versions": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
   "ai/agents/[id]/versions/[vid]": {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_agente"],
   },
+  // MIA-602: o Testar da tela, pela mesma `testarVersaoDoAgente`.
+  "ai/agents/[id]/versions/[vid]/test": { classe: "ferramenta", ferramentas: ["plataforma_testar_agente"] },
   "ai/budget": { classe: "ferramenta", ferramentas: ["plataforma_definir_teto_de_ia"] },
   "ai/cases/[id]/chat": { classe: "dia_a_dia", motivo: "conversa com a IA sobre um caso aberto" },
   "ai/cases/[id]/close": { classe: "dia_a_dia", motivo: "fechar um caso" },
@@ -269,6 +284,11 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "ferramenta",
     ferramentas: ["plataforma_publicar_followup"],
   },
+  "ai/followup-flows/[id]/rollback": {
+    classe: "fica_na_tela",
+    motivo:
+      "voltar um fluxo a uma versão anterior é conserto depois do uso, escolhendo no histórico da tela; na implantação o fluxo é refeito por plataforma_garantir_followup e publicado por plataforma_publicar_followup",
+  },
   "ai/followup-flows/from-model": {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_followup"],
@@ -297,6 +317,16 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "fica_na_tela",
     motivo:
       "as tarefas do Jev dependem da chave dele e do aceite de mandar a conversa a um fornecedor de fora: atos de pessoa (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "ai/knowledge/busca": {
+    classe: "dia_a_dia",
+    motivo:
+      "o operador pergunta ao acervo no atendimento e a pergunta vira métrica (knowledge_searches); na implantação a base é conferida pelo teste do agente (plataforma_testar_agente), que faz a mesma busca",
+  },
+  "ai/knowledge/provedor": {
+    classe: "fica_na_tela",
+    motivo:
+      "escolher a família da base (OpenAI ou Google) é escolher a IA (MIA-262): só passa quem escolhe IA, exige a chave da família cadastrada e refaz a base inteira",
   },
   "ai/knowledge/sources": {
     classe: "ferramenta",
@@ -330,6 +360,10 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   // MIA-546: arquivar, reativar e a validade de uma anotação (`ajustar_anotacoes`).
   "ai/memory/entries/[id]": { classe: "ferramenta", ferramentas: ["plataforma_gravar_memoria"] },
   "ai/pacing": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
+  "ai/pacing/teto-de-respostas": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_respostas_da_ia", "plataforma_ver_respostas_da_ia"],
+  },
   "ai/providers": {
     classe: "fica_na_tela",
     motivo:
@@ -358,6 +392,30 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo: "revisar uma decisão do roteador numa conversa",
   },
   "ai/skills/[name]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
+  "ai/skills/[name]/install": { classe: "ferramenta", ferramentas: ["plataforma_instalar_skill"] },
+  "ai/skills/[name]/restore": {
+    classe: "fica_na_tela",
+    motivo:
+      "voltar uma skill a uma versão anterior é conserto depois do uso, escolhendo no histórico da tela Skills; a skill instalada pela implantação nasce na versão do catálogo",
+  },
+  "ai/skills/import": {
+    classe: "fica_na_tela",
+    motivo:
+      "o pacote da skill própria é um arquivo .zip enviado por formulário, que não cabe no JSON de uma chamada de ferramenta (o motivo do broadcasts/midia, MIA-552)",
+  },
+  "ai/style-adjustments": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_respostas_da_ia", "plataforma_ver_respostas_da_ia"],
+  },
+  "ai/voz": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_respostas_da_ia", "plataforma_ver_respostas_da_ia"],
+  },
+  "ai/voz/preview": {
+    classe: "fica_na_tela",
+    motivo:
+      "a prévia é um áudio para uma pessoa ouvir antes de escolher a voz, e cada uma é síntese paga; o MCP não ouve (grava o voice_id escolhido em plataforma_configurar_respostas_da_ia)",
+  },
   "assistente/chamados": {
     classe: "dia_a_dia",
     motivo:
@@ -1294,7 +1352,7 @@ export function julgarCoberturaDasRotas(entrada: {
     }
     if (congeladas.has(rota)) {
       problemas.push(
-        `"${rota}" ganhou classe: tire de AINDA_SEM_CLASSE (${ONDE}) e baixe o teto no teste.`,
+        `"${rota}" ganhou classe: tire de AINDA_SEM_CLASSE (${ONDE}).`,
       );
     }
     if (c.classe === "ferramenta") {
@@ -1321,7 +1379,7 @@ export function julgarCoberturaDasRotas(entrada: {
     vistas.add(rota);
     if (!rotas.has(rota)) {
       problemas.push(
-        `AINDA_SEM_CLASSE tem "${rota}", que não é mais rota de escrita: tire de ${ONDE} e baixe o teto no teste.`,
+        `AINDA_SEM_CLASSE tem "${rota}", que não é mais rota de escrita: tire de ${ONDE}.`,
       );
     } else if (infra(rota)) {
       problemas.push(
@@ -1335,7 +1393,8 @@ export function julgarCoberturaDasRotas(entrada: {
 
 /**
  * As rotas de escrita que existiam em 01/12/2026 sem classe, congeladas. SÓ
- * DIMINUI: rota que ganha classe sai daqui, e o teto do teste desce junto.
+ * DIMINUI: rota que ganha classe sai daqui. Rota nova não entra (o teste
+ * confere cada uma contra `CONGELADAS_NA_ORIGEM`).
  */
 export const AINDA_SEM_CLASSE: readonly string[] = [
   "admin/ai-saldo", // pede decisão (dinheiro: o livro do saldo de IA e a cotação do dólar da instalação)
@@ -1383,19 +1442,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "agenda/servicos/atualizar",
   "agenda/tipos",
   "agenda/tipos/reativar",
-  "ai/agents/[id]/proposals/[pid]/apply", // pede decisão (publica a versão nova do agente)
-  "ai/agents/[id]/reconcile", // pede decisão (põe o agente no ar)
-  "ai/agents/[id]/versions/[vid]/test", // pede decisão (gasta IA no saldo real da conta)
-  "ai/followup-flows/[id]/rollback", // pede decisão (volta a versão de um fluxo ligado)
-  "ai/knowledge/busca", // lacuna (só registra a busca)
-  "ai/knowledge/provedor", // pede decisão (escolha de IA: a família da base)
-  "ai/pacing/teto-de-respostas", // pede decisão (muda o envio)
-  "ai/skills/[name]/install", // pede decisão (vale para todo agente)
-  "ai/skills/[name]/restore", // pede decisão (vale para todo agente)
-  "ai/skills/import", // pede decisão (vale para todo agente)
-  "ai/style-adjustments", // pede decisão (muda o texto que sai)
-  "ai/voz", // pede decisão (escolha de IA: a voz e o modelo)
-  "ai/voz/preview", // lacuna (não grava: a prévia da voz)
   "automation-rules/runs/[runId]/disparar", // pede decisão
   "automation-rules/runs/[runId]/resend", // pede decisão
   "broadcasts/[id]/disparar", // pede decisão
