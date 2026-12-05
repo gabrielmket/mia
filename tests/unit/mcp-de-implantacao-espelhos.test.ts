@@ -318,6 +318,16 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // para o slug, as etapas e os motivos de perda de `lib/cold-call/regras.ts`, o funil desfeito se as etapas falham, `pipeline.created`) e o
   // PATCH (o resto do `settings` fica, `cold_call.script_updated`). A trava do módulo pergunta também pela empresa, de propósito.
   { rota: "app/api/v1/cold-call/route.ts", espelho: "lib/implantacao/cold-call.ts", impressao: "3666bd8f5563f8a0" },
+  // FORK MIA (MIA-602): como a IA responde, para a empresa inteira (plataforma_configurar_respostas_da_ia). O teto segue o PUT (os três
+  // campos obrigatórios, os mesmos limites, `settings.anti_ban.teto_de_respostas`, `ai.teto_de_respostas_updated`); o estilo segue o PUT
+  // (a lista fechada, o upsert por organização e camada `estilo:<ajuste>`, `ai.style_adjustment_changed`); a voz segue o PATCH só no
+  // `voice_id` (o `model_id` gravado fica: o modelo é da plataforma, MIA-262), com `ai.voz_settings_updated`.
+  { rota: "app/api/v1/ai/pacing/teto-de-respostas/route.ts", espelho: "lib/implantacao/respostas-da-ia.ts", impressao: "21ec3794a6f5f1c4" },
+  { rota: "app/api/v1/ai/style-adjustments/route.ts", espelho: "lib/implantacao/respostas-da-ia.ts", impressao: "fb53331fb2b94f8d" },
+  { rota: "app/api/v1/ai/voz/route.ts", espelho: "lib/implantacao/respostas-da-ia.ts", impressao: "2d17f1b07529e393" },
+  // FORK MIA (MIA-602): instalar skill da plataforma (plataforma_instalar_skill). O espelho chama a mesma `installPlatformSkill` e audita
+  // `ai.skill_installed`; a diferença é não copiar por cima da skill que a empresa já tem.
+  { rota: "app/api/v1/ai/skills/[name]/install/route.ts", espelho: "lib/implantacao/skills-do-agente.ts", impressao: "5a8767a386801680" },
 ];
 
 describe("a regra copiada: gatilhos de follow-up que têm motor", () => {
