@@ -211,8 +211,7 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   { rota: "app/api/v1/attendants/availability/[user_id]/route.ts", espelho: "lib/implantacao/agenda.ts", impressao: "de0c21f50707a594" },
   // Espelhado na MIA-18 (upstream 1.105, 9235, doc 208): os prazos e a chave da lista de espera. O espelho segue o PATCH: o mesmo configDaListaDeEsperaSchema, a mesma chave settings.lista_de_espera e a auditoria agenda.lista_de_espera_configurada; o módulo não instalado, que na rota é 404, vira a recusa "módulo não instalado". A inscrição (POST) fica na tela: pede o aceite da pessoa.
   { rota: "app/api/v1/agenda/lista-de-espera/route.ts", espelho: "lib/implantacao/lista-de-espera.ts", impressao: "a5c4b357a7291be5" },
-  // Espelhados na MIA-607: o que da agenda só se fazia pela tela. Os prazos seguem o PATCH (agendaSettingsWriteSchema, a chave settings.agenda inteira com as três chaves, a trilha agenda.settings_updated); a função do banco que a rota chama exige sessão com MFA, e a impressão dela fica no bloco PRAZOS_DA_AGENDA, abaixo.
-  { rota: "app/api/v1/agenda/configuracao/route.ts", espelho: "lib/implantacao/agenda-da-empresa.ts", impressao: "61beb1d972144f67" },
+  // Espelhados na MIA-607: o que da agenda só se fazia pela tela. Os prazos (agenda/configuracao) ficam na tela, porque a fn_agenda_settings exige sessão com MFA (MIA-610).
   // Os endereços seguem o POST: normalizarEndereco, TETO_DE_ENDERECO, a chave do índice único (lower(btrim)), o 23505 como já salvo e agenda.endereco_salvo.
   { rota: "app/api/v1/agenda/enderecos/route.ts", espelho: "lib/implantacao/agenda-da-empresa.ts", impressao: "226bbfe8ec4a79ab" },
   // Os dias fora da rotina seguem o POST e o DELETE: o criarSchema da rota (copiado em excecaoSchema, porque a rota não o exporta), a chave do índice único (pessoa, dia, minuto do começo), o DELETE de verdade e as trilhas agenda.dia_bloqueado, agenda.dia_aberto e agenda.bloqueio_removido.
@@ -476,32 +475,6 @@ describe("as funções do banco que a 9180 copia não mudaram sem alguém reler 
         "leve a regra nova para uma migration nova do fork que redefina fn_mia_aviso_de_caso_pela_plataforma ou " +
         "fn_mia_aviso_de_agendamento_pela_plataforma, confira lib/implantacao/avisos-da-equipe.ts e grave a impressão nova aqui.",
     ).toBe(p.impressao);
-  });
-});
-
-/**
- * MIA-607 — A FUNÇÃO DO BANCO que grava os prazos da agenda (`fn_agenda_settings`,
- * na forma da 0249). O espelho (`definirPrazosDaAgenda`) não a chama, porque ela
- * exige pessoa logada com MFA: grava a mesma chave pelo servidor, conferida pelo
- * `agendaSettingsWriteSchema`. As duas réguas hoje dizem o mesmo (as três chaves,
- * os limites, a proteção não menor que a confirmação). Mudou a função, reprova:
- * leve a regra nova para `lib/implantacao/agenda-da-empresa.ts` e grave a impressão.
- */
-const PRAZOS_DA_AGENDA = {
-  marca: "create or replace function public.fn_agenda_settings(",
-  impressao: "de71bf3b7a91a289",
-};
-
-describe("a função do banco dos prazos da agenda não mudou sem alguém reler o espelho", () => {
-  const baseline = readFileSync(path.join(RAIZ, "supabase/baseline.sql"), "utf8");
-
-  it("⭐ fn_agenda_settings", () => {
-    expect(
-      impressaoDaFuncao(baseline, PRAZOS_DA_AGENDA.marca),
-      "A função fn_agenda_settings mudou no upstream desde que o espelho dos prazos foi conferido. Leia o que mudou " +
-        "(git log -p -- supabase/baseline.sql), leve a regra nova para definirPrazosDaAgenda em lib/implantacao/agenda-da-empresa.ts " +
-        "e grave a impressão nova aqui.",
-    ).toBe(PRAZOS_DA_AGENDA.impressao);
   });
 });
 

@@ -643,7 +643,7 @@ const agenda: AreaDoChecklist = {
       tipos: ativos.map((t) => ({ id: t.id, nome: t.name, slug: t.slug, duracao_minutos: t.duration_minutes, lembrete_ligado: t.reminder_enabled === true })),
       pessoas_com_jornada: comJornada,
       contas_de_agenda_conectadas: contasVivas,
-      // MIA-607: os prazos saíram de "só pela tela" (plataforma_definir_prazos_da_agenda); os padrões valem enquanto ninguém mexer.
+      // MIA-607: os prazos em vigor (o gravado ou os padrões). A gravação segue só pela tela (abaixo, em so_pela_tela).
       prazos: prazosLidos(prazosEmVigor(org.settings)),
     };
     if (ativos.length > 0) r.pronto.push(`${plural(ativos.length, "tipo de agendamento ativo", "tipos de agendamento ativos")}.`);
@@ -674,14 +674,24 @@ const agenda: AreaDoChecklist = {
         como: "plataforma_definir_jornada, depois de a pessoa aceitar o convite.",
       });
     }
-    r.so_pela_tela.push({
-      o_que: "Conectar a agenda do Google ou do Outlook de quem atende.",
-      situacao: contasVivas > 0 ? "feito" : "opcional",
-      tela: "Agenda",
-      caminho: "/app/agenda",
-      quem: "cliente",
-      por_que: "É a conta pessoal de cada pessoa: o login é dela.",
-    });
+    r.so_pela_tela.push(
+      {
+        o_que: "Conectar a agenda do Google ou do Outlook de quem atende.",
+        situacao: contasVivas > 0 ? "feito" : "opcional",
+        tela: "Agenda",
+        caminho: "/app/agenda",
+        quem: "cliente",
+        por_que: "É a conta pessoal de cada pessoa: o login é dela.",
+      },
+      {
+        o_que: "Ajustar os prazos da agenda (confirmação, proteção e validade do pedido).",
+        situacao: "opcional",
+        tela: "Configurações › Agenda",
+        caminho: "/app/settings/tenant/agenda",
+        quem: "cliente",
+        por_que: "A gravação exige uma pessoa logada com a verificação em duas etapas. Os padrões valem enquanto ninguém mexer.",
+      },
+    );
     return r;
   },
 };

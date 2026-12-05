@@ -53,7 +53,6 @@ const NOMES = [
   "plataforma_decidir_proposta_do_assistente",
   "plataforma_definir_jornada",
   "plataforma_definir_modulo_da_empresa",
-  "plataforma_definir_prazos_da_agenda",
   "plataforma_definir_preco",
   "plataforma_definir_precos_da_meta",
   "plataforma_definir_tela_inicial",

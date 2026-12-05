@@ -244,7 +244,10 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "o teste manda WhatsApp de verdade ao destino do aviso, e o MCP de plataforma não envia mensagem (docs/fork/mcp-de-implantacao.md, seção 4)",
   },
-  "agenda/configuracao": { classe: "ferramenta", ferramentas: ["plataforma_definir_prazos_da_agenda"] },
+  "agenda/configuracao": {
+    classe: "fica_na_tela",
+    motivo: "a gravação exige sessão com MFA (fn_agenda_settings)",
+  },
   "agenda/enderecos": { classe: "ferramenta", ferramentas: ["plataforma_garantir_enderecos_da_agenda"] },
   "agenda/excecoes": { classe: "ferramenta", ferramentas: ["plataforma_garantir_dias_fora_da_rotina"] },
   "agenda/google/calendarios": {

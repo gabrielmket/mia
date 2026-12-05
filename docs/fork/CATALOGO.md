@@ -895,10 +895,11 @@ funções copiadas do upstream: o dono do contato, a distribuição do número e
 Desde a MIA-309, a operação `definir_teto_de_ia` (`plataforma_definir_teto_de_ia`, em
 `lib/mcp-plataforma/ferramentas/teto-de-ia.ts`): o teto de IA de uma empresa (`ai_budgets`), com a regra
 de `lib/ai/budget/mudanca-do-teto.ts`, a mesma que a rota `/api/v1/ai/budget` do upstream agora chama.
-Desde a MIA-607, a agenda da empresa (`lib/implantacao/agenda-da-empresa.ts`): os prazos
-(`plataforma_definir_prazos_da_agenda`), os endereços salvos (`plataforma_garantir_enderecos_da_agenda`) e
-os dias fora da rotina, o feriado da empresa inclusive (`plataforma_garantir_dias_fora_da_rotina`), e as 25
-rotas `agenda/*` com classe na catraca (`lib/mcp-plataforma/cobertura-das-rotas.ts`).
+Desde a MIA-607, a agenda da empresa (`lib/implantacao/agenda-da-empresa.ts`): os endereços salvos
+(`plataforma_garantir_enderecos_da_agenda`) e os dias fora da rotina, o feriado da empresa inclusive
+(`plataforma_garantir_dias_fora_da_rotina`), e as 25 rotas `agenda/*` com classe na catraca
+(`lib/mcp-plataforma/cobertura-das-rotas.ts`). Os prazos da agenda só se leem: a gravação exige sessão com
+MFA (`fn_agenda_settings`) e fica na tela (MIA-610).
 
 **Pontos de encaixe.** As **seis rotas do upstream** de onde a lógica foi tirada para uma função
 compartilhada, e as rotas espelhadas (seção 5): a cerca dos espelhos guarda a impressão de cada uma e
@@ -916,7 +917,7 @@ empresa e o nosso está em `mcp-de-implantacao.md`, "O MCP de agentes da empresa
 **Protege.** `tests/unit/mcp-de-implantacao-ferramentas.test.ts`, `mcp-de-implantacao-espelhos.test.ts`, `mcp-de-implantacao-operacoes.test.ts`, `mcp-de-implantacao-ponta-a-ponta.test.ts`, `mcp-de-plataforma-escopo.test.ts`, `distribuicao-do-numero-pela-plataforma.test.ts`, `dono-do-contato-pela-plataforma.test.ts`, `avisos-da-equipe-pela-plataforma.test.ts`, `mcp-de-implantacao-agenda-da-empresa.test.ts` (MIA-607) e `mcp-de-implantacao-avisos-da-equipe.test.ts` (MIA-469: a 9180, a ferramenta e a leitura com o telefone só no final), `mcp-de-implantacao-servidores-mcp-do-agente.test.ts` (os servidores MCP por agente, 9095), `mcp-de-implantacao-financeiro-proposta-obrigacao-agenda.test.ts` (MIA-539: o catálogo financeiro, ver e ajustar o modelo de proposta, tirar o tipo de obrigação e o título da agenda), `mcp-de-implantacao-duplicar-memoria-raio-x-incidente.test.ts` (MIA-546: duplicar agente, ajustar anotação da memória, ajustar raio-X e dar baixa em incidente), `mcp-de-implantacao-campanhas-de-whatsapp.test.ts` (MIA-547: o rascunho de campanha de WhatsApp, os textos salvos, a lista de exclusão e a prévia, com a porta do módulo `disparador`), `mcp-de-implantacao-broadcast-e-apresentacao.test.ts` (MIA-552: o rascunho do Broadcast oficial, com a porta do módulo `disparador`, e a apresentação do produto pela IA), `mcp-de-implantacao-teto-de-ia.test.ts` (MIA-309: o teto pela regra do PATCH, a reexecução, as recusas e a operação própria; com `tests/unit/api-orcamento-de-ia.test.ts`, a rota do upstream depois da extração), `mcp-de-implantacao-pessoas-planilha-art15-interface.test.ts` (MIA-553: a planilha da tela Importações, a pessoa pelo contato, as alíneas do art. 15 e o menu da pessoa), `mcp-de-implantacao-cold-call.test.ts` (MIA-562: o funil de cold call e o roteiro pelo espelho da rota, a reexecução, as duas recusas do módulo e a leitura em `plataforma_ver_funis`) e a família `mcp-de-implantacao-novidades-do-upstream-*.test.ts`. A trava da IA no token do MCP de agentes do upstream: o `describe` "edição pelo token do MCP" de `tests/unit/trava-da-ia-portas.test.ts` (chama o `edicao.ts` direto com ator de token, cada caso com o controle da plataforma, mais o esquema do rascunho; MIA-115/MIA-116).
 
 **Conferir.**
-1. `npx vitest run tests/unit/mcp-de-implantacao-espelhos.test.ts` (vermelho = o upstream mudou uma rota espelhada: releia o espelho e regrave a impressão) Desde a MIA-607 a cerca guarda também `agenda/configuracao`, `agenda/enderecos`, `agenda/excecoes` e a `fn_agenda_settings`: vermelho nelas = releia `lib/implantacao/agenda-da-empresa.ts`.
+1. `npx vitest run tests/unit/mcp-de-implantacao-espelhos.test.ts` (vermelho = o upstream mudou uma rota espelhada: releia o espelho e regrave a impressão) Desde a MIA-607 a cerca guarda também `agenda/enderecos` e `agenda/excecoes`: vermelho nelas = releia `lib/implantacao/agenda-da-empresa.ts`.
 2. `npx vitest run tests/unit/mcp-de-implantacao-ferramentas.test.ts tests/unit/mcp-de-plataforma-escopo.test.ts`.
 3. Função nova do upstream na faixa fundida: existe `mcp-de-implantacao-novidades-do-upstream-<versão>.test.ts` para ela? (R5)
 4. MCP (lê só, na demonstração): `plataforma_ver_catalogo`, `plataforma_ver_implantacao`, `plataforma_ver_configuracao`.

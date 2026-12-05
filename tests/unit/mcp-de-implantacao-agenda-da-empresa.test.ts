@@ -1,6 +1,7 @@
 /**
- * FORK MIA (MIA-607) — OS PRAZOS, OS ENDEREÇOS E OS DIAS FORA DA ROTINA DA
- * AGENDA AO ALCANCE DO MCP DE PLATAFORMA.
+ * FORK MIA (MIA-607) — OS ENDEREÇOS E OS DIAS FORA DA ROTINA DA AGENDA AO
+ * ALCANCE DO MCP DE PLATAFORMA, E A LEITURA DOS PRAZOS (a gravação dos prazos
+ * fica na tela: exige sessão com MFA; MIA-610).
  *
  * O molde é o de `mcp-de-implantacao-capacidade-e-lista-de-espera.test.ts`: o
  * que se mede é o BANCO, não a resposta. Para cada ferramenta: o caminho feliz,
@@ -63,86 +64,46 @@ async function recusa(c: Cenario, nome: string, args: Record<string, unknown>) {
   return r.texto;
 }
 
-const settings = (c: Cenario) => c.tabela("organizations").find((o) => o.id === ORG)!.settings as Linha;
 const lerAgenda = async (c: Cenario) => (await ok(c, "plataforma_ver_configuracao", { secoes: ["agenda"] })).dados.agenda as Linha;
 const trilhas = (acao: string) =>
   vi.mocked(audit).mock.calls.map(([l]) => l as unknown as Linha).filter((l) => l.action === acao);
 
 beforeEach(() => vi.clearAllMocks());
 
-describe("as três ferramentas novas da agenda", () => {
+describe("as duas ferramentas novas da agenda", () => {
   it("são de montagem (implantar_configuracao), e a catraca aponta cada rota para a sua", () => {
-    for (const nome of ["plataforma_definir_prazos_da_agenda", "plataforma_garantir_enderecos_da_agenda", "plataforma_garantir_dias_fora_da_rotina"]) {
+    for (const nome of ["plataforma_garantir_enderecos_da_agenda", "plataforma_garantir_dias_fora_da_rotina"]) {
       expect(FERRAMENTAS.find((f) => f.name === nome)?.operacao, nome).toBe("implantar_configuracao");
     }
-    expect(CLASSE_DA_ROTA["agenda/configuracao"]).toEqual({ classe: "ferramenta", ferramentas: ["plataforma_definir_prazos_da_agenda"] });
     expect(CLASSE_DA_ROTA["agenda/enderecos"]).toEqual({ classe: "ferramenta", ferramentas: ["plataforma_garantir_enderecos_da_agenda"] });
     expect(CLASSE_DA_ROTA["agenda/excecoes"]).toEqual({ classe: "ferramenta", ferramentas: ["plataforma_garantir_dias_fora_da_rotina"] });
   });
 
-  it("o token sem implantar_configuracao não grava nenhuma das três", async () => {
+  it("o token sem implantar_configuracao não grava nenhuma das duas", async () => {
     const c = await preparar(["colocar_no_ar"]);
-    await recusa(c, "plataforma_definir_prazos_da_agenda", { confirmacao_minutos: 30 });
     await recusa(c, "plataforma_garantir_enderecos_da_agenda", { enderecos: ["Unidade Centro"] });
     await recusa(c, "plataforma_garantir_dias_fora_da_rotina", { dias: [{ data: "2026-12-25", toda_a_equipe: true }] });
-    expect(settings(c).agenda).toBeUndefined();
     expect(c.tabela("calendar_locations")).toHaveLength(0);
     expect(c.tabela("calendar_availability_exceptions")).toHaveLength(0);
   });
 });
 
-describe("plataforma_definir_prazos_da_agenda · o PATCH /api/v1/agenda/configuracao", () => {
-  it("⭐ a leitura mostra os padrões; grava só o que veio, com os outros em vigor; repetir responde ja_estava", async () => {
+describe("os prazos da agenda · só a leitura (MIA-610)", () => {
+  it("⭐ a gravação fica na tela: não há ferramenta, e a catraca diz por quê", () => {
+    expect(FERRAMENTAS.some((f) => /prazos_da_agenda/.test(f.name))).toBe(false);
+    expect(CLASSE_DA_ROTA["agenda/configuracao"]).toEqual({
+      classe: "fica_na_tela",
+      motivo: "a gravação exige sessão com MFA (fn_agenda_settings)",
+    });
+  });
+
+  it("a leitura mostra os padrões sem nada gravado, e o gravado quando a tela gravou", async () => {
     const c = await preparar();
     expect((await lerAgenda(c)).prazos).toEqual({ confirmacao_minutos: 10, protecao_minutos: 1440, validade_do_pedido_minutos: 1440 });
-
-    const r = await ok(c, "plataforma_definir_prazos_da_agenda", { confirmacao_minutos: 30 });
-    expect(r.dados.desfecho).toBe("atualizou");
-    expect(r.dados.mudancas).toEqual(["confirmação"]);
-    // A chave inteira, com as três chaves, como a função do banco grava.
-    expect(settings(c).agenda).toEqual({ confirmation_delay_minutes: 30, unknown_protection_minutes: 1440, pending_expires_after_minutes: 1440 });
-    expect(trilhas("agenda.settings_updated")).toHaveLength(1);
-    expect(trilhas("agenda.settings_updated")[0]).toMatchObject({
-      organizationId: ORG,
-      actorUserId: AUTOR,
-      resourceType: "organization",
-      resourceId: ORG,
-      metadata: { confirmation_delay_minutes: 30, via: "mcp_plataforma" },
-    });
-    expect((await lerAgenda(c)).prazos).toEqual({ confirmacao_minutos: 30, protecao_minutos: 1440, validade_do_pedido_minutos: 1440 });
-
-    vi.mocked(audit).mockClear();
-    const de_novo = await ok(c, "plataforma_definir_prazos_da_agenda", { confirmacao_minutos: 30, protecao_minutos: 1440 });
-    expect(de_novo.dados.desfecho).toBe("ja_estava");
-    expect(trilhas("agenda.settings_updated")).toHaveLength(0);
-  });
-
-  it("o padrão pedido sem nada gravado já estava: não grava a chave", async () => {
-    const c = await preparar();
-    const r = await ok(c, "plataforma_definir_prazos_da_agenda", { validade_do_pedido_minutos: 1440 });
-    expect(r.dados.desfecho).toBe("ja_estava");
-    expect(settings(c).agenda).toBeUndefined();
-  });
-
-  it("a proteção menor que a confirmação é recusada pela régua da rota, e nada muda", async () => {
-    const c = await preparar();
-    await ok(c, "plataforma_definir_prazos_da_agenda", { confirmacao_minutos: 60, protecao_minutos: 120 });
-    const texto = await recusa(c, "plataforma_definir_prazos_da_agenda", { protecao_minutos: 30 });
-    expect(texto).toContain("O prazo de proteção deve ser maior que o prazo de confirmação");
-    expect(texto).toContain("Nada foi gravado");
-    expect(settings(c).agenda).toMatchObject({ confirmation_delay_minutes: 60, unknown_protection_minutes: 120 });
-  });
-
-  it("sem prazo nenhum, a recusa diz quais existem", async () => {
-    const c = await preparar();
-    expect(await recusa(c, "plataforma_definir_prazos_da_agenda", {})).toContain("confirmacao_minutos");
-  });
-
-  it("mantém as outras chaves de settings", async () => {
-    const c = await preparar();
-    c.tabela("organizations").find((o) => o.id === ORG)!.settings = { colegas_podem_mexer_na_agenda: false };
-    await ok(c, "plataforma_definir_prazos_da_agenda", { protecao_minutos: 2880 });
-    expect(settings(c).colegas_podem_mexer_na_agenda).toBe(false);
+    c.tabela("organizations").find((o) => o.id === ORG)!.settings = {
+      agenda: { confirmation_delay_minutes: 30, unknown_protection_minutes: 2880, pending_expires_after_minutes: 720 },
+    };
+    expect((await lerAgenda(c)).prazos).toEqual({ confirmacao_minutos: 30, protecao_minutos: 2880, validade_do_pedido_minutos: 720 });
   });
 });
 

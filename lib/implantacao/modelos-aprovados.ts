@@ -23,9 +23,9 @@
  * o grava é `fn_definir_aviso_de_caso`, que confere `auth.uid()` (uma pessoa
  * logada, administradora) e a verificação em duas etapas provada na sessão
  * (`PUT /api/v1/ai/cases/alerta`). Um token de plataforma não tem sessão, e
- * gravar a coluna pelo cliente de serviço seria pular a porta da tela. O MCP
- * mostra quais modelos servem e qual está escolhido; a escolha é de uma pessoa
- * na tela.
+ * gravar a coluna pelo cliente de serviço seria pular a porta da tela. É o mesmo
+ * motivo dos prazos da agenda (`lib/implantacao/agenda.ts`). O MCP mostra quais
+ * modelos servem e qual está escolhido; a escolha é de uma pessoa na tela.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 

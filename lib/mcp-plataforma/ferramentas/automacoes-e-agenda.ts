@@ -24,7 +24,6 @@ import {
 import { garantirAutomacao, ligarAutomacao, type PedidoDeAutomacao } from "@/lib/implantacao/automacoes";
 import { configurarListaDeEspera } from "@/lib/implantacao/lista-de-espera";
 import {
-  definirPrazosDaAgenda,
   garantirDiasForaDaRotina,
   garantirEnderecosDaAgenda,
   TETO_DE_DIAS_POR_CHAMADA,
@@ -259,7 +258,7 @@ export const FERRAMENTAS_DE_AUTOMACAO_E_AGENDA: readonly FerramentaDePlataforma[
       "`modelo_do_lembrete` escolhe o MODELO APROVADO da Meta que leva o lembrete quando a janela de 24 h do cliente fechou (número oficial): só entre os aprovados do número que manda o lembrete (plataforma_ver_configuracao, seção modelos_aprovados). " +
       "`titulo_da_agenda` muda o TÍTULO que a tela Agenda mostra no lugar de «Agendamentos» (ex.: «Consultas», «Aulas»); null ou vazio volta ao padrão. Pode vir sozinho, sem `tipos`, e o mesmo título de novo responde `ja_estava`. " +
       "O QUE NÃO FAZ: não liga o lembrete (plataforma_ligar_lembrete), não cria nem submete modelo à Meta, não escolhe o modelo do aviso à equipe (é pela tela Aviso no WhatsApp, que pede a verificação em duas etapas), não desativa nem reativa tipo, não define a jornada de ninguém (plataforma_definir_jornada), " +
-      "não cria tipo com Microsoft Teams e não mexe nos prazos da agenda (plataforma_definir_prazos_da_agenda).",
+      "não cria tipo com Microsoft Teams e não mexe nos prazos da agenda (esses são pela tela: Configurações › Agenda).",
     inputSchema: {
       organization_id: ORGANIZACAO,
       tipos: z
@@ -459,36 +458,6 @@ export const FERRAMENTAS_DE_AUTOMACAO_E_AGENDA: readonly FerramentaDePlataforma[
         prazo_maximo_minutos: args.prazo_maximo_minutos as number | undefined,
         margem_antes_minutos: args.margem_antes_minutos as number | undefined,
         prazo_minimo_minutos: args.prazo_minimo_minutos as number | undefined,
-      });
-    },
-  },
-
-  // FORK MIA (MIA-607): os prazos, o PATCH /api/v1/agenda/configuracao.
-  {
-    name: "plataforma_definir_prazos_da_agenda",
-    description:
-      "Define os PRAZOS da agenda de um cliente, os mesmos de Configurações › Agenda › Confirmação de presença: " +
-      "`confirmacao_minutos` (quantos minutos depois do FIM do horário o sistema pede a confirmação de presença), " +
-      "`protecao_minutos` (quantos minutos depois do fim o contato fica protegido das cobranças por silêncio do follow-up; não pode ser menor que a confirmação) e " +
-      "`validade_do_pedido_minutos` (quanto tempo um pedido não confirmado segura o horário antes de soltá-lo; de 15 a 10080). " +
-      "Confirmação e proteção vão de 1 a 10080 (7 dias). Sem nada gravado, valem os padrões: 10, 1440 e 1440. " +
-      "Só o prazo que vier muda; os outros ficam os que valem. Chamar de novo com os mesmos prazos responde `ja_estava`. " +
-      "Veja os atuais em plataforma_ver_configuracao, seção agenda (`prazos`). " +
-      "O QUE NÃO FAZ: não mexe nos tipos de agendamento (antecedência, janela, folgas: plataforma_garantir_tipos_de_agendamento), nem na lista de espera (plataforma_configurar_lista_de_espera).",
-    inputSchema: {
-      organization_id: ORGANIZACAO,
-      confirmacao_minutos: z.number().int().min(1).max(10_080).optional().describe("Pedir a confirmação de presença X minutos depois do fim do horário."),
-      protecao_minutos: z.number().int().min(1).max(10_080).optional().describe("Proteger o contato das cobranças por silêncio até X minutos depois do fim. Não pode ser menor que a confirmação."),
-      validade_do_pedido_minutos: z.number().int().min(15).max(10_080).optional().describe("Soltar o horário de um pedido não confirmado depois de X minutos."),
-    },
-    exemplo: { organization_id: ORG_DE_EXEMPLO, confirmacao_minutos: 30, protecao_minutos: 1440, validade_do_pedido_minutos: 720 },
-    operacao: "implantar_configuracao",
-    handler: async (ctx, args) => {
-      const { c } = await alvo(ctx, args);
-      return definirPrazosDaAgenda(c, {
-        confirmacao_minutos: args.confirmacao_minutos as number | undefined,
-        protecao_minutos: args.protecao_minutos as number | undefined,
-        validade_do_pedido_minutos: args.validade_do_pedido_minutos as number | undefined,
       });
     },
   },

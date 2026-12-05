@@ -1,23 +1,20 @@
 /**
  * FORK MIA (MIA-607) — o que a AGENDA de um cliente ainda só fazia pela tela:
- * os PRAZOS, os ENDEREÇOS salvos e os DIAS FORA DA ROTINA (o feriado, a folga,
- * o sábado excepcional).
+ * os ENDEREÇOS salvos e os DIAS FORA DA ROTINA (o feriado, a folga, o sábado
+ * excepcional). E a leitura dos PRAZOS, que continuam gravados só pela tela.
  *
- * São três espelhos de rotas finas do upstream. A impressão de cada rota mora
- * em `tests/unit/mcp-de-implantacao-espelhos.test.ts`: mudou a rota, o teste
- * reprova e manda reler a operação daqui.
+ * Os endereços e os dias são espelhos de rotas finas do upstream. A impressão
+ * de cada rota mora em `tests/unit/mcp-de-implantacao-espelhos.test.ts`: mudou
+ * a rota, o teste reprova e manda reler a operação daqui.
  *
- * ── Os prazos (`PATCH /api/v1/agenda/configuracao`) ──────────────────────
+ * ── Os prazos: só a LEITURA ──────────────────────────────────────────────
  *
- * A rota valida com `agendaSettingsWriteSchema` e grava pela
- * `fn_agenda_settings`, que confere de novo os mesmos limites e exige uma
- * PESSOA logada, gerente, com a verificação em duas etapas provada na sessão.
- * O token de plataforma não tem sessão. A saída é a das duas opções vizinhas da
- * agenda (`colegas_podem_mexer_na_agenda` e o Meet aberto, .81): o mesmo
- * schema, a mesma chave (`settings.agenda`, que a função SUBSTITUI inteira, com
- * só as três chaves) e a mesma trilha (`agenda.settings_updated`), gravados
- * pelo servidor com comparar-e-trocar. A impressão da função do banco também
- * fica no teste dos espelhos: regra nova lá, o teste manda trazer para cá.
+ * Os prazos (`PATCH /api/v1/agenda/configuracao`) ficam na tela: a rota grava
+ * pela `fn_agenda_settings`, que exige uma PESSOA logada, gerente, com a
+ * verificação em duas etapas provada na sessão, e o token de plataforma não
+ * tem sessão. Gravar `settings.agenda` pelo servidor seria pular essa trava, e
+ * isso pede decisão do Gabriel (MIA-610). Daqui sai só o que vale hoje, para a
+ * leitura e o checklist.
  *
  * ── Os endereços (`POST /api/v1/agenda/enderecos`) ───────────────────────
  *
@@ -36,7 +33,7 @@
  * `agenda.bloqueio_removido`). Na rota, quem decide de quem é a agenda é a RLS
  * (a pessoa, ou gerente); aqui a pessoa tem de ser da equipe ativa do cliente.
  *
- * A mais que a rota, nas três: o pedido igual ao gravado responde `ja_estava`
+ * A mais que a rota, nas duas: o pedido igual ao gravado responde `ja_estava`
  * e não grava, e cada item recusado não derruba os outros.
  */
 import { z } from "zod";
@@ -44,22 +41,22 @@ import { z } from "zod";
 import { normalizarEndereco, TETO_DE_ENDERECO } from "@/lib/agenda/enderecos";
 import { audit } from "@/lib/audit";
 import { Recusa } from "@/lib/mcp-plataforma/recusa";
-import { agendaSettingsSchema, agendaSettingsWriteSchema } from "@/lib/schemas/settings";
+import { agendaSettingsSchema, type agendaSettingsWriteSchema } from "@/lib/schemas/settings";
 
-import { mesmoConteudo, mudarSettingsDaOrganizacao, type Desfecho, type Implantacao } from "./base";
+import type { Implantacao } from "./base";
 import { acharMembro, lerMembros, type Membro } from "./equipe";
 
-// ── Os prazos ────────────────────────────────────────────────────────────
+// ── Os prazos (só a leitura) ─────────────────────────────────────────────
 
 export type PrazosDaAgenda = z.infer<typeof agendaSettingsWriteSchema>;
 
-export interface PedidoDePrazos {
+export interface PrazosDaAgendaLidos {
   /** Quantos minutos depois do FIM do horário o sistema pede a confirmação de presença. */
-  confirmacao_minutos?: number;
+  confirmacao_minutos: number;
   /** Quantos minutos depois do fim o contato fica protegido das cobranças por silêncio. */
-  protecao_minutos?: number;
+  protecao_minutos: number;
   /** Quantos minutos um pedido não confirmado segura o horário antes de soltá-lo. */
-  validade_do_pedido_minutos?: number;
+  validade_do_pedido_minutos: number;
 }
 
 /** O que vale hoje: o gravado, ou os padrões que a rota e o motor usam quando nada foi gravado. */
@@ -67,78 +64,13 @@ export function prazosEmVigor(settings: Record<string, unknown>): PrazosDaAgenda
   return agendaSettingsSchema.parse(settings.agenda);
 }
 
-/** Os prazos em português, para a resposta e a leitura. */
-export function prazosLidos(p: PrazosDaAgenda): Required<PedidoDePrazos> {
+/** Os prazos em português, para a leitura e o checklist. */
+export function prazosLidos(p: PrazosDaAgenda): PrazosDaAgendaLidos {
   return {
     confirmacao_minutos: p.confirmation_delay_minutes,
     protecao_minutos: p.unknown_protection_minutes,
     validade_do_pedido_minutos: p.pending_expires_after_minutes,
   };
-}
-
-export async function definirPrazosDaAgenda(
-  c: Implantacao,
-  pedido: PedidoDePrazos,
-): Promise<{ desfecho: Desfecho; prazos: Required<PedidoDePrazos>; mudancas: string[] }> {
-  if (
-    pedido.confirmacao_minutos === undefined &&
-    pedido.protecao_minutos === undefined &&
-    pedido.validade_do_pedido_minutos === undefined
-  ) {
-    throw new Recusa(
-      "Informe ao menos um prazo: `confirmacao_minutos`, `protecao_minutos` ou `validade_do_pedido_minutos`. " +
-        "Os que não vierem ficam como estão (veja os atuais em plataforma_ver_configuracao, seção agenda).",
-    );
-  }
-
-  let gravados: PrazosDaAgenda | null = null;
-  let mudancas: string[] = [];
-  const { mudou } = await mudarSettingsDaOrganizacao(c.admin, c.orgId, (settings) => {
-    const atual = prazosEmVigor(settings);
-    const candidato = {
-      confirmation_delay_minutes: pedido.confirmacao_minutos ?? atual.confirmation_delay_minutes,
-      unknown_protection_minutes: pedido.protecao_minutos ?? atual.unknown_protection_minutes,
-      pending_expires_after_minutes: pedido.validade_do_pedido_minutos ?? atual.pending_expires_after_minutes,
-    };
-    // A régua da rota (e a da função do banco, que confere os mesmos limites).
-    const lido = agendaSettingsWriteSchema.safeParse(candidato);
-    if (!lido.success) {
-      throw new Recusa(
-        "Os prazos não fecham: " +
-          lido.error.issues.map((i) => i.message).join("; ") +
-          ". Confirmação e proteção vão de 1 a 10080 minutos (7 dias), a proteção não pode ser menor que a confirmação, " +
-          "e a validade do pedido vai de 15 a 10080. Nada foi gravado.",
-      );
-    }
-    gravados = lido.data;
-    mudancas = (
-      [
-        ["confirmation_delay_minutes", "confirmação"],
-        ["unknown_protection_minutes", "proteção"],
-        ["pending_expires_after_minutes", "validade do pedido"],
-      ] as const
-    )
-      .filter(([k]) => lido.data[k] !== atual[k])
-      .map(([, rotulo]) => rotulo);
-    // Igual ao que vale (gravado ou padrão): nada a gravar.
-    if (mesmoConteudo(atual, lido.data)) return null;
-    return { ...settings, agenda: lido.data };
-  });
-
-  const prazos = (gravados ?? prazosEmVigor({})) as PrazosDaAgenda;
-  if (mudou) {
-    // A mesma linha de `PATCH /api/v1/agenda/configuracao`.
-    void audit({
-      action: "agenda.settings_updated",
-      organizationId: c.orgId,
-      actorUserId: c.autorUserId,
-      requestId: c.requestId,
-      resourceType: "organization",
-      resourceId: c.orgId,
-      metadata: { ...prazos, via: "mcp_plataforma" },
-    });
-  }
-  return { desfecho: mudou ? "atualizou" : "ja_estava", prazos: prazosLidos(prazos), mudancas: mudou ? mudancas : [] };
 }
 
 // ── Os endereços ─────────────────────────────────────────────────────────
