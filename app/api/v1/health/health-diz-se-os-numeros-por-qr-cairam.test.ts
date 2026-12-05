@@ -160,7 +160,7 @@ describe("GET /api/v1/health — o bloco canais", () => {
       motivo: "falha_de_leitura",
     };
 
-    // 400 é o que o PostgREST dá antes da 9178 (coluna que não existe).
+    // 400 é o que o PostgREST dá antes da 9181 (coluna que não existe).
     stubDoBanco(new Response(JSON.stringify({ code: "42703" }), { status: 400 }));
     const comErro = await saude();
     expect(comErro.corpo.data.canais).toEqual(desconhecido);

@@ -1,6 +1,6 @@
 # O WhatsApp por QR: a imagem fixada, a versão viva e o aviso da queda em massa
 
-**Tarefa:** MIA-440 (saída da MIA-438). **Migration:** 9178.
+**Tarefa:** MIA-440 (saída da MIA-438). **Migration:** 9181.
 
 ## O que aconteceu
 
@@ -52,7 +52,7 @@ do WAHA (`src/core/config/NowebEngineConfigService.ts`, tag 2026.10.1):
 
 ## 3. O aviso: números que caem juntos ou ficam em laço sem QR
 
-### O relógio (migration 9178)
+### O relógio (migration 9181)
 
 O `last_status_change_at` do upstream é a idade do status ATUAL. No laço da versão recusada o número
 vai de `STARTING` a `FAILED` e volta, e cada troca reinicia esse carimbo: a idade nunca passa de
@@ -70,7 +70,7 @@ reconciliador do worker, vigia `channel-health`, telas) na mesma instrução, se
 isso nenhum código do upstream foi tocado para manter o relógio: o reconciliador tem a regra de uma
 escrita só por volta (#3695), e um UPDATE a mais nele a quebraria.
 
-Sem preenchimento das linhas antigas: o número que já estava fora antes da 9178 e não mudou de status
+Sem preenchimento das linhas antigas: o número que já estava fora antes da 9181 e não mudou de status
 desde então não tem relógio, e a saúde usa o `last_status_change_at` dele.
 
 ### O bloco `canais` da saúde

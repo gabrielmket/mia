@@ -1,0 +1,1232 @@
+{
+  "ordem_das_secoes": [
+    "request_id",
+    "organization_id",
+    "organization_legal_name",
+    "organization_display_name",
+    "dpo_email",
+    "lei_citada",
+    "messages_completas",
+    "secoes_no_limite",
+    "documento_rotulo",
+    "generated_at",
+    "no_local_footprint",
+    "contact",
+    "consents",
+    "conversations",
+    "messages_count_total",
+    "messages_recent",
+    "leads",
+    "lead_field_proposals",
+    "honorarios_contratos",
+    "honorarios_parcelas",
+    "orders",
+    "activities",
+    "checkpoints",
+    "mcp_pedidos_de_acesso",
+    "mcp_acessos",
+    "appointments",
+    "sales",
+    "proposals",
+    "tasks",
+    "webhook_captures",
+    "audit_log_extract",
+    "reply_drafts",
+    "meeting_deliveries",
+    "ai_runs",
+    "broadcasts_recebidos",
+    "obrigacoes",
+    "assistente_da_mia",
+    "emails_de_marketing",
+    "consentimentos_de_email",
+    "cliques_de_anuncio",
+    "appointment_notices",
+    "voice_calls",
+    "prospecting_candidates",
+    "cases",
+    "case_events",
+    "demandas",
+    "case_chat_messages",
+    "passagens",
+    "avisos_de_caso",
+    "campaign_recipients",
+    "campaign_suppressions",
+    "channel_session_groups",
+    "group_messages_authored",
+    "conversation_drafts",
+    "conversation_notes",
+    "contact_field_proposals",
+    "lead_attachments",
+    "lead_notes",
+    "ai_agent_runs",
+    "tracos_do_turno",
+    "lead_state",
+    "b2b"
+  ],
+  "payload": {
+    "request_id": "req-alfa-1",
+    "organization_id": "00000000-0000-4000-8000-0000000a1fa0",
+    "organization_legal_name": "Academia Alfa Ltda",
+    "organization_display_name": "Academia Alfa",
+    "dpo_email": null,
+    "lei_citada": "LGPD Art. 18, II (Lei nº 13.709/2018)",
+    "messages_completas": [],
+    "secoes_no_limite": [],
+    "documento_rotulo": "CPF",
+    "generated_at": "2026-12-01T12:00:00.000Z",
+    "no_local_footprint": false,
+    "contact": {
+      "id": "00000000-0000-4000-8000-00000000a0a1",
+      "name": "Ana Exemplo",
+      "display_name": "Ana",
+      "address_book_name": null,
+      "zip_code": null,
+      "street": null,
+      "number": null,
+      "complement": null,
+      "district": null,
+      "city": null,
+      "state": null,
+      "email": "ana@exemplo.test",
+      "phone_number": "+5511900000001",
+      "cpf_present": false,
+      "birthdate": null,
+      "is_blocked": false,
+      "is_anonymized": false,
+      "consent": null,
+      "tags": [],
+      "source": null,
+      "source_metadata": null,
+      "cargo": null,
+      "setor": null,
+      "papel_na_empresa": null,
+      "principal_na_empresa": false,
+      "empresa_nome": null,
+      "empresas_vinculadas": [],
+      "social_identity": null,
+      "created_at": "2026-03-01T12:00:00.000Z",
+      "last_activity_at": null,
+      "first_service_at": null,
+      "custom_fields": {},
+      "campos_legiveis": [],
+      "cpf_informado_na_conversa": false
+    },
+    "consents": [],
+    "conversations": [
+      {
+        "id": "00000000-0000-4000-8000-00000000c0c1",
+        "status": null,
+        "channel": null,
+        "last_inbound_at": null,
+        "last_message_at": null,
+        "is_group": false,
+        "created_at": "2026-03-01T12:05:00.000Z"
+      }
+    ],
+    "messages_count_total": 0,
+    "messages_recent": [],
+    "leads": [
+      {
+        "id": "00000000-0000-4000-8000-00000000b0b1",
+        "pipeline_id": null,
+        "stage_id": null,
+        "title": "Plano anual",
+        "status": "open",
+        "value_cents": 120000,
+        "currency": "BRL",
+        "created_at": "2026-03-02T09:00:00.000Z"
+      }
+    ],
+    "lead_field_proposals": [],
+    "honorarios_contratos": [],
+    "honorarios_parcelas": [],
+    "orders": [],
+    "activities": [],
+    "checkpoints": [],
+    "mcp_pedidos_de_acesso": [],
+    "mcp_acessos": [],
+    "appointments": [],
+    "sales": [],
+    "proposals": [],
+    "tasks": [],
+    "webhook_captures": [],
+    "audit_log_extract": [],
+    "reply_drafts": [],
+    "meeting_deliveries": [],
+    "ai_runs": [
+      {
+        "id": "run-1",
+        "status": "completed",
+        "abort_reason": null,
+        "steps_count": 2,
+        "started_at": "2026-03-01T12:06:00.000Z",
+        "completed_at": "2026-03-01T12:06:09.000Z"
+      }
+    ],
+    "broadcasts_recebidos": [],
+    "obrigacoes": [
+      {
+        "id": "ob-1",
+        "nome": "Atestado médico",
+        "categoria": "documento",
+        "lead_id": null,
+        "quem_entrega": "cliente",
+        "recorrencia": "anual",
+        "pedido_em": "2026-03-03T10:00:00.000Z",
+        "prazo_em": "2026-03-10T10:00:00.000Z",
+        "recebido_em": "2026-03-05T10:00:00.000Z",
+        "valido_ate": "2027-03-05",
+        "proxima_em": null,
+        "feita_em": null,
+        "ciclo": 2,
+        "arquivo_nome": "atestado.pdf",
+        "arquivo_mime": "application/pdf",
+        "observacao": "Liberada para musculação",
+        "created_at": "2026-03-03T10:00:00.000Z",
+        "ligado_a": "contato",
+        "ciclos": [
+          {
+            "ciclo": 1,
+            "como": "recebido",
+            "pedido_em": "2025-03-03T10:00:00.000Z",
+            "recebido_em": "2025-03-04T10:00:00.000Z",
+            "valido_ate": "2026-03-04",
+            "proxima_em": null,
+            "feita_em": null,
+            "arquivo_nome": "atestado-2025.pdf",
+            "encerrado_em": "2026-03-05T10:00:00.000Z"
+          }
+        ],
+        "propostas": [
+          {
+            "arquivo_nome": "foto-atestado.jpg",
+            "situacao": "aceita",
+            "created_at": "2026-03-05T09:00:00.000Z",
+            "decidida_em": "2026-03-05T10:00:00.000Z"
+          }
+        ]
+      },
+      {
+        "id": "ob-3",
+        "nome": "Avaliação física",
+        "categoria": "atividade",
+        "lead_id": "00000000-0000-4000-8000-00000000b0b1",
+        "quem_entrega": "equipe",
+        "recorrencia": "mensal",
+        "pedido_em": null,
+        "prazo_em": null,
+        "recebido_em": null,
+        "valido_ate": null,
+        "proxima_em": "2026-04-01T10:00:00.000Z",
+        "feita_em": "2026-03-06T10:00:00.000Z",
+        "ciclo": 1,
+        "arquivo_nome": null,
+        "arquivo_mime": null,
+        "observacao": null,
+        "created_at": "2026-03-03T11:00:00.000Z",
+        "ligado_a": "contato",
+        "ciclos": [
+          {
+            "ciclo": 1,
+            "como": "feito",
+            "pedido_em": null,
+            "recebido_em": null,
+            "valido_ate": null,
+            "proxima_em": null,
+            "feita_em": "2026-02-06T10:00:00.000Z",
+            "arquivo_nome": null,
+            "encerrado_em": "2026-03-06T10:00:00.000Z"
+          }
+        ],
+        "propostas": []
+      },
+      {
+        "id": "ob-2",
+        "nome": "Contrato assinado",
+        "categoria": "documento",
+        "lead_id": "00000000-0000-4000-8000-00000000b0b1",
+        "quem_entrega": "cliente",
+        "recorrencia": "unica",
+        "pedido_em": null,
+        "prazo_em": null,
+        "recebido_em": null,
+        "valido_ate": null,
+        "proxima_em": null,
+        "feita_em": null,
+        "ciclo": 1,
+        "arquivo_nome": null,
+        "arquivo_mime": null,
+        "observacao": null,
+        "created_at": "2026-03-04T10:00:00.000Z",
+        "ligado_a": "negocio",
+        "ciclos": [],
+        "propostas": []
+      }
+    ],
+    "assistente_da_mia": [
+      {
+        "tipo": "pergunta",
+        "texto": "Quem é a Ana Exemplo?",
+        "tela": "/app/contatos",
+        "created_at": "2026-04-10T10:00:00.000Z"
+      },
+      {
+        "tipo": "resposta",
+        "texto": "A Ana Exemplo é aluna do plano anual.",
+        "tela": "/app/contatos",
+        "created_at": "2026-04-10T10:00:03.000Z"
+      }
+    ],
+    "emails_de_marketing": [
+      {
+        "campanha": "Aulão de sábado",
+        "assunto": "Vem treinar com a gente",
+        "email": "ana@exemplo.test",
+        "status": "descadastrado",
+        "motivo": null,
+        "enviado_em": "2026-05-01T10:00:00.000Z",
+        "entregue_em": "2026-05-01T10:00:04.000Z",
+        "rejeitado_em": null,
+        "rejeicao_tipo": null,
+        "reclamacao_em": null,
+        "primeira_abertura_em": null,
+        "aberturas": 0,
+        "descadastrado_em": "2026-05-02T08:00:00.000Z",
+        "cliques": [
+          {
+            "url": "https://academia-alfa.test/matricula",
+            "clicado_em": "2026-05-01T12:00:00.000Z"
+          }
+        ]
+      },
+      {
+        "campanha": "Volta às aulas",
+        "assunto": "Sua matrícula com desconto",
+        "email": "ana@exemplo.test",
+        "status": "entregue",
+        "motivo": null,
+        "enviado_em": "2026-04-01T10:00:00.000Z",
+        "entregue_em": "2026-04-01T10:00:05.000Z",
+        "rejeitado_em": null,
+        "rejeicao_tipo": null,
+        "reclamacao_em": null,
+        "primeira_abertura_em": "2026-04-01T11:00:00.000Z",
+        "aberturas": 3,
+        "descadastrado_em": null,
+        "cliques": [
+          {
+            "url": "https://academia-alfa.test/matricula",
+            "clicado_em": "2026-04-01T11:01:00.000Z"
+          }
+        ]
+      }
+    ],
+    "consentimentos_de_email": [
+      {
+        "tipo": "aceite",
+        "ocorrido_em": "2026-03-01T12:10:00.000Z",
+        "origem": "formulario",
+        "versao_do_texto": "v1",
+        "texto_aceito": "Quero receber novidades",
+        "aceitou_medicao": true,
+        "evidencia": "ip:203.0.113.10",
+        "registrado_pelo": "titular"
+      },
+      {
+        "tipo": "recusa",
+        "ocorrido_em": "2026-05-02T08:00:00.000Z",
+        "origem": "link_descadastro",
+        "versao_do_texto": null,
+        "texto_aceito": null,
+        "aceitou_medicao": null,
+        "evidencia": null,
+        "registrado_pelo": "titular"
+      }
+    ],
+    "cliques_de_anuncio": [],
+    "appointment_notices": [],
+    "voice_calls": [],
+    "prospecting_candidates": [],
+    "cases": [],
+    "case_events": [],
+    "demandas": [],
+    "case_chat_messages": [],
+    "passagens": [],
+    "avisos_de_caso": [],
+    "campaign_recipients": [],
+    "campaign_suppressions": [],
+    "channel_session_groups": [],
+    "group_messages_authored": [],
+    "conversation_drafts": [],
+    "conversation_notes": [],
+    "contact_field_proposals": [],
+    "lead_attachments": [],
+    "lead_notes": [],
+    "ai_agent_runs": [
+      {
+        "id": "run-1",
+        "tool_calls": [],
+        "created_at": "2026-03-01T12:06:00.000Z"
+      }
+    ],
+    "tracos_do_turno": [
+      {
+        "id": "tr-1",
+        "created_at": "2026-03-01T12:06:00.000Z",
+        "agent_id": "ag-1",
+        "model": "modelo-ficticio",
+        "status": "ok",
+        "abort_reason": null,
+        "error_message": null,
+        "messages_sent": 2,
+        "ferramentas": [
+          {
+            "nome": "crm_buscar",
+            "erro": null
+          }
+        ]
+      },
+      {
+        "id": "tr-2",
+        "created_at": "2026-03-01T12:01:00.000Z",
+        "agent_id": "ag-1",
+        "model": "modelo-ficticio",
+        "status": "erro",
+        "abort_reason": "timeout",
+        "error_message": "tempo esgotado",
+        "messages_sent": 0,
+        "ferramentas": []
+      }
+    ],
+    "lead_state": []
+  },
+  "copia_do_titular_br": {
+    "request_id": "req-alfa-1",
+    "organization_id": "00000000-0000-4000-8000-0000000a1fa0",
+    "organization_legal_name": "Academia Alfa Ltda",
+    "organization_display_name": "Academia Alfa",
+    "dpo_email": null,
+    "lei_citada": "LGPD Art. 18, II (Lei nº 13.709/2018)",
+    "messages_completas": [],
+    "secoes_no_limite": [],
+    "documento_rotulo": "CPF",
+    "generated_at": "2026-12-01T12:00:00.000Z",
+    "no_local_footprint": false,
+    "contact": {
+      "name": "Ana Exemplo",
+      "display_name": "Ana",
+      "address_book_name": null,
+      "zip_code": null,
+      "street": null,
+      "number": null,
+      "complement": null,
+      "district": null,
+      "city": null,
+      "state": null,
+      "email": "ana@exemplo.test",
+      "phone_number": "+5511900000001",
+      "cpf_present": false,
+      "birthdate": null,
+      "is_blocked": false,
+      "is_anonymized": false,
+      "consent": null,
+      "tags": [],
+      "source": null,
+      "source_metadata": null,
+      "cargo": null,
+      "setor": null,
+      "papel_na_empresa": null,
+      "principal_na_empresa": false,
+      "empresa_nome": null,
+      "empresas_vinculadas": [],
+      "social_identity": null,
+      "created_at": "2026-03-01T12:00:00.000Z",
+      "last_activity_at": null,
+      "first_service_at": null,
+      "custom_fields": {},
+      "campos_legiveis": [],
+      "cpf_informado_na_conversa": false
+    },
+    "consents": [],
+    "conversations": [
+      {
+        "status": null,
+        "channel": null,
+        "last_inbound_at": null,
+        "last_message_at": null,
+        "is_group": false,
+        "created_at": "2026-03-01T12:05:00.000Z"
+      }
+    ],
+    "messages_count_total": 0,
+    "messages_recent": [],
+    "leads": [
+      {
+        "title": "Plano anual",
+        "status": "open",
+        "value_cents": 120000,
+        "currency": "BRL",
+        "created_at": "2026-03-02T09:00:00.000Z"
+      }
+    ],
+    "lead_field_proposals": [],
+    "honorarios_contratos": [],
+    "honorarios_parcelas": [],
+    "orders": [],
+    "activities": [],
+    "checkpoints": [],
+    "mcp_pedidos_de_acesso": [],
+    "mcp_acessos": [],
+    "appointments": [],
+    "sales": [],
+    "proposals": [],
+    "tasks": [],
+    "webhook_captures": [],
+    "audit_log_extract": [],
+    "reply_drafts": [],
+    "meeting_deliveries": [],
+    "ai_runs": [
+      {
+        "status": "completed",
+        "steps_count": 2,
+        "started_at": "2026-03-01T12:06:00.000Z",
+        "completed_at": "2026-03-01T12:06:09.000Z"
+      }
+    ],
+    "broadcasts_recebidos": [],
+    "obrigacoes": [
+      {
+        "nome": "Atestado médico",
+        "categoria": "documento",
+        "quem_entrega": "cliente",
+        "recorrencia": "anual",
+        "pedido_em": "2026-03-03T10:00:00.000Z",
+        "prazo_em": "2026-03-10T10:00:00.000Z",
+        "recebido_em": "2026-03-05T10:00:00.000Z",
+        "valido_ate": "2027-03-05",
+        "proxima_em": null,
+        "feita_em": null,
+        "ciclo": 2,
+        "arquivo_nome": "atestado.pdf",
+        "arquivo_mime": "application/pdf",
+        "created_at": "2026-03-03T10:00:00.000Z",
+        "ligado_a": "contato",
+        "ciclos": [
+          {
+            "ciclo": 1,
+            "como": "recebido",
+            "pedido_em": "2025-03-03T10:00:00.000Z",
+            "recebido_em": "2025-03-04T10:00:00.000Z",
+            "valido_ate": "2026-03-04",
+            "proxima_em": null,
+            "feita_em": null,
+            "arquivo_nome": "atestado-2025.pdf",
+            "encerrado_em": "2026-03-05T10:00:00.000Z"
+          }
+        ],
+        "propostas": [
+          {
+            "arquivo_nome": "foto-atestado.jpg",
+            "situacao": "aceita",
+            "created_at": "2026-03-05T09:00:00.000Z",
+            "decidida_em": "2026-03-05T10:00:00.000Z"
+          }
+        ]
+      },
+      {
+        "nome": "Avaliação física",
+        "categoria": "atividade",
+        "quem_entrega": "equipe",
+        "recorrencia": "mensal",
+        "pedido_em": null,
+        "prazo_em": null,
+        "recebido_em": null,
+        "valido_ate": null,
+        "proxima_em": "2026-04-01T10:00:00.000Z",
+        "feita_em": "2026-03-06T10:00:00.000Z",
+        "ciclo": 1,
+        "arquivo_nome": null,
+        "arquivo_mime": null,
+        "created_at": "2026-03-03T11:00:00.000Z",
+        "ligado_a": "contato",
+        "ciclos": [
+          {
+            "ciclo": 1,
+            "como": "feito",
+            "pedido_em": null,
+            "recebido_em": null,
+            "valido_ate": null,
+            "proxima_em": null,
+            "feita_em": "2026-02-06T10:00:00.000Z",
+            "arquivo_nome": null,
+            "encerrado_em": "2026-03-06T10:00:00.000Z"
+          }
+        ],
+        "propostas": []
+      },
+      {
+        "nome": "Contrato assinado",
+        "categoria": "documento",
+        "quem_entrega": "cliente",
+        "recorrencia": "unica",
+        "pedido_em": null,
+        "prazo_em": null,
+        "recebido_em": null,
+        "valido_ate": null,
+        "proxima_em": null,
+        "feita_em": null,
+        "ciclo": 1,
+        "arquivo_nome": null,
+        "arquivo_mime": null,
+        "created_at": "2026-03-04T10:00:00.000Z",
+        "ligado_a": "negocio",
+        "ciclos": [],
+        "propostas": []
+      }
+    ],
+    "emails_de_marketing": [
+      {
+        "campanha": "Aulão de sábado",
+        "assunto": "Vem treinar com a gente",
+        "email": "ana@exemplo.test",
+        "status": "descadastrado",
+        "motivo": null,
+        "enviado_em": "2026-05-01T10:00:00.000Z",
+        "entregue_em": "2026-05-01T10:00:04.000Z",
+        "rejeitado_em": null,
+        "rejeicao_tipo": null,
+        "reclamacao_em": null,
+        "primeira_abertura_em": null,
+        "aberturas": 0,
+        "descadastrado_em": "2026-05-02T08:00:00.000Z",
+        "cliques": [
+          {
+            "url": "https://academia-alfa.test/matricula",
+            "clicado_em": "2026-05-01T12:00:00.000Z"
+          }
+        ]
+      },
+      {
+        "campanha": "Volta às aulas",
+        "assunto": "Sua matrícula com desconto",
+        "email": "ana@exemplo.test",
+        "status": "entregue",
+        "motivo": null,
+        "enviado_em": "2026-04-01T10:00:00.000Z",
+        "entregue_em": "2026-04-01T10:00:05.000Z",
+        "rejeitado_em": null,
+        "rejeicao_tipo": null,
+        "reclamacao_em": null,
+        "primeira_abertura_em": "2026-04-01T11:00:00.000Z",
+        "aberturas": 3,
+        "descadastrado_em": null,
+        "cliques": [
+          {
+            "url": "https://academia-alfa.test/matricula",
+            "clicado_em": "2026-04-01T11:01:00.000Z"
+          }
+        ]
+      }
+    ],
+    "consentimentos_de_email": [
+      {
+        "tipo": "aceite",
+        "ocorrido_em": "2026-03-01T12:10:00.000Z",
+        "origem": "formulario",
+        "versao_do_texto": "v1",
+        "texto_aceito": "Quero receber novidades",
+        "aceitou_medicao": true,
+        "evidencia": "ip:203.0.113.10",
+        "registrado_pelo": "titular"
+      },
+      {
+        "tipo": "recusa",
+        "ocorrido_em": "2026-05-02T08:00:00.000Z",
+        "origem": "link_descadastro",
+        "versao_do_texto": null,
+        "texto_aceito": null,
+        "aceitou_medicao": null,
+        "evidencia": null,
+        "registrado_pelo": "titular"
+      }
+    ],
+    "cliques_de_anuncio": [],
+    "voice_calls": [],
+    "prospecting_candidates": [],
+    "cases": [],
+    "case_events": [],
+    "demandas": [],
+    "passagens": [],
+    "avisos_de_caso": [],
+    "campaign_recipients": [],
+    "campaign_suppressions": [],
+    "channel_session_groups": [],
+    "group_messages_authored": [],
+    "conversation_drafts": [],
+    "contact_field_proposals": [],
+    "lead_attachments": [],
+    "lead_notes": [],
+    "ai_agent_runs": [
+      {
+        "tool_calls": [],
+        "created_at": "2026-03-01T12:06:00.000Z"
+      }
+    ],
+    "tracos_do_turno": [
+      {
+        "created_at": "2026-03-01T12:06:00.000Z",
+        "model": "modelo-ficticio",
+        "status": "ok",
+        "abort_reason": null,
+        "error_message": null,
+        "messages_sent": 2,
+        "ferramentas": [
+          {
+            "nome": "crm_buscar",
+            "erro": null
+          }
+        ]
+      },
+      {
+        "created_at": "2026-03-01T12:01:00.000Z",
+        "model": "modelo-ficticio",
+        "status": "erro",
+        "abort_reason": "timeout",
+        "error_message": "tempo esgotado",
+        "messages_sent": 0,
+        "ferramentas": []
+      }
+    ],
+    "lead_state": []
+  },
+  "copia_do_titular_pt": {
+    "request_id": "req-alfa-1",
+    "organization_id": "00000000-0000-4000-8000-0000000a1fa0",
+    "organization_legal_name": "Academia Alfa Ltda",
+    "organization_display_name": "Academia Alfa",
+    "dpo_email": null,
+    "lei_citada": "LGPD Art. 18, II (Lei nº 13.709/2018)",
+    "messages_completas": [],
+    "secoes_no_limite": [],
+    "documento_rotulo": "CPF",
+    "generated_at": "2026-12-01T12:00:00.000Z",
+    "no_local_footprint": false,
+    "contact": {
+      "name": "Ana Exemplo",
+      "display_name": "Ana",
+      "address_book_name": null,
+      "zip_code": null,
+      "street": null,
+      "number": null,
+      "complement": null,
+      "district": null,
+      "city": null,
+      "state": null,
+      "email": "ana@exemplo.test",
+      "phone_number": "+5511900000001",
+      "cpf_present": false,
+      "birthdate": null,
+      "is_blocked": false,
+      "is_anonymized": false,
+      "consent": null,
+      "tags": [],
+      "source": null,
+      "source_metadata": null,
+      "cargo": null,
+      "setor": null,
+      "papel_na_empresa": null,
+      "principal_na_empresa": false,
+      "empresa_nome": null,
+      "empresas_vinculadas": [],
+      "social_identity": null,
+      "created_at": "2026-03-01T12:00:00.000Z",
+      "last_activity_at": null,
+      "first_service_at": null,
+      "custom_fields": {},
+      "campos_legiveis": [],
+      "cpf_informado_na_conversa": false
+    },
+    "consents": [],
+    "conversations": [
+      {
+        "status": null,
+        "channel": null,
+        "last_inbound_at": null,
+        "last_message_at": null,
+        "is_group": false,
+        "created_at": "2026-03-01T12:05:00.000Z"
+      }
+    ],
+    "messages_count_total": 0,
+    "messages_recent": [],
+    "leads": [
+      {
+        "title": "Plano anual",
+        "status": "open",
+        "value_cents": 120000,
+        "currency": "BRL",
+        "created_at": "2026-03-02T09:00:00.000Z"
+      }
+    ],
+    "lead_field_proposals": [],
+    "honorarios_contratos": [],
+    "honorarios_parcelas": [],
+    "orders": [],
+    "activities": [],
+    "checkpoints": [],
+    "mcp_pedidos_de_acesso": [],
+    "mcp_acessos": [],
+    "appointments": [],
+    "sales": [],
+    "proposals": [],
+    "tasks": [],
+    "webhook_captures": [],
+    "audit_log_extract": [],
+    "reply_drafts": [],
+    "meeting_deliveries": [],
+    "ai_runs": [
+      {
+        "status": "completed",
+        "steps_count": 2,
+        "started_at": "2026-03-01T12:06:00.000Z",
+        "completed_at": "2026-03-01T12:06:09.000Z"
+      }
+    ],
+    "broadcasts_recebidos": [],
+    "obrigacoes": [
+      {
+        "nome": "Atestado médico",
+        "categoria": "documento",
+        "quem_entrega": "cliente",
+        "recorrencia": "anual",
+        "pedido_em": "2026-03-03T10:00:00.000Z",
+        "prazo_em": "2026-03-10T10:00:00.000Z",
+        "recebido_em": "2026-03-05T10:00:00.000Z",
+        "valido_ate": "2027-03-05",
+        "proxima_em": null,
+        "feita_em": null,
+        "ciclo": 2,
+        "arquivo_nome": "atestado.pdf",
+        "arquivo_mime": "application/pdf",
+        "created_at": "2026-03-03T10:00:00.000Z",
+        "ligado_a": "contato",
+        "ciclos": [
+          {
+            "ciclo": 1,
+            "como": "recebido",
+            "pedido_em": "2025-03-03T10:00:00.000Z",
+            "recebido_em": "2025-03-04T10:00:00.000Z",
+            "valido_ate": "2026-03-04",
+            "proxima_em": null,
+            "feita_em": null,
+            "arquivo_nome": "atestado-2025.pdf",
+            "encerrado_em": "2026-03-05T10:00:00.000Z"
+          }
+        ],
+        "propostas": [
+          {
+            "arquivo_nome": "foto-atestado.jpg",
+            "situacao": "aceita",
+            "created_at": "2026-03-05T09:00:00.000Z",
+            "decidida_em": "2026-03-05T10:00:00.000Z"
+          }
+        ]
+      },
+      {
+        "nome": "Avaliação física",
+        "categoria": "atividade",
+        "quem_entrega": "equipe",
+        "recorrencia": "mensal",
+        "pedido_em": null,
+        "prazo_em": null,
+        "recebido_em": null,
+        "valido_ate": null,
+        "proxima_em": "2026-04-01T10:00:00.000Z",
+        "feita_em": "2026-03-06T10:00:00.000Z",
+        "ciclo": 1,
+        "arquivo_nome": null,
+        "arquivo_mime": null,
+        "created_at": "2026-03-03T11:00:00.000Z",
+        "ligado_a": "contato",
+        "ciclos": [
+          {
+            "ciclo": 1,
+            "como": "feito",
+            "pedido_em": null,
+            "recebido_em": null,
+            "valido_ate": null,
+            "proxima_em": null,
+            "feita_em": "2026-02-06T10:00:00.000Z",
+            "arquivo_nome": null,
+            "encerrado_em": "2026-03-06T10:00:00.000Z"
+          }
+        ],
+        "propostas": []
+      },
+      {
+        "nome": "Contrato assinado",
+        "categoria": "documento",
+        "quem_entrega": "cliente",
+        "recorrencia": "unica",
+        "pedido_em": null,
+        "prazo_em": null,
+        "recebido_em": null,
+        "valido_ate": null,
+        "proxima_em": null,
+        "feita_em": null,
+        "ciclo": 1,
+        "arquivo_nome": null,
+        "arquivo_mime": null,
+        "created_at": "2026-03-04T10:00:00.000Z",
+        "ligado_a": "negocio",
+        "ciclos": [],
+        "propostas": []
+      }
+    ],
+    "emails_de_marketing": [
+      {
+        "campanha": "Aulão de sábado",
+        "assunto": "Vem treinar com a gente",
+        "email": "ana@exemplo.test",
+        "status": "descadastrado",
+        "motivo": null,
+        "enviado_em": "2026-05-01T10:00:00.000Z",
+        "entregue_em": "2026-05-01T10:00:04.000Z",
+        "rejeitado_em": null,
+        "rejeicao_tipo": null,
+        "reclamacao_em": null,
+        "primeira_abertura_em": null,
+        "aberturas": 0,
+        "descadastrado_em": "2026-05-02T08:00:00.000Z",
+        "cliques": [
+          {
+            "url": "https://academia-alfa.test/matricula",
+            "clicado_em": "2026-05-01T12:00:00.000Z"
+          }
+        ]
+      },
+      {
+        "campanha": "Volta às aulas",
+        "assunto": "Sua matrícula com desconto",
+        "email": "ana@exemplo.test",
+        "status": "entregue",
+        "motivo": null,
+        "enviado_em": "2026-04-01T10:00:00.000Z",
+        "entregue_em": "2026-04-01T10:00:05.000Z",
+        "rejeitado_em": null,
+        "rejeicao_tipo": null,
+        "reclamacao_em": null,
+        "primeira_abertura_em": "2026-04-01T11:00:00.000Z",
+        "aberturas": 3,
+        "descadastrado_em": null,
+        "cliques": [
+          {
+            "url": "https://academia-alfa.test/matricula",
+            "clicado_em": "2026-04-01T11:01:00.000Z"
+          }
+        ]
+      }
+    ],
+    "consentimentos_de_email": [
+      {
+        "tipo": "aceite",
+        "ocorrido_em": "2026-03-01T12:10:00.000Z",
+        "origem": "formulario",
+        "versao_do_texto": "v1",
+        "texto_aceito": "Quero receber novidades",
+        "aceitou_medicao": true,
+        "evidencia": "ip:203.0.113.10",
+        "registrado_pelo": "titular"
+      },
+      {
+        "tipo": "recusa",
+        "ocorrido_em": "2026-05-02T08:00:00.000Z",
+        "origem": "link_descadastro",
+        "versao_do_texto": null,
+        "texto_aceito": null,
+        "aceitou_medicao": null,
+        "evidencia": null,
+        "registrado_pelo": "titular"
+      }
+    ],
+    "cliques_de_anuncio": [],
+    "voice_calls": [],
+    "prospecting_candidates": [],
+    "cases": [],
+    "case_events": [],
+    "demandas": [],
+    "passagens": [],
+    "avisos_de_caso": [],
+    "campaign_recipients": [],
+    "campaign_suppressions": [],
+    "channel_session_groups": [],
+    "group_messages_authored": [],
+    "conversation_drafts": [],
+    "contact_field_proposals": [],
+    "lead_attachments": [],
+    "lead_notes": [],
+    "ai_agent_runs": [
+      {
+        "tool_calls": [],
+        "created_at": "2026-03-01T12:06:00.000Z"
+      }
+    ],
+    "tracos_do_turno": [
+      {
+        "created_at": "2026-03-01T12:06:00.000Z",
+        "model": "modelo-ficticio",
+        "status": "ok",
+        "abort_reason": null,
+        "error_message": null,
+        "messages_sent": 2,
+        "ferramentas": [
+          {
+            "nome": "crm_buscar",
+            "erro": null
+          }
+        ]
+      },
+      {
+        "created_at": "2026-03-01T12:01:00.000Z",
+        "model": "modelo-ficticio",
+        "status": "erro",
+        "abort_reason": "timeout",
+        "error_message": "tempo esgotado",
+        "messages_sent": 0,
+        "ferramentas": []
+      }
+    ],
+    "lead_state": [],
+    "conversation_notes": []
+  },
+  "parceiro": {
+    "gerado_em": "2026-12-01T12:00:00.000Z",
+    "parceiro": {
+      "nome": "Bruno Parceiro",
+      "tipo_documento": "cpf",
+      "documento": "000.000.000-00",
+      "email": "bruno@parceiro.test",
+      "chave_pix": "bruno@parceiro.test",
+      "comissao_pct": 20,
+      "comissao_meses": 12,
+      "comissao_setup_pct": 10,
+      "ativo": true,
+      "anonimizado_em": null,
+      "cadastrado_em": "2026-01-05T10:00:00.000Z"
+    },
+    "cupons": [
+      {
+        "codigo": "BRUNO20",
+        "beneficio": "desconto",
+        "valor": 20,
+        "meses": 3,
+        "setup_tipo": null,
+        "setup_valor": null,
+        "vale_ate": null,
+        "comissao_pct": 20,
+        "ativo": true,
+        "created_at": "2026-01-06T10:00:00.000Z"
+      }
+    ],
+    "clientes": [
+      {
+        "empresa": "Estúdio Beta",
+        "cupom": "BRUNO20",
+        "entrou_em": "2026-02-01T10:00:00.000Z",
+        "plano": "Essencial"
+      }
+    ],
+    "comissoes": [
+      {
+        "tipo": "mensalidade",
+        "pago_em": "2026-03-01",
+        "competencia": "2026-03",
+        "valor_pago_cents": 19900,
+        "aliquota_pct": 6,
+        "imposto_cents": 1194,
+        "taxa_cents": 199,
+        "liquido_cents": 18507,
+        "comissao_pct": 20,
+        "comissao_cents": 3701,
+        "empresa": "Estúdio Beta"
+      },
+      {
+        "tipo": "ajuste",
+        "pago_em": "2026-03-15",
+        "competencia": "2026-03",
+        "valor_pago_cents": 0,
+        "aliquota_pct": 0,
+        "imposto_cents": 0,
+        "taxa_cents": 0,
+        "liquido_cents": 0,
+        "comissao_pct": 0,
+        "comissao_cents": -100,
+        "empresa": null
+      }
+    ],
+    "repasses": [
+      {
+        "competencia": "2026-03",
+        "total_cents": 3601,
+        "fechado_em": "2026-04-01T10:00:00.000Z",
+        "extrato_enviado_em": "2026-04-02T10:00:00.000Z",
+        "anexo_nome": "nota-2026-03.pdf",
+        "anexo_em": "2026-04-03T10:00:00.000Z",
+        "pago_em": "2026-04-05T10:00:00.000Z",
+        "anexo_link": "https://armazem.test/mia-repasses/parceiros/p1/2026-03.pdf?validade=86400"
+      },
+      {
+        "competencia": "2026-04",
+        "total_cents": 0,
+        "fechado_em": null,
+        "extrato_enviado_em": null,
+        "anexo_nome": null,
+        "anexo_em": null,
+        "pago_em": null,
+        "anexo_link": null
+      }
+    ]
+  },
+  "dados_de_cobranca": {
+    "gerado_em": "2026-12-01T12:00:00.000Z",
+    "empresa": {
+      "nome": "Academia Alfa",
+      "razao_social": "Academia Alfa Ltda",
+      "cnpj_no_cadastro": "00.000.000/0001-00",
+      "criada_em": "2026-01-10T10:00:00.000Z"
+    },
+    "dados_fiscais": {
+      "tipo": "pj",
+      "documento": "00.000.000/0001-00",
+      "razao_social": "Academia Alfa Ltda",
+      "cep": "01000-000",
+      "logradouro": "Rua Exemplo",
+      "numero": "10",
+      "complemento": null,
+      "bairro": "Centro",
+      "cidade": "São Paulo",
+      "uf": "SP",
+      "inscricao_municipal": null,
+      "inscricao_estadual": null,
+      "telefone": "+5511900000002",
+      "gravados_em": "2026-01-10T10:00:00.000Z",
+      "mudaram_em": "2026-01-11T10:00:00.000Z"
+    },
+    "pagamento_do_inicio": {
+      "modo": "cartao",
+      "situacao": "pago",
+      "forma": "cartao",
+      "valor_cents": 19900,
+      "primeira_cobranca_em": "2026-01-10",
+      "vence_em": "2026-01-10",
+      "cartao_final": "4242",
+      "cartao_bandeira": "visa",
+      "cartao_recusas": 0,
+      "cartao_recusado_em": null,
+      "cartao_recorrente": true,
+      "gerada_em": "2026-01-10T10:00:00.000Z",
+      "pago_em": "2026-01-10T10:01:00.000Z",
+      "forma_paga": "cartao",
+      "lembrete_enviado_em": null,
+      "desde": "2026-01-10T10:00:00.000Z"
+    },
+    "cartao_das_mensalidades": {
+      "cartao_final": "4242",
+      "cartao_bandeira": "visa",
+      "trocado_em": null
+    },
+    "compartilhado_com_o_asaas": {
+      "dados_fiscais_enviados_em": "2026-01-11T10:00:00.000Z",
+      "nota_fiscal_pedida_em": "2026-01-12T10:00:00.000Z"
+    }
+  },
+  "consultas": {
+    "titular": [
+      "organizations | from | select([\"legal_name, display_name, dpo_email, country, timezone, settings\"]) | eq([\"id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | maybeSingle",
+      "contacts | from | select([\"id, name, display_name, address_book_name, zip_code, street, number, complement, district, city, state, email, phone_number, wa_lid, cpf_encrypted, birthdate, is_blocked, is_anonymized, consent, tags, source, source_metadata, custom_fields, cargo, setor, papel_na_empresa, principal_na_empresa, empresa_id, person_id, social_identity, created_at, last_activity_at, first_service_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | maybeSingle",
+      "followup_enrollments | from | select([\"version_id\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"started_at\",{\"ascending\":false}]) | limit([50])",
+      "contact_phones | from | select([\"phone_number, tipo, whatsapp, rotulo, origem, wa_lid, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":true}])",
+      "contact_identities | from | select([\"canal, identificador, criado_em\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"criado_em\",{\"ascending\":true}])",
+      "conversations | from | select([\"id, status, channel, last_inbound_at, last_message_at, is_group, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"last_message_at\",{\"ascending\":false,\"nullsFirst\":false}]) | limit([500])",
+      "messages | from | select([\"id\",{\"count\":\"exact\",\"head\":true}]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"])",
+      "messages | from | select([\"id, conversation_id, direction, type, status, body, media_url, media_derived_text, sent_at, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":false}]) | limit([100])",
+      "messages | from | select([\"id, conversation_id, direction, type, status, body, media_url, media_derived_text, sent_at, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":false}]) | range([0,499])",
+      "crm_leads | from | select([\"id, pipeline_id, stage_id, title, status, value_cents, currency, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":false}]) | limit([200])",
+      "crm_lead_attachments | from | select([\"id, lead_id, field_key, file_name, mime_type, file_size, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | in([\"lead_id\",[\"00000000-0000-4000-8000-00000000b0b1\"]]) | order([\"created_at\",{\"ascending\":true}]) | limit([500])",
+      "lead_field_proposals | from | select([\"id, lead_id, campo, valor_proposto, valor_anterior, trecho, attachment_id, status, proposed_at, expires_at, decided_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | in([\"lead_id\",[\"00000000-0000-4000-8000-00000000b0b1\"]]) | order([\"proposed_at\",{\"ascending\":false}]) | limit([500])",
+      "honorarios_contratos | from | select([\"id, lead_id, modelo, valor_fixo_cents, percentual_exito, repasse_advogado_pct, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | in([\"lead_id\",[\"00000000-0000-4000-8000-00000000b0b1\"]])",
+      "modulos_instalados | from | select([\"modulo\"]) | eq([\"modulo\",\"cadencias\"]) | maybeSingle",
+      "modulos_instalados | from | select([\"modulo\"]) | eq([\"modulo\",\"amigo\"]) | maybeSingle",
+      "orders | from | select([\"id, external_id, external_provider, status, total_cents, currency, ordered_at, contact_id, customer_external_id\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | order([\"ordered_at\",{\"ascending\":false,\"nullsFirst\":false}]) | limit([500]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"])",
+      "crm_lead_activities | from | select([\"id, lead_id, type, source_module, performed_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"performed_at\",{\"ascending\":false}]) | limit([500])",
+      "lead_checkpoints | from | select([\"id, rolling_summary, commitments, objections, next_action, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":false}]) | limit([500])",
+      "mcp_oauth_pedidos | from | select([\"servidor_id, escopos, created_at, expira_em, usado_em\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":false}]) | limit([500])",
+      "contato_mcp_credenciais | from | select([\"servidor_id, escopos, criado_em, ultimo_uso_em, revogado_em\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | limit([500])",
+      "calendar_appointments | from | select([\"id, title, description, notes, location_details, cancellation_reason, starts_at, ends_at, time_zone, status, google_base_projection, google_conflict, google_pending_write, meeting_url, meeting_state\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"starts_at\",{\"ascending\":false}]) | limit([500])",
+      "calendar_waitlist | from | select([\"id, event_type_id, status, urgencia, janelas, antecedencia_minima_horas, valido_ate, consentimento_em, consentimento_origem, oferta_appointment_id, oferta_expira_em, ofertada_em, observacoes, created_by_kind, created_at, updated_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":false}]) | limit([500])",
+      "sales | from | select([\"id, number, status, total_cents, currency, notes, cancel_reason, reverse_reason, finalized_at, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":false}]) | limit([500])",
+      "crm_proposals | from | select([\"id, numero, ano, titulo, status, total_cents, moeda, valid_until, sent_at, decided_at, destinatario_nome, resumo_comercial, pdf_path, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":false}]) | limit([500])",
+      "contacts | from | select([\"person_id\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | maybeSingle",
+      "import_rows | from | select([\"id, batch_id, row_number, status, raw_data, normalized_data, error, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | or([\"contact_id.eq.00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":false}]) | limit([500])",
+      "crm_tasks | from | select([\"id, title, description, due_date, status, priority\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"due_date\",{\"ascending\":false}]) | limit([500])",
+      "mensagens_agendadas | from | select([\"id, title, body, scheduled_at, status, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"scheduled_at\",{\"ascending\":false}]) | limit([500])",
+      "vendas_registradas | from | select([\"id, lead_id, valor_cents, currency, data, tags, observacao, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"data\",{\"ascending\":false}]) | limit([500])",
+      "voice_calls | from | select([\"id, direction, peer_phone, status, end_reason, started_at, answered_at, ended_at, duration_ms\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"started_at\",{\"ascending\":false}]) | limit([500])",
+      "broadcast_recipients | from | select([\"id, broadcast_id, phone_e164, status, erro, enviado_em, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":false}]) | limit([500])",
+      "mia_assistente_citacoes | from | select([\"mensagem_id\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | limit([500])",
+      "mia_assistente_mensagens | from | select([\"tipo, texto, tela, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | in([\"id\",[\"am-2\",\"am-1\"]]) | order([\"created_at\",{\"ascending\":true}])",
+      "mia_obrigacoes | from | select([\"id, nome, categoria, lead_id, contact_id, quem_entrega, recorrencia, pedido_em, prazo_em, recebido_em, valido_ate, proxima_em, feita_em, ciclo, arquivo_nome, arquivo_mime, observacao, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":true}]) | limit([500])",
+      "mia_obrigacoes | from | select([\"id, nome, categoria, lead_id, contact_id, quem_entrega, recorrencia, pedido_em, prazo_em, recebido_em, valido_ate, proxima_em, feita_em, ciclo, arquivo_nome, arquivo_mime, observacao, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | in([\"lead_id\",[\"00000000-0000-4000-8000-00000000b0b1\"]]) | limit([500])",
+      "mia_obrigacoes_ciclos | from | select([\"obrigacao_id, ciclo, como, pedido_em, recebido_em, valido_ate, proxima_em, feita_em, arquivo_nome, encerrado_em\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | in([\"obrigacao_id\",[\"ob-1\",\"ob-3\",\"ob-2\"]]) | order([\"ciclo\",{\"ascending\":true}])",
+      "mia_obrigacoes_propostas | from | select([\"obrigacao_id, arquivo_nome, situacao, created_at, decidida_em\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":true}]) | limit([500])",
+      "mia_email_destinatarios | from | select([\"id, campanha_id, email, status, motivo, enviado_em, entregue_em, rejeitado_em, rejeicao_tipo, reclamacao_em, primeira_abertura_em, aberturas, descadastrado_em, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":false}]) | limit([500])",
+      "mia_email_campanhas | from | select([\"id, nome, assunto\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | in([\"id\",[\"camp-2\",\"camp-1\"]])",
+      "mia_email_cliques | from | select([\"destinatario_id, link_id, clicado_em\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"robo\",false]) | in([\"destinatario_id\",[\"env-2\",\"env-1\"]]) | limit([1000])",
+      "mia_email_links | from | select([\"id, url\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | in([\"id\",[\"lnk-1\"]])",
+      "mia_email_consentimentos | from | select([\"tipo, ocorrido_em, origem, versao_do_texto, texto_aceito, aceitou_medicao, evidencia, registrado_pelo\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"ocorrido_em\",{\"ascending\":true}]) | limit([500])",
+      "google_ads_click_refs | from | select([\"id, gclid, query_raw, created_at, matched_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":false}]) | limit([500])",
+      "meta_ads_click_refs | from | select([\"id, utm, query_raw, created_at, matched_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":false}]) | limit([500])",
+      "campaign_recipients | from | select([\"id, campaign_id, status, eligibility_status, exclusion_reason, rendered_body, sent_at, delivered_at, read_at, replied_at, opted_out_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":false}]) | limit([500])",
+      "campaign_suppressions | from | select([\"id, address_tail, reason, source, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":false}]) | limit([100])",
+      "channel_session_groups | from | select([\"id, group_chat_id, subject, enabled, enabled_at, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":false}]) | limit([500])",
+      "messages | from | select([\"id, conversation_id, direction, type, status, body, media_url, media_derived_text, sent_at, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | in([\"metadata->group_sender->>phone\",[\"+5511900000001\"]]) | order([\"created_at\",{\"ascending\":false}]) | limit([100])",
+      "webhook_lead_captures | from | select([\"id, source_name, outcome, captured_name, captured_phone, captured_email, fields, utm, remote_ip, user_agent, received_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"received_at\",{\"ascending\":false}]) | limit([500])",
+      "contact_field_proposals | from | select([\"id, campo, valor_proposto, valor_anterior, conversation_id, trecho, status, proposed_at, decided_at, motivo_recusa\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"id\"]) | range([0,499])",
+      "meta_ctwa_click_dispatches | from | select([\"ctwa_clid, captured_at, status, attempted_at, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"id\"]) | range([0,499])",
+      "api_audit_log | from | select([\"id, action, resource_type, resource_id, created_at, metadata\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | or([\"resource_id.eq.00000000-0000-4000-8000-00000000a0a1,metadata->>contact_id.eq.00000000-0000-4000-8000-00000000a0a1\"]) | order([\"created_at\",{\"ascending\":false}]) | limit([200])",
+      "ai_reply_drafts | from | select([\"id,status,original_body,edited_body,approved_body,proposals,feedback,created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"id\"]) | range([0,499])",
+      "prospecting_candidates | from | select([\"id,campaign_id,place_id,phone,data,status,lead_id,conversation_id,attempted_at,error,created_at,updated_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"id\"]) | range([0,499])",
+      "lead_notes | from | select([\"id, headline, body, created_at, updated_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"id\"]) | range([0,499])",
+      "ai_agent_runs | from | select([\"id, tool_calls, created_at, contact_id, status, abort_reason, steps_count, started_at, completed_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | or([\"contact_id.eq.00000000-0000-4000-8000-00000000a0a1,conversation_id.in.(00000000-0000-4000-8000-00000000c0c1)\"]) | order([\"id\"]) | range([0,499])",
+      "agent_turn_traces | from | select([\"id, created_at, agent_id, model, status, abort_reason, error_message, messages_sent, ferramentas\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"is_dry_run\",false]) | or([\"contact_id.eq.00000000-0000-4000-8000-00000000a0a1,conversation_id.in.(00000000-0000-4000-8000-00000000c0c1)\"]) | order([\"id\"]) | range([0,499])",
+      "lead_state | from | select([\"id, next_action, qualification, updated_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"id\"]) | range([0,499])",
+      "conversations | from | select([\"id\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"id\"]) | range([0,499])",
+      "agent_cases | from | select([\"id, conversation_id, status, title, summary, blocker, source, opened_at, closed_at, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | in([\"conversation_id\",[\"00000000-0000-4000-8000-00000000c0c1\"]]) | order([\"id\"]) | range([0,499])",
+      "demandas | from | select([\"id, agent_case_id, origem, assunto, estado, dono_kind, proximo_passo, desfecho, aberta_em, fechada_em\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"aberta_em\",{\"ascending\":false}]) | limit([500])",
+      "agent_case_chat_messages | from | select([\"id, case_id, turn_id, author_kind, body, error_code, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"id\"]) | range([0,499])",
+      "passagens_de_atendimento | from | select([\"id, conversation_id, caso_id, motor, origem, motivo_codigo, title, body, notes, content, tentativas, cliente_avisado, aviso_motivo_codigo, criado_em, reconhecido_em\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"id\"]) | range([0,499])",
+      "conversation_drafts | from | select([\"id, conversation_id, body, source, consumed_at, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | in([\"conversation_id\",[\"00000000-0000-4000-8000-00000000c0c1\"]]) | order([\"id\"]) | range([0,499])",
+      "conversation_notes | from | select([\"id, conversation_id, body, media_storage_path, media_mime, media_size_bytes, created_at, created_by_name\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | in([\"conversation_id\",[\"00000000-0000-4000-8000-00000000c0c1\"]]) | order([\"id\"]) | range([0,499])",
+      "calendar_appointments | from | select([\"id\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | order([\"id\"]) | range([0,499])",
+      "job_queue | from | select([\"id,status,created_at,run_after,appointment_id:payload->>appointment_id\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | eq([\"contact_id\",\"00000000-0000-4000-8000-00000000a0a1\"]) | eq([\"kind\",\"transactional_delivery\"]) | order([\"id\"]) | range([0,499])"
+    ],
+    "parceiro": [
+      "mia_parceiros | from | select([\"nome, tipo_documento, documento, email, chave_pix, comissao_pct, comissao_meses, comissao_setup_pct, ativo, anonimizado_em, created_at\"]) | eq([\"id\",\"00000000-0000-4000-8000-00000000d0d1\"]) | maybeSingle",
+      "mia_cupons | from | select([\"codigo, beneficio, valor, meses, setup_tipo, setup_valor, vale_ate, comissao_pct, ativo, created_at\"]) | eq([\"parceiro_id\",\"00000000-0000-4000-8000-00000000d0d1\"])",
+      "mia_cupom_da_empresa | from | select([\"organization_id, codigo, aplicado_em, comissao_pct, comissao_meses, termos_fixados_em, primeira_mensalidade_em\"]) | eq([\"parceiro_id\",\"00000000-0000-4000-8000-00000000d0d1\"]) | order([\"aplicado_em\",{\"ascending\":false}]) | limit([2000])",
+      "mia_comissoes | from | select([\"tipo, pago_em, competencia, valor_pago_cents, aliquota_pct, imposto_cents, taxa_cents, liquido_cents, comissao_pct, comissao_cents, organization_id\"]) | eq([\"parceiro_id\",\"00000000-0000-4000-8000-00000000d0d1\"]) | order([\"pago_em\"])",
+      "mia_repasses | from | select([\"competencia, total_cents, fechado_em, extrato_enviado_em, anexo_path, anexo_nome, anexo_em, pago_em\"]) | eq([\"parceiro_id\",\"00000000-0000-4000-8000-00000000d0d1\"]) | order([\"competencia\"])",
+      "organizations | from | select([\"id, display_name\"]) | in([\"id\",[\"00000000-0000-4000-8000-0000000b2000\"]])",
+      "cobranca_assinaturas | from | select([\"organization_id, plano_id\"]) | in([\"organization_id\",[\"00000000-0000-4000-8000-0000000b2000\"]])",
+      "cobranca_planos | from | select([\"id, nome\"]) | in([\"id\",[\"plano-1\"]])",
+      "storage | mia-repasses | parceiros/p1/2026-03.pdf | 86400"
+    ],
+    "dados_de_cobranca": [
+      "organizations | from | select([\"display_name, legal_name, cnpj, created_at\"]) | eq([\"id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | maybeSingle",
+      "mia_dados_fiscais | from | select([\"tipo, documento, razao_social, cep, logradouro, numero, complemento, bairro, cidade, uf, inscricao_municipal, inscricao_estadual, telefone, asaas_sincronizado_em, created_at, updated_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | maybeSingle",
+      "mia_pagamento_inicial | from | select([\"modo, situacao, forma, valor_cents, primeira_cobranca_em, vence_em, cartao_final, cartao_bandeira, cartao_recusas, cartao_recusado_em, cartao_recorrente, gerada_em, pago_em, forma_paga, lembrete_enviado_em, created_at\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | maybeSingle",
+      "mia_cartao_das_mensalidades | from | select([\"cartao_final, cartao_bandeira, trocado_em\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | maybeSingle",
+      "mia_nota_da_assinatura | from | select([\"configurada_em\"]) | eq([\"organization_id\",\"00000000-0000-4000-8000-0000000a1fa0\"]) | maybeSingle"
+    ]
+  }
+}

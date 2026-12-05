@@ -55,11 +55,12 @@ import { z } from "zod";
 
 import { audit } from "@/lib/audit";
 import { contatosDonosDosExtras, escolherContatoCanonico } from "@/lib/channels/contato-por-telefone";
-import { phoneLookupVariants } from "@/lib/channels/phone-variants";
+import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-variants";
 import { normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { papelContaDeCarteira } from "@/lib/carteira/dono";
 import { contactCreateSchema } from "@/lib/schemas/contacts";
 import { apenasDigitos } from "@/lib/schemas/empresas";
+import { buscaEmLotes, IDS_POR_LOTE } from "@/lib/supabase/em-lotes";
 import { normalizePhoneBR } from "@/lib/webhooks/inbound";
 
 import {
@@ -216,12 +217,130 @@ export async function acharContatoPorEmail(
     .from("contacts")
     .select(COLUNAS)
     .eq("organization_id", orgId)
-    .eq("email_normalized", email.trim().toLowerCase())
+    .eq("email_normalized", chaveDoEmail(email))
     .is("is_merged_into", null)
     .order("created_at", { ascending: true })
     .limit(1);
   if (error) throw new Error(`não consegui procurar o contato pelo e-mail: ${error.message}`);
   return ((data ?? []) as unknown as ContatoNaBase[])[0] ?? null;
+}
+
+/** A forma do e-mail em `contacts.email_normalized` (coluna gerada: `lower(trim(email))`). */
+function chaveDoEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+/**
+ * Teto, em bytes já codificados na URL, dos e-mails de uma leitura do lote.
+ * E-mail não é uuid (até 320 caracteres, com `@` e `+`): sem o teto em bytes,
+ * 100 deles podiam passar dos 8.192 B de URL do Kong (`lib/supabase/em-lotes.ts`).
+ */
+const BYTES_DE_EMAILS_POR_LEITURA = 4096;
+
+/**
+ * QUEM PODE JÁ ESTAR NA BASE, lido UMA vez por chamada (dívida 24, MIA-495).
+ *
+ * Sem isto, cada contato NOVO custava de 3 a 4 idas ao banco só para descobrir
+ * que não existia: o telefone, o telefone extra (`contact_phones`) e o e-mail,
+ * em sequência, antes da gravação. Com 200 por chamada, 600 a 800 idas de
+ * busca numa chamada só. Aqui as três buscas viram uma leitura por TIPO para o
+ * lote inteiro (os telefones num `.in`, os extras em outro, os e-mails em
+ * outro, em fatias que cabem na URL).
+ *
+ * ── Ela só diz "NÃO existe" ───────────────────────────────────────────────
+ *
+ * Quando o telefone ou o e-mail do item APARECE na leitura, a busca de sempre
+ * (`acharContatoPorTelefone`, `acharContatoPorEmail`) roda naquela hora, como
+ * antes. A linha guardada aqui nunca é usada no lugar da linha do banco, porque
+ * ela pode ter envelhecido durante a própria chamada: um item anterior pode ter
+ * trocado o e-mail daquele contato, e a porta da 9034 espelha a empresa e o
+ * cargo em todas as fichas da mesma pessoa. O "não existe", ao contrário, não
+ * envelhece: dentro da chamada, só ganha telefone ou e-mail quem a própria
+ * chamada gravou, e esse fica em `JaVistosNoLote`, que é consultado ANTES.
+ * Por isso a resposta, item por item e na mesma ordem, é a mesma da busca por
+ * item (`tests/unit/mcp-de-migracao-contatos-lote.test.ts` compara as duas).
+ *
+ * Duas saídas de volta para a busca por item, que é sempre a resposta certa:
+ * a leitura que falha (o lote segue como antes, item a item) e o item que
+ * estoura no meio da gravação (`desligar`): o contato pode ter sido criado sem
+ * chegar a `JaVistosNoLote`, e o "não existe" deixaria de valer.
+ *
+ * O que ela não cobre, como a busca por item também não cobria: alguém gravar
+ * o mesmo telefone por outro caminho enquanto a chamada roda. O insert recusa
+ * com 23505 e a resposta já manda repetir a chamada.
+ */
+class QuemPodeJaEstarNaBase {
+  private ligada = true;
+
+  private constructor(
+    private readonly telefones: ReadonlySet<string>,
+    private readonly extras: ReadonlySet<string>,
+    private readonly emails: ReadonlySet<string>,
+  ) {}
+
+  /** Lê o lote. `null` quando a leitura falha: aí cada item faz a própria busca, como antes. */
+  static async ler(admin: SupabaseClient, orgId: string, lidos: readonly ContatoLido[]): Promise<QuemPodeJaEstarNaBase | null> {
+    const variantes = [...new Set(lidos.flatMap((c) => (c.phone_number ? phoneLookupVariants(c.phone_number) : [])))];
+    const canonicos = [...new Set(variantes.map((v) => canonicalPhoneBR(v)).filter((n) => n !== ""))];
+    const emails = [...new Set(lidos.flatMap((c) => (c.email ? [chaveDoEmail(c.email)] : [])))];
+    try {
+      const [principais, extras, comEmail] = await Promise.all([
+        buscaEmLotes<{ phone_number: string }>(variantes, (lote) =>
+          admin
+            .from("contacts")
+            .select("phone_number")
+            .eq("organization_id", orgId)
+            .in("phone_number", lote)
+            .is("is_merged_into", null),
+        ),
+        extrasDoLote(admin, orgId, canonicos),
+        buscaEmLotes<{ email_normalized: string }>(
+          emails,
+          (lote) =>
+            admin
+              .from("contacts")
+              .select("email_normalized")
+              .eq("organization_id", orgId)
+              .in("email_normalized", lote)
+              .is("is_merged_into", null),
+          { bytesPorLote: BYTES_DE_EMAILS_POR_LEITURA },
+        ),
+      ]);
+      if (principais.error || comEmail.error) return null;
+      return new QuemPodeJaEstarNaBase(
+        new Set(principais.data.map((c) => c.phone_number)),
+        extras,
+        new Set(comEmail.data.map((c) => c.email_normalized)),
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  /** `false` só quando NENHUMA ficha viva tem o número, como principal ou como extra. */
+  podeTerOTelefone(telefone: string): boolean {
+    if (!this.ligada) return true;
+    return phoneLookupVariants(telefone).some((v) => this.telefones.has(v) || this.extras.has(canonicalPhoneBR(v)));
+  }
+
+  /** `false` só quando nenhuma ficha viva tem o e-mail. */
+  podeTerOEmail(email: string): boolean {
+    if (!this.ligada) return true;
+    return this.emails.has(chaveDoEmail(email));
+  }
+
+  /** Daqui em diante, cada item faz a própria busca. */
+  desligar(): void {
+    this.ligada = false;
+  }
+}
+
+/** Os números extras de fichas vivas, em fatias do mesmo teto da planilha (`app/api/v1/contacts/import`). */
+async function extrasDoLote(admin: SupabaseClient, orgId: string, canonicos: readonly string[]): Promise<Set<string>> {
+  const fatias: string[][] = [];
+  for (let inicio = 0; inicio < canonicos.length; inicio += IDS_POR_LOTE) fatias.push(canonicos.slice(inicio, inicio + IDS_POR_LOTE));
+  const achados = await Promise.all(fatias.map((fatia) => contatosDonosDosExtras(admin, orgId, fatia)));
+  return new Set(achados.flatMap((mapa) => [...mapa.keys()]));
 }
 
 // ── consentimento ─────────────────────────────────────────────────────────
@@ -876,6 +995,27 @@ export async function importarContatos(
   ctx: ContextoDaFerramenta,
   args: Record<string, unknown>,
 ): Promise<ResultadoDoLote> {
+  return importar(ctx, args, { lerOLote: true });
+}
+
+/**
+ * A mesma importação SEM a leitura do lote: cada item faz as próprias buscas,
+ * como era antes da MIA-495. Não é ferramenta: é a régua da equivalência
+ * (`tests/unit/mcp-de-migracao-contatos-lote.test.ts`), e é também o que a
+ * importação faz sozinha quando a leitura do lote falha.
+ */
+export async function importarContatosItemAItem(
+  ctx: ContextoDaFerramenta,
+  args: Record<string, unknown>,
+): Promise<ResultadoDoLote> {
+  return importar(ctx, args, { lerOLote: false });
+}
+
+async function importar(
+  ctx: ContextoDaFerramenta,
+  args: Record<string, unknown>,
+  opcoes: { lerOLote: boolean },
+): Promise<ResultadoDoLote> {
   const organizacao = await organizacaoDaImportacao(ctx.admin, args.organization_id);
   const itens = listaDeItens(args, "contatos", TETO_DE_CONTATOS, EXEMPLO_DE_CONTATO);
   const modo = modoQuandoJaExiste(args.quando_ja_existe);
@@ -889,9 +1029,20 @@ export async function importarContatos(
   let empresas: EmpresasDaBase | null = null;
   let equipe: Map<string, string> | null = null;
 
+  // `lerContato` é puro: ler tudo antes dá a lista de telefones e e-mails do
+  // lote e não muda o que cada item recebe.
+  const leituras = itens.map((item) => lerContato(item));
+  const jaNaBase = opcoes.lerOLote
+    ? await QuemPodeJaEstarNaBase.ler(
+        ctx.admin,
+        orgId,
+        leituras.flatMap((l) => (l.ok ? [l.contato] : [])),
+      )
+    : null;
+
   for (let i = 0; i < itens.length; i += 1) {
     const posicao = i + 1;
-    const lido = lerContato(itens[i]);
+    const lido = leituras[i]!;
     if (!lido.ok) {
       coletor.recusar(posicao, lido.campo, lido.esperado, lido.exemplo);
       continue;
@@ -917,11 +1068,15 @@ export async function importarContatos(
         }
       }
 
-      const peloTelefone = novo.phone_number
-        ? (vistos.doTelefone(novo.phone_number) ?? (await acharContatoPorTelefone(ctx.admin, orgId, novo.phone_number)))
+      const telefone = novo.phone_number;
+      const email = novo.email;
+      const peloTelefone = telefone
+        ? (vistos.doTelefone(telefone) ??
+          (jaNaBase?.podeTerOTelefone(telefone) === false ? null : await acharContatoPorTelefone(ctx.admin, orgId, telefone)))
         : null;
-      const peloEmail = novo.email
-        ? (vistos.doEmail(novo.email) ?? (await acharContatoPorEmail(ctx.admin, orgId, novo.email)))
+      const peloEmail = email
+        ? (vistos.doEmail(email) ??
+          (jaNaBase?.podeTerOEmail(email) === false ? null : await acharContatoPorEmail(ctx.admin, orgId, email)))
         : null;
       // O telefone manda: é a identidade da pessoa no canal em que o produto atende.
       const existente = peloTelefone ?? peloEmail;
@@ -1077,6 +1232,9 @@ export async function importarContatos(
       vistos.lembrar(criado);
       coletor.registrar(posicao, "criou", { id: criado.id, avisos });
     } catch (err) {
+      // O item pode ter gravado o contato antes de estourar, sem chegar a
+      // `vistos`: o "não existe" da leitura do lote deixa de valer.
+      jaNaBase?.desligar();
       coletor.recusar(posicao, "(gravação)", err instanceof Error ? `${err.message}.` : "falha inesperada.");
     }
   }
@@ -1127,6 +1285,9 @@ export const FERRAMENTA_IMPORTAR_CONTATOS: FerramentaDeImportacao = {
     "O DONO DO CONTATO: `vendedor_responsavel` (o e-mail de uma pessoa que JÁ é da equipe como atendente, gerente ou administrador) grava o vendedor " +
     "responsável pelo cliente: o negócio novo desse cliente nasce com ele, os negócios abertos sem dono passam para ele, e ele é avisado por tarefa quando o " +
     "cliente escreve numa conversa que está com outro vendedor. O dono que já existe só é trocado com quando_ja_existe: \"atualizar\".\n\n" +
+    "A PESSOA (módulo Vendas B2B): o contato que vem com `empresa` é também a pessoa daquela empresa, com cargo, setor, papel e " +
+    "principal (a mesma linha que a tela Pessoas cria); é por aqui que se cadastra uma pessoa pelo MCP. Pessoa sem telefone e sem " +
+    "e-mail não entra. Para a planilha da tela Importações (empresas, pessoas e contatos num CSV), use plataforma_importar_planilha.\n\n" +
     "Só importe base que o cliente tem direito de usar (LGPD): pessoas com quem ele tem relação ou que consentiram.",
   inputSchema: {
     organization_id: z.string().describe("O id do cliente que recebe a base (de plataforma_listar_clientes)."),

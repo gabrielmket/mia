@@ -135,6 +135,10 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   { rota: "app/api/v1/ai/memory/route.ts", espelho: "lib/implantacao/memoria.ts", impressao: "138222c800d52f94" },
   // Relido na fusão da 1.121: a rota passou a aceitar token `dsk_` (`resolveAuthDual`, `config:read`/`config:write`, papel admin) e o audit leva `actorApiTokenId`. Nenhuma regra de negócio mudou; o espelho entra pela plataforma, com a autorização dele: nada a levar.
   { rota: "app/api/v1/ai/memory/entries/route.ts", espelho: "lib/implantacao/memoria.ts", impressao: "44101f8f3c3936c5" },
+  // MIA-546: arquivar, reativar e a validade de uma anotação (`ajustarAnotacoes`). O espelho recusa, além da rota, a anotação proposta e o título repetido entre as ativas.
+  { rota: "app/api/v1/ai/memory/entries/[id]/route.ts", espelho: "lib/implantacao/memoria.ts", impressao: "b1d4e86f4ca384a8" },
+  // MIA-546: a baixa de incidente. O espelho filtra pela empresa do pedido e responde `ja_estava` em vez do 409.
+  { rota: "app/api/v1/admin/incidents/[id]/resolve/route.ts", espelho: "lib/mcp-plataforma/ferramentas/incidentes.ts", impressao: "3850a839f741f04b" },
   // Dados da empresa e regras de atendimento.
   // Relido na .72 (upstream 1.70, #2027): o papel passa por podeAdministrarEmpresa, a regra única do upstream. O espelho é do servidor (o token do MCP de plataforma já é a autorização).
   // Relido na .76 (upstream 1.74 e 1.79): a gravação mora em gravarDadosCadastrais (com media_retention_enforced e a frase do CNPJ repetido), e o modo de venda ausente não muda. O espelho grava as mesmas colunas e dá a mesma frase.
@@ -212,6 +216,7 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // Relido na .86 (upstream 1.88, #3244, 0729; 1.87, #2833): a resposta nova nasce no TOPO (`ordem`, um passo acima da primeira) e a mídia pode ser áudio. O espelho grava a `ordem` das novas no topo, na ordem do pedido; as imagens seguem conferidas pelo farejador da imagem (áudio fica na tela).
   // Relido na .100 (upstream 1.95): grupo (`grupo_id`, conferido contra a organização) e `mostrar_na_barra`, os dois opcionais; e o PATCH só troca as mídias se ainda forem as lidas. O espelho não usa grupo nem a chave da barra (a resposta nasce fora de grupo e na barra, o padrão) e grava a lista de imagens inteira; nada a levar.
   // Relido na fusão da 1.121: a rota passou a aceitar token `dsk_` (`resolveAuthDual`, `config:read`/`config:write`, papel admin) e o audit leva `actorApiTokenId`. Nenhuma regra de negócio mudou; o espelho entra pela plataforma, com a autorização dele: nada a levar.
+  // MIA-535: o espelho passou a usar o grupo (`respostas[].grupo`, pelo nome, garantido em lib/implantacao/grupos-de-respostas.ts, sempre da organização); `mostrar_na_barra` continua fora.
   { rota: "app/api/v1/message-templates/route.ts", espelho: "lib/implantacao/mensagens.ts", impressao: "3a07fff3581c8c00" },
   // Relido na fusão da 1.121: a rota passou a aceitar token `dsk_` (`resolveAuthDual`, `config:read`/`config:write`, papel admin) e o audit leva `actorApiTokenId`. Nenhuma regra de negócio mudou; o espelho entra pela plataforma, com a autorização dele: nada a levar.
   { rota: "app/api/v1/message-templates/[id]/route.ts", espelho: "lib/implantacao/mensagens.ts", impressao: "d4e4296353894096" },
@@ -242,7 +247,10 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // FORK MIA (upstream 1.118, #4864, MIA-79): a tela inicial da empresa. O espelho troca só a `inicio` e segue o resto da gravação (cache do menu, trilha, evento).
   { rota: "app/actions/settings/atualizarInterfaceDaEmpresa.ts", espelho: "lib/implantacao/tela-inicial.ts", impressao: "c5a12aee436db207" },
   // FORK MIA (upstream 1.118, #4864, MIA-79): a tela inicial da pessoa. O espelho segue o vínculo ativo e aceito, o cache da pessoa e a trilha.
+  // MIA-553: desde a MIA-553 o espelho segue também o menu da pessoa (`interfaceSettingsSchema` e a recusa de `interfaceTemDestino`). A rota é a mesma: impressão igual.
   { rota: "app/api/v1/team/[user_id]/interface/route.ts", espelho: "lib/implantacao/tela-inicial.ts", impressao: "610a3c9ac737957b" },
+  // MIA-553: as alíneas do art. 15 (#2356). O espelho (configurarEmpresa, `art15`) usa `art15SettingsSchema` e `art15DoControlador`, vazio vira `null` e grava a mesma trilha `org.art15_updated`; difere de propósito em só mudar as alíneas que vieram.
+  { rota: "app/api/v1/settings/art15/route.ts", espelho: "lib/implantacao/empresa.ts", impressao: "7febadf466ccc4a1" },
   // FORK MIA (upstream 1.119, 9430, MIA-96): o funil de entrada do número. O espelho segue as três conferências (funil vivo da organização, etapa aberta do funil, etapa nula sem funil), o "igual não grava" e a trilha `channel.entry_pipeline_changed`.
   { rota: "app/api/v1/channel-sessions/[id]/entrada/route.ts", espelho: "lib/implantacao/funil-de-entrada.ts", impressao: "83f261ea9de0da84" },
   // FORK MIA (upstream 1.119, MIA-96): a Operação do dia. O espelho (configurarAtendimento) usa `configuracaoSchema.strict()`, `lerConfiguracao` e a mescla da rota (etiquetas e relatório chave a chave, a lista de etapas substituída), com a mesma trilha.
@@ -252,6 +260,64 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // FORK MIA (MIA-103): a Análise do funil, uma LEITURA. O espelho faz as mesmas seis leituras da janela (paginadas, com o filtro da organização), lê as duas grafias de `stage_changed` e monta com as mesmas funções (montarRelatorioDeFunil, separarValoresDoPeriodo, a contra-métrica de fn_atrito_metrics). A paridade dos números é medida em tests/unit/mcp-de-implantacao-analise-e-conversas.test.ts, contra a rota.
   // Relido na fusão da 1.124 (#4191, MIA-127): a rota lê `nao_comercial_em` e passa a coluna a montarRelatorioDeFunil, que corta o negócio não comercial e as passagens dele da conta comercial (os valores do período seguem como antes). Levado: o espelho lê a mesma coluna e a passa igual.
   { rota: "app/api/v1/metrics/funil/route.ts", espelho: "lib/implantacao/analise-do-funil.ts", impressao: "d3a61e7f7e14aecb" },
+  // MIA-442 (upstream 1.119, 9410): a meta de vendas por vendedor da tela Metas. A ação é presa à sessão; o espelho
+  // segue a sequência dela (tetos, vendedor membro ativo, ler a linha pela chave do índice parcial, atualizar ou inserir, a mesma trilha).
+  { rota: "app/actions/settings/definirMetaMensal.ts", espelho: "lib/implantacao/metas-por-vendedor.ts", impressao: "2e200239c675bc12" },
+  // MIA-442 (upstream 1.117, #4094): a cor por canal no aviso de mensagem nova (a mescla de `settings.notificacoes` e a trilha).
+  { rota: "app/actions/settings/definirCorPorCanal.ts", espelho: "lib/implantacao/empresa.ts", impressao: "8e50d27f75b28b5c" },
+  // FORK MIA (MIA-469): o aviso de caso. O espelho segue o PUT e o PATCH: a mesma conferência do modelo (carregarModeloDoAviso), a gravação pela cópia do fork (9180) com as recusas do RPC, o WhatsApp da equipe com a chave ausente que não mexe (#3935), a marca "Não enviar aviso de caso" pela mesma gravarMembrosSemAviso (só a marca não passa pelo RPC, como o PATCH) e as duas auditorias. O DELETE (remover o destinatário) fica na tela.
+  { rota: "app/api/v1/ai/cases/alerta/route.ts", espelho: "lib/implantacao/avisos-da-equipe.ts", impressao: "c84401f9d855a238" },
+  // FORK MIA (MIA-469): o aviso de agendamento. O espelho segue o PUT: o grupo conferido no canal (confereGrupoDaConexao), as três portas (aviso, lembrete 9326, resumo 9434) numa transação só pela cópia do fork (9180), o ausente que não mexe no lembrete nem no resumo, a limpeza do memo do número interno e a auditoria agenda.aviso_whatsapp_configurado.
+  { rota: "app/api/v1/agenda/aviso/route.ts", espelho: "lib/implantacao/avisos-da-equipe.ts", impressao: "fa91c7a723ba6c1e" },
+  // FORK MIA (MIA-536): trocar o texto colado de um documento (upstream #4596). O espelho (trocarTextoDoDocumento, em garantirConhecimento) tem as recusas da rota (só texto colado, só o arquivo da pasta da organização, nunca arquivado), regrava o MESMO arquivo com upsert, emite o mesmo `knowledge_source.updated` e audita `ai.knowledge_source_updated` só com o nome do campo. A mais: guarda a impressão do texto em `source_metadata`, para a reexecução igual responder `ja_estava`.
+  { rota: "app/api/v1/ai/knowledge/sources/[id]/texto/route.ts", espelho: "lib/implantacao/conhecimento.ts", impressao: "e6c8c52a9de87147" },
+  // FORK MIA (MIA-536): o "Preparar de novo" de um material. O espelho (reindexarConhecimento) limpa só `last_index_error`, emite o evento com `triggered_by: "manual_reindex"` e audita `ai.knowledge_source_reindexed`. A mais: recusa material arquivado (o indexador o ignora). O "Preparar tudo" (reindex-all) não é espelho: chama a mesma `enfileirarTodosOsMateriais`.
+  { rota: "app/api/v1/ai/knowledge/sources/[id]/reindex/route.ts", espelho: "lib/implantacao/conhecimento.ts", impressao: "617e345bad34a0db" },
+  // FORK MIA (MIA-536): o catálogo de serviços (módulo `catalogo_servicos`, upstream #3372). O espelho (garantirServicos) segue o POST: módulo da instalação, o principal da variação desta organização, `servicoCreateSchema`, a moeda da organização, `salvarServico` com o mesmo detalhe (a variação só com `pai_product_id` e `ia_oferece`), os mesmos motivos da escrita e a trilha `catalog_service.created`/`variation_created`.
+  { rota: "app/api/v1/servicos/route.ts", espelho: "lib/implantacao/servicos.ts", impressao: "9f6f48413ab92421" },
+  // FORK MIA (MIA-536): o PATCH. O espelho monta só o que veio e mudou, lê a revisão na hora e a passa como `expected_revision`, roda `problemasDoServico` sobre a linha MESCLADA como a rota, grava pelo mesmo `salvarServico` (a variação só muda `ia_oferece` no detalhe) e audita `catalog_service.updated`/`variation_updated`. A mais: recusa `instrucoes_ia` na variação (a rota ignora calada).
+  { rota: "app/api/v1/servicos/[id]/route.ts", espelho: "lib/implantacao/servicos.ts", impressao: "db68772e26eb3d3a" },
+  // FORK MIA (MIA-535): os setores de atendimento. As rotas são só de sessão (o token de empresa ainda não escreve setor); o
+  // espelho segue os schemas (sectorCreateSchema, sectorPatchSchema), o 23505 do nome repetido, o horário omitido = `{}`, o
+  // DELETE que lê quem estava no setor antes de apagar, o PUT que insere antes de apagar o que sobrou, e as mesmas trilhas.
+  { rota: "app/api/v1/attendants/sectors/route.ts", espelho: "lib/implantacao/setores.ts", impressao: "da524be1337da6b3" },
+  { rota: "app/api/v1/attendants/sectors/[id]/route.ts", espelho: "lib/implantacao/setores.ts", impressao: "cd7f6680dbd063e3" },
+  { rota: "app/api/v1/attendants/sector/[user_id]/route.ts", espelho: "lib/implantacao/setores.ts", impressao: "9afa75e19213bcff" },
+  // FORK MIA (MIA-535): os grupos das respostas prontas. O espelho segue o grupo novo no FIM (`posicaoEntre(maior, null)`),
+  // o nome de 1 a 60 (createGrupoSchema), o DELETE com `.select()` como prova e a renumeração da rota da ordem
+  // (`ordemDaRenumeracao`, aqui para a ordem inteira pedida), com as mesmas trilhas.
+  { rota: "app/api/v1/message-template-groups/route.ts", espelho: "lib/implantacao/grupos-de-respostas.ts", impressao: "a48e69972a0aabcd" },
+  { rota: "app/api/v1/message-template-groups/[id]/route.ts", espelho: "lib/implantacao/grupos-de-respostas.ts", impressao: "12d5d60c58a1630d" },
+  { rota: "app/api/v1/message-template-groups/[id]/ordem/route.ts", espelho: "lib/implantacao/grupos-de-respostas.ts", impressao: "f4d692c39184cf0a" },
+  // FORK MIA (MIA-539): o catálogo financeiro (contas, formas de pagamento, plano de contas). O espelho (garantirCatalogoFinanceiro) segue o POST e o PATCH: `SCHEMA_POR_ENTIDADE` na criação, `lerAlteracao` na edição (só o que veio), a moeda da organização (`moedaDaOrganizacao`) em quem tem a coluna, 23505 e 23503 como recusa e a trilha `financeiro.catalogo_criado`/`catalogo_alterado`. O DELETE (inativar) não é espelhado: fica na tela. A regra de comissão e a recorrência não entram.
+  { rota: "app/api/v1/financeiro/catalogo/[tipo]/route.ts", espelho: "lib/implantacao/catalogo-financeiro.ts", impressao: "c0ed63dccea2dad9" },
+  // FORK MIA (MIA-539): o modelo de proposta. O espelho (ajustarModeloDeProposta) segue o PATCH: a mesma porta (Propostas ligadas), `secaoSchema` e `validarModelo`, `proximaVersao` e `secoesParaGravar` na mesma linha, e `proposal_template.saved`. A mais: o modelo pronto sem cópia é personalizado na hora (o POST `personalizar`), e o igual responde `ja_estava`. O DELETE (desativar) não é espelhado: fica na tela.
+  { rota: "app/api/v1/settings/proposal-templates/[slug]/route.ts", espelho: "lib/mcp-plataforma/importacao/modelos-de-proposta.ts", impressao: "bf7dea1d526e0b2e" },
+  // FORK MIA (MIA-539): o título da agenda. O espelho (definirTituloDaAgenda) segue o PATCH: `tituloDaAgendaEntradaSchema`, a recusa da apresentação em outro formato, a mescla só de `agenda_presentation.title` com comparar-e-trocar e `settings.agenda_presentation_updated`.
+  { rota: "app/api/v1/settings/agenda-apresentacao/route.ts", espelho: "lib/implantacao/agenda.ts", impressao: "23e4076287d77dd2" },
+  // FORK MIA (MIA-539): tirar o tipo de obrigação. O espelho (`tirar` em garantirTiposDeObrigacao) chama o mesmo `arquivarTipo` e grava a mesma `obrigacao.tipo_arquivado`.
+  { rota: "app/api/v1/obrigacoes/tipos/[id]/route.ts", espelho: "lib/implantacao/obrigacoes.ts", impressao: "4ff7503c53dc3385" },
+  // FORK MIA (MIA-547): o rascunho de campanha. O espelho (criarRascunho) segue o POST: `criarCampanhaSchema`, `lerModoDoCanal`, `decidirConteudo`, `decidirVelocidade`, `camposDeGravacao`, o rodízio por `gravarPool` sem desfazer o rascunho e `campaign.created`.
+  { rota: "app/api/v1/campaigns/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "215664245df83b91" },
+  // FORK MIA (MIA-547): a edição do rascunho. O espelho (editarRascunho) segue o PATCH SÓ em `draft` (o ritmo de campanha em andamento fica na tela): `editarCampanhaSchema`, a base legal com LIA, a mesma decisão de conteúdo e de velocidade, a versão do conteúdo e o comparar-e-trocar no estado.
+  { rota: "app/api/v1/campaigns/[id]/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "0760bf7aebf1a787" },
+  // FORK MIA (MIA-547): a prévia. O espelho (previa) segue o POST: `previaSchema`, o modelo conferido que não derruba a prévia e `preverAudiencia`; a amostra de nomes fica de fora.
+  { rota: "app/api/v1/campaigns/preview/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "68c04ad5782c12cf" },
+  // FORK MIA (MIA-547): os textos salvos. O espelho (garantirTextosSalvos) segue o POST (`criarTemplateSchema`, 23505 nome repetido), o PATCH (`editarTemplateSchema`) e o DELETE.
+  { rota: "app/api/v1/campaign-templates/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "0e7604150593e688" },
+  { rota: "app/api/v1/campaign-templates/[id]/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "efb2bb666b78f8e2" },
+  // FORK MIA (MIA-547): a lista de exclusão. O espelho (porNaListaDeExclusao) segue o POST: `criarExclusaoSchema`, `enderecoValido`, o contato conferido na organização, o hash e o final, o 23505 como `ja_estava` e `campaign.suppression_added` sem o telefone.
+  { rota: "app/api/v1/campaign-suppressions/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "17c9ada65afde165" },
+  // FORK MIA (MIA-552): o rascunho do Broadcast oficial. O contrato é um só (lib/broadcast/esquemas.ts); o espelho (criarRascunho) segue o resto do POST: `quemEntraNaLista`, `peneirar` com `nomeDoContato`, `podeComecar` com o saldo e o preço, a lista em blocos de 500 desfeita se um falha e `broadcast.criado`. E a leitura do GET (verBroadcastsOficiais, `contarAndamento`).
+  { rota: "app/api/v1/broadcasts/route.ts", espelho: "lib/implantacao/broadcasts-oficiais.ts", impressao: "8b42a3ca509aec6c" },
+  // FORK MIA (MIA-552): a edição e o apagar do rascunho. O espelho (editarRascunho e o `tirar`) segue o PATCH e o DELETE: só rascunho, modelo novo APROVADO, a lista nova lida antes de escrever, a velha que sai antes, o bloco que falha zerando a lista, `broadcast.editado` e `broadcast.excluido`.
+  { rota: "app/api/v1/broadcasts/[id]/route.ts", espelho: "lib/implantacao/broadcasts-oficiais.ts", impressao: "f3c44a8079d1dce6" },
+  // FORK MIA (MIA-552): a apresentação do produto pela IA. O espelho (garantirApresentacaoDoProduto) segue o PATCH do upstream: a capacidade ligada, `catalogProductPresentationPatchSchema` com o `expected_updated_at`, áudio e fotos para ligar, o comparar-e-trocar no `updated_at` e `catalog_product.ai_presentation_updated`.
+  { rota: "app/api/v1/products/[id]/ai-presentation/route.ts", espelho: "lib/implantacao/apresentacao-do-produto.ts", impressao: "9251d35722dfcc9b" },
+  // FORK MIA (MIA-562): o funil de cold call (upstream #3933). O espelho segue o POST (um funil só, o nome que não colide, os funis inteiros
+  // para o slug, as etapas e os motivos de perda de `lib/cold-call/regras.ts`, o funil desfeito se as etapas falham, `pipeline.created`) e o
+  // PATCH (o resto do `settings` fica, `cold_call.script_updated`). A trava do módulo pergunta também pela empresa, de propósito.
+  { rota: "app/api/v1/cold-call/route.ts", espelho: "lib/implantacao/cold-call.ts", impressao: "3666bd8f5563f8a0" },
 ];
 
 describe("a regra copiada: gatilhos de follow-up que têm motor", () => {
@@ -370,6 +436,40 @@ describe("a função do banco que a 9045 copia não mudou sem alguém reler a c�
         "leve a regra nova para uma migration nova do fork que redefina fn_mia_distribuicao_do_numero_pela_plataforma, " +
         "confira lib/implantacao/distribuicao-do-numero.ts e grave a impressão nova aqui.",
     ).toBe(PORTA_DA_DISTRIBUICAO.impressao);
+  });
+});
+
+/**
+ * MIA-469 — AS QUATRO FUNÇÕES DO BANCO que a migration 9180 copia: a porta do
+ * aviso de caso (`fn_definir_aviso_de_caso`, na forma da 9102) e as três do aviso
+ * de agendamento (`fn_definir_aviso_de_agendamento`, 9060; o lembrete, 9326; o
+ * resumo das 7h, 9434). A 9180 tem os mesmos corpos, com o token de plataforma
+ * no lugar da sessão de admin com MFA. Mesma régua da 9022 e da 9045: mudou lá,
+ * reprova aqui, e a regra nova vai numa migration nova do fork.
+ */
+const PORTAS_DOS_AVISOS = [
+  { marca: "create or replace function public.fn_definir_aviso_de_caso(", impressao: "517c9718f15a4440" },
+  { marca: "create or replace function public.fn_definir_aviso_de_agendamento(", impressao: "bdd202f141986a4d" },
+  { marca: "create or replace function public.fn_definir_lembrete_do_aviso_de_agendamento(", impressao: "b0a3b87c99c954a0" },
+  { marca: "create or replace function public.fn_definir_resumo_do_aviso_de_agendamento(", impressao: "75da3e3c9847dda5" },
+];
+const COPIA_DOS_AVISOS = "supabase/migrations-mia/20261201190000_9180_avisos_da_equipe_pela_plataforma.sql";
+
+describe("as funções do banco que a 9180 copia não mudaram sem alguém reler a cópia", () => {
+  const baseline = readFileSync(path.join(RAIZ, "supabase/baseline.sql"), "utf8");
+
+  it("CONTROLE: o leitor acha as quatro, e a cópia do fork existe", () => {
+    for (const p of PORTAS_DOS_AVISOS) expect(impressaoDaFuncao(baseline, p.marca), p.marca).not.toBeNull();
+    expect(existsSync(path.join(RAIZ, COPIA_DOS_AVISOS))).toBe(true);
+  });
+
+  it.each(PORTAS_DOS_AVISOS.map((p) => [p.marca.replace(/^.*public\.|\($/g, ""), p] as const))("⭐ %s", (nome, p) => {
+    expect(
+      impressaoDaFuncao(baseline, p.marca),
+      `A função ${nome} mudou no upstream desde que a 9180 a copiou. Leia o que mudou (git log -p -- supabase/baseline.sql), ` +
+        "leve a regra nova para uma migration nova do fork que redefina fn_mia_aviso_de_caso_pela_plataforma ou " +
+        "fn_mia_aviso_de_agendamento_pela_plataforma, confira lib/implantacao/avisos-da-equipe.ts e grave a impressão nova aqui.",
+    ).toBe(p.impressao);
   });
 });
 

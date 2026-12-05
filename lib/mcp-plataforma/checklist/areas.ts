@@ -369,6 +369,14 @@ const conhecimento: AreaDoChecklist = {
     } else {
       r.pronto.push(`${plural(materiais.length, "material", "materiais")}, ${indexados} já indexado(s).`);
     }
+    // FORK MIA (MIA-536): material que falhou na indexação tem saída por ferramenta.
+    const comErro = materiais.filter((m) => m.last_index_status === "failed").length;
+    if (comErro > 0 && temChave) {
+      r.falta.push({
+        o_que: `${plural(comErro, "material com erro de indexação", "materiais com erro de indexação")}: o agente não os acha na busca.`,
+        como: "plataforma_reindexar_conhecimento, com o nome do material ou `todos: true`.",
+      });
+    }
     if (!temChave) {
       r.so_pela_tela.push({
         o_que: "Configurar a chave que INDEXA o conhecimento (sem ela o material é gravado e o agente não o acha na busca).",
@@ -787,7 +795,10 @@ const atendimento: AreaDoChecklist = {
     }
     r.so_pela_tela.push(
       {
-        o_que: "Escolher o grupo de WhatsApp que recebe os avisos de passagem para humano.",
+        // MIA-487: a passagem para humano não avisa mais este grupo (o caso aberto
+        // pela IA avisa pelo caminho do upstream). Ele segue sendo o destino do
+        // aviso da queda do número.
+        o_que: "Escolher o grupo de WhatsApp do cliente que recebe o aviso da queda e da volta do número.",
         situacao: grupo ? "feito" : "opcional",
         tela: "Admin › Número de avisos",
         caminho: "/admin",

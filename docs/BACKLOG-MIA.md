@@ -215,6 +215,11 @@ Sobre o E6, pedido do Gabriel em 18/09. O que já se sabe do desenho:
 
 ## Bloco G — Aviso no grupo (entregue; o que sobra é operação)
 
+> **MIA-487 (12/2026):** a passagem de bastão **não avisa mais o grupo**. O aviso de caso é o do upstream
+> (`lib/escalacao/`), e o nosso ficou sendo só o "Aviso no grupo", a ação `notify_group`, com o número da
+> própria empresa. O número da plataforma ficou para o report interno e o aviso da queda. O texto abaixo é o
+> histórico. Ver [`docs/fork/aviso-no-grupo.md`](fork/aviso-no-grupo.md).
+
 O time comercial do cliente não vive na tela do CRM: ele trabalha num grupo de
 WhatsApp. A passagem de bastão já registrava (Central, fila, timeline) e não
 **chamava** ninguém. Agora chama.

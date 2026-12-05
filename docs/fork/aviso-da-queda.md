@@ -3,7 +3,8 @@
 ## O que faz
 
 Quando um número de WhatsApp de um cliente cai, o **número de avisos** da plataforma manda **uma** mensagem no
-grupo de avisos daquele cliente (o mesmo grupo do aviso da passagem do bastão) dizendo qual número caiu (o nome
+grupo de avisos daquele cliente (o escolhido em Admin › Número de avisos; desde a MIA-487 ele não recebe mais o
+aviso da passagem do bastão, ver [`aviso-no-grupo.md`](aviso-no-grupo.md)) dizendo qual número caiu (o nome
 do canal e o final do telefone) e o passo a passo para reconectar pelo QR Code. Quando o número volta, manda
 uma mensagem curta confirmando.
 
@@ -52,7 +53,7 @@ Número sem nome aparece como `final 0002`. O telefone inteiro não vai para o g
     `STOPPED` por um minuto até o vigia do worker religá-la, e sem a espera cada deploy viraria um "caiu" e um
     "voltou" no grupo de todos os clientes. O relógio é nosso (`numero_do_cliente_fora:<sessão>`), porque a
     ingestão regravava `last_status_change_at` a cada evento (até a MIA-440), e porque esse carimbo é a idade
-    do status atual, não da queda. A saúde tem outro relógio, por coluna (`mia_fora_desde`, 9178,
+    do status atual, não da queda. A saúde tem outro relógio, por coluna (`mia_fora_desde`, 9181,
     [`whatsapp-por-qr.md`](whatsapp-por-qr.md)).
 - **Trava anti-ruído:** `jaAvisou` do report, chave por sessão (`numero_do_cliente_caiu:<sessão>`), janela de
   24 horas. Um aviso por queda por dia, por mais que o cron rode. A queda que dura mais de um dia é lembrada
@@ -71,7 +72,7 @@ Número sem nome aparece como `final 0002`. O telefone inteiro não vai para o g
 - Se a chave for desligada (ou o grupo tirado) durante a queda, a volta é dada por fechada, sem recado: ela não
   sai dias depois quando alguém religar.
 - **Não reconecta** o número (a regra do topo do `channel-health`) e não mexe no `session-reconciler`.
-- O texto é só em português, como o aviso da passagem.
+- O texto é só em português.
 
 ## A saúde diz se o número de avisos está conectado (MIA-406)
 

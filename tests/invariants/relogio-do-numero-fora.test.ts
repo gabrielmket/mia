@@ -1,5 +1,5 @@
 /**
- * O RELÓGIO DO NÚMERO FORA (MIA-440, migration 9178).
+ * O RELÓGIO DO NÚMERO FORA (MIA-440, migration 9181).
  *
  * Em 01/12/2026 os números por QR caíram juntos e ficaram num laço sem QR, e a
  * saúde seguiu verde. A saúde agora conta quantos estão fora e há quanto tempo
@@ -81,7 +81,7 @@ async function envelhecer(c: pg.PoolClient, id: string): Promise<Date> {
 const status = (c: pg.PoolClient, id: string, s: string) =>
   c.query("update public.channel_sessions set status = $2 where id = $1", [id, s]);
 
-describe("o relógio do número fora (9178)", () => {
+describe("o relógio do número fora (9181)", () => {
   it("⭐ sair de WORKING abre o relógio; o laço STARTING/FAILED não o move; voltar fecha", async () => {
     await naTransacao(async (c) => {
       const id = await novaSessao(c, "WORKING");

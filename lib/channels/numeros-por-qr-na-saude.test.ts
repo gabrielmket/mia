@@ -112,7 +112,7 @@ describe("canais na saúde: a régua", () => {
     expect(avaliar([numero({ status: "STOPPED", mia_fora_desde: haMin(20) })])).toMatchObject({ queda_em_massa: false });
   });
 
-  it("sem relógio (fora desde antes da 9178), a idade vem do last_status_change_at", () => {
+  it("sem relógio (fora desde antes da 9181), a idade vem do last_status_change_at", () => {
     const r = avaliar([numero({ status: "STOPPED", mia_fora_desde: null, last_status_change_at: haMin(40) })]);
     expect(r).toMatchObject({ fora_ha_10_min: 1 });
   });

@@ -28,14 +28,14 @@
  *
  * ─── O relógio ───────────────────────────────────────────────────────────────
  *
- * `channel_sessions.mia_fora_desde` (migration 9178): o gatilho NOSSO
+ * `channel_sessions.mia_fora_desde` (migration 9181): o gatilho NOSSO
  * `trg_mia_relogio_do_numero_fora` o abre quando o status sai de `WORKING` e o
  * fecha quando volta. Ele não anda quando o status troca entre dois estados de
  * fora (`STARTING` ↔ `FAILED`), que é o laço que o `last_status_change_at` não
  * mede. `mia_qr_no_episodio` marca que o número mostrou QR nesse episódio
  * (aí há gente no celular, e não é a versão recusada).
  *
- * Sessão sem relógio (fora desde antes da 9178, sem mudança de status desde
+ * Sessão sem relógio (fora desde antes da 9181, sem mudança de status desde
  * então) cai no `last_status_change_at`, que é a melhor idade que existe.
  *
  * ─── O que sai, e o que nunca sai ────────────────────────────────────────────

@@ -134,14 +134,18 @@ repetiu o nome com `if not exists`) e `idx_mia_webhook_events_log_aceitas` (as e
 terminaram, também lidas pelo `webhook-replay`). Na fusão: se o upstream mudar o `where` do `followup` ou do
 `webhook_replay` no portão, o invariante abaixo fica vermelho e o índice tem de acompanhar; se ele mesmo criar
 um índice que cubra o `dormente`, o nosso vira duplicado e pode sair (com o ok do Gabriel, regra 2).
+A 9179 (MIA-461) pôs `idx_mia_messages_ultima_saida` sob a nossa `fn_mia_sinais_do_cartao` (a última saída
+de cada contato do quadro, `docs/fork/cartoes-e-fichas.md`): se a função ou o predicado mudar, o índice tem
+de acompanhar, e o invariante dela fica vermelho antes.
 
 ```bash
 git diff --stat upstream/main vB -- supabase/baseline.sql supabase/migrations   # vazio se vB é o upstream puro
 ls supabase/migrations supabase/migrations-mia | grep -E "_9[0-9]{3}_" | sort | uniq -d   # número repetido
 node scripts/redefinicoes-do-upstream.mjs supabase/baseline.sql supabase/baseline-mia.sql
-npx vitest run tests/unit/schema-mia-estende-nunca-redefine.test.ts tests/unit/carimbo-do-schema.test.ts   tests/unit/mcp-de-implantacao-espelhos.test.ts   # o último guarda as funções do upstream que copiamos (9022, 9045)
+npx vitest run tests/unit/schema-mia-estende-nunca-redefine.test.ts tests/unit/carimbo-do-schema.test.ts   tests/unit/mcp-de-implantacao-espelhos.test.ts   # o último guarda as funções do upstream que copiamos (9022, 9045, 9180)
 npx vitest run tests/unit/schema-mia-antes-do-upstream.test.ts   # o trecho da 9163 existe e roda antes do baseline.sql
 pnpm test:db tests/invariants/piso-ocioso-usa-os-indices.test.ts   # o portão do piso ocioso usa os índices da 9177
+pnpm test:db tests/invariants/sinais-do-cartao-usa-o-indice.test.ts   # os sinais do cartão: mesmas linhas da 9046 e o índice da 9179
 ```
 
 ### R4. LGPD: anonimização e exportação cobrem as tabelas nossas
@@ -151,10 +155,22 @@ coluna nova de pessoa do upstream precisa de resposta para "isto é dado pessoal
 `lib/lgpd/export-collector.ts` e `copia-do-titular.ts` (as seções do fork) e as funções nossas de
 anonimização (9007, 9047, 9051, 9064); a `fn_lgpd_cascade_redact_contact` é do upstream e o fork NÃO a redefine.
 
+Desde a MIA-470, os tipos e as leituras das seções nossas (obrigações, e-mail marketing, assistente, traço do
+turno, cópia do parceiro e dos dados de cobrança) moram em `lib/lgpd/export-collector-mia.ts`. No coletor do
+upstream ficam uma chamada por ponto, cada uma com a sua marca, e os `.from("<tabela>")` literais, passados como
+`() => admin.from("<tabela>")`: as cercas `lgpd-exporta-o-que-redige` e `lgpd-empresa-redigida-exporta` acham as
+tabelas visitadas pelo texto do coletor. Conflito nele na fusão: fique com o lado do upstream e recoloque os
+pontos marcados (o import, o `extends SecoesDaMiaNoExport` do `ExportPayload`, as três chamadas depois de
+`broadcasts_recebidos`, a do traço do turno depois de `ai_agent_runs` e as duas funções do fim do arquivo). Ficam
+entrelaçados no código do upstream, com a marca: a empresa única (.79), as colunas do `select` de `contacts`, a
+leitura única de `ai_agent_runs` e o alcance dela pelas conversas. O dourado
+`tests/unit/lgpd-export-mia-saida-identica.test.ts` prova que a cópia sai igual depois da fusão.
+
 ```bash
 npx vitest run tests/unit/lgpd-as-duas-pontas.test.ts tests/unit/lgpd-exporta-o-que-redige.test.ts   tests/unit/lgpd-varredura-completa-a-cascata.test.ts tests/unit/lgpd-pacote-do-titular-paridade.test.ts
 npx vitest run -c vitest.db.config.ts tests/invariants/lgpd-redact-unificado-alcanca-pelo-catalogo.test.ts
-git grep -c "FORK MIA" -- lib/lgpd/export-collector.ts lib/lgpd/copia-do-titular.ts   # os blocos nossos continuam
+git grep -c "FORK MIA" -- lib/lgpd/export-collector.ts lib/lgpd/copia-do-titular.ts   # os pontos nossos continuam (12 no coletor desde a MIA-470)
+npx vitest run tests/unit/lgpd-export-mia-saida-identica.test.ts tests/unit/lgpd-empresa-redigida-exporta.test.ts   # a cópia do titular igual ao dourado
 ```
 
 ### R5. Toda função nova entra no MCP de plataforma
@@ -193,7 +209,13 @@ for f in $(git ls-files supabase/migrations-mia | grep ".sql$"); do grep -qi "cr
 
 ### R8. Workflows e robôs: o que é só do fork
 
-`.github/workflows/sincronizar-upstream.yml` é nosso; os outros vêm do upstream, com toques `FORK MIA` em
+`.github/workflows/sincronizar-upstream.yml` e `.github/workflows/relogio-adiantado.yml` são nossos (o segundo
+é a suíte sem banco com o `Date` adiantado, toda segunda, e só escreve issue no próprio fork via
+`GH_REPO=${{ github.repository }}`; peças em `vitest.relogio-adiantado.config.ts` e
+`tests/setup/relogio-adiantado.ts`, cerca do Proxy em `tests/unit/relogio-adiantado.test.ts`), e
+`.github/workflows/canario-do-qr.yml` também (todo dia às 07h sobe só o WAHA da imagem do `e2e.yml` e da compose,
+lidas dos dois arquivos, e espera o QR; vermelho abre a issue "Canário do QR: o WhatsApp recusou a imagem" no fork,
+verde fecha; peças em `scripts/canario-do-qr.sh`, teste em `tests/unit/canario-do-qr.test.ts`); os outros vêm do upstream, com toques `FORK MIA` em
 `ci.yml`, `e2e.yml`, `mysql-integracao.yml`, `perf.yml` e `publish-image.yml`. O defeito típico é workflow
 **novo** do upstream que publica imagem, tag, release ou issue no namespace DELE. Os cron das funções nossas
 moram em `docker/scheduler/entrypoint.sh` (`ia-pendente`, `email-marketing`, `leads-da-meta`, `raio-x`,
@@ -725,7 +747,7 @@ Amazon (SES v2). **Migrations** 9060 a 9065, 9110 (preço por plano). **Mora em*
 `lib/email/ses.ts`, `app/api/v1/email-marketing/`, `app/api/v1/webhooks/email-marketing/`,
 `app/preferencias/[token]/`, `components/email-marketing/`.
 
-**Pontos de encaixe.** `lib/lgpd/export-collector.ts` e `copia-do-titular.ts` (duas seções do relatório do
+**Pontos de encaixe.** `lib/lgpd/export-collector.ts` (a chamada; a leitura mora em `export-collector-mia.ts`) e `copia-do-titular.ts` (duas seções do relatório do
 titular), `lib/navigation/catalogo.ts` e `interface.ts`, `lib/recursos-opcionais/*`, `lib/auth/public-paths.ts`
 (preferências), `lib/env.ts`, `docker/scheduler/entrypoint.sh` (cron `email-marketing`),
 `app/app/contacts/[id]/_client.tsx` (o consentimento na ficha), `lib/planos-mia/preco-por-email.ts`.
@@ -867,8 +889,8 @@ com a conta real da Meta.
 ### 15. MCP de implantação · [`mcp-de-implantacao.md`](mcp-de-implantacao.md)
 **O que faz.** O MCP de plataforma (`/api/mcp/plataforma`) cria o cliente e o monta por dentro (empresa,
 funil, catálogo, etiquetas, conhecimento, follow-up, agente, automações, agenda, equipe, conversões,
-canais), de modo que uma sessão do Claude Code implanta tudo conversando. **Migrations** 9022 e 9045 (as
-duas funções copiadas do upstream), 9030, 9031, 9040 a 9042. **Mora em** `lib/mcp-plataforma/`
+canais, os avisos da equipe), de modo que uma sessão do Claude Code implanta tudo conversando. **Migrations** 9022, 9045 e 9180 (as
+funções copiadas do upstream: o dono do contato, a distribuição do número e, MIA-469, o aviso de caso e o de agendamento), 9030, 9031, 9040 a 9042. **Mora em** `lib/mcp-plataforma/`
 (`ferramentas.ts`, `operacoes.ts`, `servidor.ts`, `ferramentas/*`), `lib/implantacao/`, `lib/paineis/`.
 Desde a MIA-309, a operação `definir_teto_de_ia` (`plataforma_definir_teto_de_ia`, em
 `lib/mcp-plataforma/ferramentas/teto-de-ia.ts`): o teto de IA de uma empresa (`ai_budgets`), com a regra
@@ -887,7 +909,7 @@ oferece `provedor` nem `modelo` (MIA-115). Desde a MIA-309, `app/api/v1/ai/budge
 `lib/ai/budget/mudanca-do-teto.ts`, que o MCP também usa; a rota só lê, chama a regra, grava e audita. A conferência de sobreposição entre o MCP de agentes da
 empresa e o nosso está em `mcp-de-implantacao.md`, "O MCP de agentes da empresa e o MCP de plataforma".
 
-**Protege.** `tests/unit/mcp-de-implantacao-ferramentas.test.ts`, `mcp-de-implantacao-espelhos.test.ts`, `mcp-de-implantacao-operacoes.test.ts`, `mcp-de-implantacao-ponta-a-ponta.test.ts`, `mcp-de-plataforma-escopo.test.ts`, `distribuicao-do-numero-pela-plataforma.test.ts`, `dono-do-contato-pela-plataforma.test.ts`, `mcp-de-implantacao-servidores-mcp-do-agente.test.ts` (os servidores MCP por agente, 9095), `mcp-de-implantacao-teto-de-ia.test.ts` (MIA-309: o teto pela regra do PATCH, a reexecução, as recusas e a operação própria; com `tests/unit/api-orcamento-de-ia.test.ts`, a rota do upstream depois da extração) e a família `mcp-de-implantacao-novidades-do-upstream-*.test.ts`. A trava da IA no token do MCP de agentes do upstream: o `describe` "edição pelo token do MCP" de `tests/unit/trava-da-ia-portas.test.ts` (chama o `edicao.ts` direto com ator de token, cada caso com o controle da plataforma, mais o esquema do rascunho; MIA-115/MIA-116).
+**Protege.** `tests/unit/mcp-de-implantacao-ferramentas.test.ts`, `mcp-de-implantacao-espelhos.test.ts`, `mcp-de-implantacao-operacoes.test.ts`, `mcp-de-implantacao-ponta-a-ponta.test.ts`, `mcp-de-plataforma-escopo.test.ts`, `distribuicao-do-numero-pela-plataforma.test.ts`, `dono-do-contato-pela-plataforma.test.ts`, `avisos-da-equipe-pela-plataforma.test.ts` e `mcp-de-implantacao-avisos-da-equipe.test.ts` (MIA-469: a 9180, a ferramenta e a leitura com o telefone só no final), `mcp-de-implantacao-servidores-mcp-do-agente.test.ts` (os servidores MCP por agente, 9095), `mcp-de-implantacao-financeiro-proposta-obrigacao-agenda.test.ts` (MIA-539: o catálogo financeiro, ver e ajustar o modelo de proposta, tirar o tipo de obrigação e o título da agenda), `mcp-de-implantacao-duplicar-memoria-raio-x-incidente.test.ts` (MIA-546: duplicar agente, ajustar anotação da memória, ajustar raio-X e dar baixa em incidente), `mcp-de-implantacao-campanhas-de-whatsapp.test.ts` (MIA-547: o rascunho de campanha de WhatsApp, os textos salvos, a lista de exclusão e a prévia, com a porta do módulo `disparador`), `mcp-de-implantacao-broadcast-e-apresentacao.test.ts` (MIA-552: o rascunho do Broadcast oficial, com a porta do módulo `disparador`, e a apresentação do produto pela IA), `mcp-de-implantacao-teto-de-ia.test.ts` (MIA-309: o teto pela regra do PATCH, a reexecução, as recusas e a operação própria; com `tests/unit/api-orcamento-de-ia.test.ts`, a rota do upstream depois da extração), `mcp-de-implantacao-pessoas-planilha-art15-interface.test.ts` (MIA-553: a planilha da tela Importações, a pessoa pelo contato, as alíneas do art. 15 e o menu da pessoa), `mcp-de-implantacao-cold-call.test.ts` (MIA-562: o funil de cold call e o roteiro pelo espelho da rota, a reexecução, as duas recusas do módulo e a leitura em `plataforma_ver_funis`) e a família `mcp-de-implantacao-novidades-do-upstream-*.test.ts`. A trava da IA no token do MCP de agentes do upstream: o `describe` "edição pelo token do MCP" de `tests/unit/trava-da-ia-portas.test.ts` (chama o `edicao.ts` direto com ator de token, cada caso com o controle da plataforma, mais o esquema do rascunho; MIA-115/MIA-116).
 
 **Conferir.**
 1. `npx vitest run tests/unit/mcp-de-implantacao-espelhos.test.ts` (vermelho = o upstream mudou uma rota espelhada: releia o espelho e regrave a impressão).
@@ -958,7 +980,7 @@ empresa parada), `app/app/layout.tsx`, `app/onboarding/layout.tsx`, `app/onboard
 `app/account-suspended/page.tsx`, `components/auth/SignupForm.tsx`, `lib/auth/schemas.ts`,
 `app/actions/auth/signUp.ts`, `lib/cobranca/sincronizar.ts` (`aplicarRegua`: o gancho do fim do teste),
 `lib/cobranca/sinal.handler.ts`, `app/admin/(protected)/cobranca/page.tsx`, `lib/auth/public-paths.ts`;
-(.99) `lib/lgpd/export-collector.ts` (`exportarDadosDeCobrancaDaEmpresa`).
+(.99) `lib/lgpd/export-collector.ts` (`exportarDadosDeCobrancaDaEmpresa`, que chama `copiaDosDadosDeCobranca` em `export-collector-mia.ts`).
 
 **Protege.** `tests/unit/pagamento-no-inicio.test.ts`, `pagamento-inicial-servico.test.ts`,
 `pagamento-inicial-cartao-rota.test.ts`, `pagamento-inicial-fim-do-teste.test.ts`, `dados-fiscais-regras.test.ts`,
@@ -1318,7 +1340,8 @@ Desde a MIA-304 o MCP do CRM (leituras de agente) e `/api/v1/prospecting/agents*
 provedor e modelo (`lib/prospecting/sem-modelo-ao-cliente.ts`; `git grep -n "FORK MIA (MIA-304)"`).
 
 **Pontos de encaixe** (`FORK MIA (9172)` e `FORK MIA (MIA-218)`): do upstream,
-`app/api/v1/ai/providers/route.ts` (o `ia` do GET e a trava do PATCH e do PUT),
+`app/api/v1/ai/providers/route.ts` (o `ia` do GET e a trava do PATCH e do PUT; desde a MIA-582 a regra mora
+em `lib/ai/providers-mia.ts` e a rota tem só o import e um trecho por verbo),
 `app/api/v1/admin/modelo-de-ia/route.ts` (`empresas` do GET e a trava do PUT),
 `lib/agent-engine/edge/llm/credentials.ts`, `app/api/v1/health/route.ts` (`lerIaDasEmpresas` e o bloco `ia`),
 `app/api/v1/cron/report-da-plataforma/route.ts` (seção 3b), `components/admin/modelo-de-ia/ModeloDeIa.tsx` (a
@@ -1447,11 +1470,67 @@ usa o sequenciador; a ordem continua sorteada) e `invariants-majors-em-fatias.te
 **Riscos.** Tabela de pesos velha desequilibra as fatias, mas não deixa arquivo de fora; refazer com o
 script (seção 3 do documento).
 
-### 33. O WhatsApp por QR: imagem fixada, versão viva e aviso da queda em massa · [`whatsapp-por-qr.md`](whatsapp-por-qr.md)
+---
+
+### 33. A marca padrão desenha a MIA · [`marca-padrao.md`](marca-padrao.md)
+**O que faz.** Com a marca do produto em vigor (nome "MIA" e nenhum logo, inclusive quando a leitura da
+marca falha), a aba, os ícones do app instalado, a barra lateral, a fachada e o onboarding desenham o
+símbolo e o logotipo da MIA, nunca o "D" do Deskcomm. O `/icon` leva a versão do desenho na URL
+(MIA-437). **Migrations** nenhuma. **Mora em** `lib/branding/desenho.ts` (arquivo do upstream, reescrito)
+e `docs/brand/mia-*.svg`.
+
+**Pontos de encaixe** (todos `FORK MIA (MIA-437)`): do upstream, `lib/branding/desenho.ts`,
+`components/branding/MarcaDoProduto.tsx`, `app/icon.tsx`, `lib/branding/icone-do-app.tsx`,
+`lib/branding/icone.ts` (`ICONE_DESENHADO`) e os testes `marca-do-produto.test.tsx` e
+`branding-icone-da-aba.test.ts`.
+
+**Protege.** `marca-padrao-e-a-da-mia.test.ts` (o "M" por extenso, nada do "D", do `modulo` ou da sálvia,
+e os PNGs de verdade com a leitura da marca falhando).
+
+**Conferir.**
+1. `git grep -n "M26 108V43" -- lib app components` não acha nada (é o começo do "D" do upstream).
+2. `npx vitest run tests/unit/marca-padrao-e-a-da-mia.test.ts tests/unit/marca-do-produto.test.tsx tests/unit/branding-icone-da-aba.test.ts`.
+
+**Riscos.** Se o upstream redesenhar a marca dele, o conflito cai em `desenho.ts` e nos três arquivos que
+desenham: fique com o lado da MIA.
+
+---
+
+### 34. Aviso no grupo: a fronteira com o aviso de caso do upstream · [`aviso-no-grupo.md`](aviso-no-grupo.md)
+**O que faz.** O aviso de caso no WhatsApp é o do upstream (`lib/escalacao/`, `notify_team`,
+`config_aviso_de_caso`). O nosso é só o **"Aviso no grupo"**: a ação `notify_group`, que manda a um grupo do
+WhatsApp, pelo número da própria empresa, o que o upstream não manda de propósito (ele recusa destino livre na
+regra). Decisão da MIA-480, como o disparo em massa na .58. Na MIA-487 saíram o aviso no grupo da passagem de
+bastão (os dois motores voltaram a ser os do upstream) e o modo "padrão" da ação (sem canal e sem grupo, pelo
+número da plataforma). O número da plataforma ficou para o report interno e o aviso da queda.
+**Migrations** nenhuma. **Mora em** `lib/automation/actions/notify-group.ts` e `lib/avisos/registro-do-aviso.ts`.
+
+**Pontos de encaixe** (trechos `FORK MIA` no código do upstream): `lib/schemas/webhooks.ts` (o ramo
+`notify_group`, com canal e grupo obrigatórios), `app/app/webhooks/_components/labels.ts` (o rótulo "Aviso no
+grupo"), `app/app/webhooks/_components/ActionConfigForm.tsx` (`NotifyGroupForm`),
+`app/app/webhooks/automacoes/[id]/_components/visual.ts`, `lib/automation/desenho-da-regra.ts`. **Nenhum** em
+`lib/agent-engine/agent/human-handoff.ts` nem em `lib/ai/handoff/orchestrator.ts`.
+
+**Protege.** `aviso-no-grupo-as-regras-de-hoje-seguem-iguais.test.ts` (o formato das regras de produção, com dado
+fictício, passa sem mudança pelo schema, pelo editor e pelo executor), `lib/automation/actions/notify-group.test.ts`,
+`lib/avisos/registro-do-aviso.test.ts`, `designer-de-automacoes-conhece-o-fork.test.ts`,
+`mcp-de-implantacao-aviso-no-grupo.test.ts`.
+
+**Conferir.**
+1. `git grep -n "aviso-da-passagem\|avisarGrupoDaPassagem" -- lib app` volta vazio (se a fusão trouxe de volta, foi o lado errado do conflito).
+2. `git grep -n "notify_group" -- lib/schemas/webhooks.ts app/app/webhooks/_components/labels.ts`.
+3. `npx vitest run tests/unit/aviso-no-grupo-as-regras-de-hoje-seguem-iguais.test.ts lib/automation/actions/notify-group.test.ts`.
+
+**Riscos.** Se o upstream passar a aceitar grupo no `notify_team`, a fronteira volta à mesa (com o Gabriel).
+`settings.grupo_de_avisos` continua na tela do admin porque é o destino do aviso da queda (seção 29).
+
+---
+
+### 35. O WhatsApp por QR: imagem fixada, versão viva e aviso da queda em massa · [`whatsapp-por-qr.md`](whatsapp-por-qr.md)
 **O que faz.** O WAHA da produção é fixado por tag e digest e busca a versão do WhatsApp Web a cada início
-(`auto-web`); o gatilho da 9178 guarda desde quando cada número está fora do `WORKING`; a `/api/v1/health`
+(`auto-web`); o gatilho da 9181 guarda desde quando cada número está fora do `WORKING`; a `/api/v1/health`
 responde `canais` (só contagens) com `alerta` quando vários números caem juntos ou um fica em laço
-`STARTING`/`FAILED` sem QR, sem mudar o `status` (MIA-440). **Migrations** 9178. **Mora em**
+`STARTING`/`FAILED` sem QR, sem mudar o `status` (MIA-440). **Migrations** 9181. **Mora em**
 `lib/channels/numeros-por-qr-na-saude.ts`.
 
 **Pontos de encaixe:** `docker-compose.easypanel.yml` (serviços `waha` e `raio-x-leitor`: `image` e
@@ -1494,7 +1573,7 @@ e um `WAHA_NOWEB_WA_VERSION` no Environment fixa a versão no lugar do `auto-web
 | 12 | IA responde pendente | `ia-responde-pendente.md` | nenhuma | `ia-responde-pendente.test.ts`, `ia-responde-pendente-faixa.test.tsx` |
 | 13 | Jornada de assinatura | `jornada-de-assinatura.md` | 9070, 9071, 9072, 9110, 9169, 9174 | `jornada-tudo-desligado.test.ts`, `planos-mia-regras.test.ts` |
 | 14 | Leads da Meta | `leads-da-meta.md` | 9003, 9004, 9005, 9008, 9009 | `paginas-da-meta-por-empresa.test.ts` |
-| 15 | MCP de implantação | `mcp-de-implantacao.md` | 9022, 9045, 9030, 9031, 9040-9042 | `mcp-de-implantacao-espelhos.test.ts`, `mcp-de-implantacao-ferramentas.test.ts` |
+| 15 | MCP de implantação | `mcp-de-implantacao.md` | 9022, 9045, 9180, 9030, 9031, 9040-9042 | `mcp-de-implantacao-espelhos.test.ts`, `mcp-de-implantacao-ferramentas.test.ts` |
 | 16 | MCP de migração | `mcp-de-migracao.md` | 9022 | `mcp-de-migracao-base.test.ts`, `mcp-de-migracao-importa-em-silencio.test.ts` |
 | 17 | Obrigações | `obrigacoes.md` | 9018 | `obrigacoes-gatilhos.test.ts`, `obrigacoes-contexto-da-automacao.test.ts` |
 | 18 | Pagamento no início | `pagamento-no-inicio.md` | 9120, 9121, 9122 | `pagamento-inicial-fim-do-teste.test.ts`, `cartao-fora-dos-registros.test.ts` |
@@ -1512,7 +1591,9 @@ e um `WAHA_NOWEB_WA_VERSION` no Environment fixa a versão no lugar do `auto-web
 | 30 | O observador de risco lê a lista de empresas inteira | `observador-de-risco.md` | nenhuma | `risco-lista-de-empresas-le-todas-as-paginas.test.ts` |
 | 31 | O agendador espalha as rotas no minuto | `agendador-espalhado.md` | nenhuma | `agendador-espalha-as-rotas.test.ts`, `tests/shell/scheduler-entrypoint.test.sh` |
 | 32 | As fatias dos invariantes na CI | `fatias-dos-invariantes.md` | nenhuma | `fatia-por-peso.test.ts`, `invariants-majors-em-fatias.test.ts` |
-| 33 | WhatsApp por QR: imagem, versão viva e queda em massa | `whatsapp-por-qr.md` | 9178 | `numeros-por-qr-na-saude.test.ts`, `health-diz-se-os-numeros-por-qr-cairam.test.ts`, `tests/invariants/relogio-do-numero-fora.test.ts`, `waha-da-producao-fixado-e-com-versao-viva.test.ts`, `carimbo-do-status-so-muda-quando-muda.test.ts` |
+| 33 | A marca padrão desenha a MIA | `marca-padrao.md` | nenhuma | `marca-padrao-e-a-da-mia.test.ts`, `marca-do-produto.test.tsx`, `branding-icone-da-aba.test.ts` |
+| 34 | Aviso no grupo (fronteira com o aviso de caso do upstream) | `aviso-no-grupo.md` | nenhuma | `aviso-no-grupo-as-regras-de-hoje-seguem-iguais.test.ts`, `notify-group.test.ts`, `mcp-de-implantacao-aviso-no-grupo.test.ts` |
+| 35 | WhatsApp por QR: imagem, versão viva e queda em massa | `whatsapp-por-qr.md` | 9181 | `numeros-por-qr-na-saude.test.ts`, `health-diz-se-os-numeros-por-qr-cairam.test.ts`, `tests/invariants/relogio-do-numero-fora.test.ts`, `waha-da-producao-fixado-e-com-versao-viva.test.ts`, `carimbo-do-status-so-muda-quando-muda.test.ts` |
 
 Função nova do fork: crie `docs/fork/<nome>.md`, e **no mesmo PR** acrescente aqui a sua seção e a sua
 linha na tabela. A cerca acima reprova o PR que esquecer.

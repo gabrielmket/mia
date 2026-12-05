@@ -13,6 +13,7 @@ import { CATEGORIAS_DE_TIPO, LOCAIS_DE_TIPO } from "@/lib/agenda/tipos-de-agenda
 import { OPS_DE_CONDICAO } from "@/lib/automation/conditions";
 import {
   definirJornada,
+  definirTituloDaAgenda,
   garantirTiposDeAgendamento,
   ligarLembrete,
   TETO_DE_TIPOS,
@@ -26,6 +27,7 @@ import { garantirPlanosDeTarefa, TETO_DE_PASSOS, TETO_DE_PLANOS, type PlanoPedid
 import { GATILHOS_OFERECIDOS } from "@/lib/schemas/webhooks";
 import { PRIORIDADES_DA_TAREFA } from "@/lib/tarefas/tipos";
 
+import { Recusa } from "../recusa";
 import type { FerramentaDePlataforma } from "../tipos";
 import { alvo, DIA_DA_SEMANA, HORA, ORGANIZACAO, ORG_DE_EXEMPLO } from "./comum";
 
@@ -67,7 +69,7 @@ export const FERRAMENTAS_DE_AUTOMACAO_E_AGENDA: readonly FerramentaDePlataforma[
     description:
       "Cria ou ajusta uma REGRA DE AUTOMAÇÃO de um cliente: quando um gatilho acontece (negócio criado, mudou de etapa, foi GANHO, PERDIDO, reaberto ou trocou de responsável, " +
       "mensagem recebida, etiqueta, horário marcado, silêncio...) " +
-      "e as condições batem, as ações rodam (mover para uma etapa, pôr etiqueta no negócio ou no contato, criar tarefa, aplicar um plano de tarefas, inscrever em follow-up ou iniciar um fluxo de atendimento, mandar mensagem, mandar e-mail, avisar o grupo, chamar um webhook, " +
+      "e as condições batem, as ações rodam (mover para uma etapa, pôr etiqueta no negócio ou no contato, criar tarefa, aplicar um plano de tarefas, inscrever em follow-up ou iniciar um fluxo de atendimento, mandar mensagem, mandar e-mail, o «Aviso no grupo» (`notify_group`: um grupo do WhatsApp, pelo número da própria empresa), chamar um webhook, " +
       'ou o passo "a IA decide", `ai_decide`, em que a IA escolhe UMA entre 2 e 6 opções montadas na regra, cada uma com uma dessas ações em `config.opcoes[].acao`). ' +
       "O WEBHOOK DE SAÍDA é isto: uma regra com a ação `call_webhook` (ex.: avisar o faturamento quando o negócio é ganho, com o gatilho `lead.won`). " +
       "Nos gatilhos de ganho, perda, reabertura e troca de responsável a regra não pode atribuir responsável nem mover o negócio, nem dentro de um `ai_decide`: a própria mudança dispararia a regra de novo. " +
@@ -247,6 +249,7 @@ export const FERRAMENTAS_DE_AUTOMACAO_E_AGENDA: readonly FerramentaDePlataforma[
       "Categorias e locais aceitos: plataforma_listar_modelos, seção agenda. " +
       "`canal_do_lembrete` escolhe o NÚMERO que manda o lembrete do tipo: com 2 ou mais números na empresa, sem ele o lembrete de compromisso marcado sem conversa fica pendente (a resposta avisa). " +
       "`modelo_do_lembrete` escolhe o MODELO APROVADO da Meta que leva o lembrete quando a janela de 24 h do cliente fechou (número oficial): só entre os aprovados do número que manda o lembrete (plataforma_ver_configuracao, seção modelos_aprovados). " +
+      "`titulo_da_agenda` muda o TÍTULO que a tela Agenda mostra no lugar de «Agendamentos» (ex.: «Consultas», «Aulas»); null ou vazio volta ao padrão. Pode vir sozinho, sem `tipos`, e o mesmo título de novo responde `ja_estava`. " +
       "O QUE NÃO FAZ: não liga o lembrete (plataforma_ligar_lembrete), não cria nem submete modelo à Meta, não escolhe o modelo do aviso à equipe (é pela tela Aviso no WhatsApp, que pede a verificação em duas etapas), não desativa nem reativa tipo, não define a jornada de ninguém (plataforma_definir_jornada), " +
       "não cria tipo com Microsoft Teams e não mexe nos prazos da agenda (esses são pela tela: Configurações › Agenda).",
     inputSchema: {
@@ -312,16 +315,32 @@ export const FERRAMENTAS_DE_AUTOMACAO_E_AGENDA: readonly FerramentaDePlataforma[
             .strict(),
         )
         .min(1)
-        .max(TETO_DE_TIPOS),
+        .max(TETO_DE_TIPOS)
+        .optional()
+        .describe("Os tipos a criar ou ajustar. Pode faltar quando a chamada só muda `titulo_da_agenda`."),
+      // FORK MIA (MIA-539): o PATCH /api/v1/settings/agenda-apresentacao.
+      titulo_da_agenda: z
+        .string()
+        .max(200)
+        .nullable()
+        .optional()
+        .describe("O título da tela Agenda, até 80 caracteres (ex.: «Consultas»). null ou vazio volta a «Agendamentos». Só muda o nome mostrado."),
     },
     exemplo: {
       organization_id: ORG_DE_EXEMPLO,
       tipos: [{ nome: "Avaliação inicial", categoria: "consulta", duracao_minutos: 40, local: "in_person", antecedencia_minima_minutos: 120 }],
+      titulo_da_agenda: "Consultas",
     },
     operacao: "implantar_configuracao",
     handler: async (ctx, args) => {
       const { c } = await alvo(ctx, args);
-      return garantirTiposDeAgendamento(c, args.tipos as TipoPedido[]);
+      const tipos = (args.tipos as TipoPedido[] | undefined) ?? [];
+      const titulo = args.titulo_da_agenda as string | null | undefined;
+      if (tipos.length === 0 && titulo === undefined) {
+        throw new Recusa("Informe `tipos` (os tipos de agendamento a criar ou ajustar), `titulo_da_agenda`, ou os dois.");
+      }
+      const r = tipos.length > 0 ? await garantirTiposDeAgendamento(c, tipos) : { tipos: [], avisos: [] };
+      return titulo === undefined ? r : { ...r, titulo_da_agenda: await definirTituloDaAgenda(c, titulo) };
     },
   },
 
