@@ -18,14 +18,16 @@
  *    deixaria passar sem classe).
  * 2. `CLASSE_DA_ROTA`: a rota tem uma classe (ver `ClasseDaRota`).
  * 3. `AINDA_SEM_CLASSE`: as rotas que já existiam em 01/12/2026, congeladas. A
- *    lista SÓ DIMINUI (é a catraca). O teto mora no teste.
+ *    lista SÓ DIMINUI (é a catraca): toda rota dela tem de estar em
+ *    `CONGELADAS_NA_ORIGEM`, no teste, que nunca é editada.
  *
  * ── Rota nova reprovou. E agora? ─────────────────────────────────────────
  *
  * Dê uma classe em `CLASSE_DA_ROTA`, neste arquivo. NÃO ponha a rota em
- * `AINDA_SEM_CLASSE`: subir o teto da catraca para caber rota nova desfaz a
- * regra. Se ainda não dá para decidir, use `pendente` com o número da tarefa
- * que vai decidir.
+ * `AINDA_SEM_CLASSE`: ela não aceita rota nova (o teste confere contra a
+ * lista de origem, fechada), e abrir caminho para isso desfaz a regra. Se
+ * ainda não dá para decidir, use `pendente` com o número da tarefa que vai
+ * decidir.
  *
  * ── A chave ──────────────────────────────────────────────────────────────
  *
@@ -85,7 +87,7 @@ export const PREFIXOS_DE_INFRAESTRUTURA: readonly PrefixoDeInfraestrutura[] = [
 
 /**
  * A classe de cada rota já decidida. Comece por aqui ao classificar: tire a rota
- * de `AINDA_SEM_CLASSE` e baixe o teto no teste.
+ * de `AINDA_SEM_CLASSE`, e só. Não há número para baixar.
  */
 export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "admin/assistente/melhorias": {
@@ -1294,7 +1296,7 @@ export function julgarCoberturaDasRotas(entrada: {
     }
     if (congeladas.has(rota)) {
       problemas.push(
-        `"${rota}" ganhou classe: tire de AINDA_SEM_CLASSE (${ONDE}) e baixe o teto no teste.`,
+        `"${rota}" ganhou classe: tire de AINDA_SEM_CLASSE (${ONDE}).`,
       );
     }
     if (c.classe === "ferramenta") {
@@ -1321,7 +1323,7 @@ export function julgarCoberturaDasRotas(entrada: {
     vistas.add(rota);
     if (!rotas.has(rota)) {
       problemas.push(
-        `AINDA_SEM_CLASSE tem "${rota}", que não é mais rota de escrita: tire de ${ONDE} e baixe o teto no teste.`,
+        `AINDA_SEM_CLASSE tem "${rota}", que não é mais rota de escrita: tire de ${ONDE}.`,
       );
     } else if (infra(rota)) {
       problemas.push(
@@ -1335,7 +1337,8 @@ export function julgarCoberturaDasRotas(entrada: {
 
 /**
  * As rotas de escrita que existiam em 01/12/2026 sem classe, congeladas. SÓ
- * DIMINUI: rota que ganha classe sai daqui, e o teto do teste desce junto.
+ * DIMINUI: rota que ganha classe sai daqui. Rota nova não entra (o teste
+ * confere cada uma contra `CONGELADAS_NA_ORIGEM`).
  */
 export const AINDA_SEM_CLASSE: readonly string[] = [
   "admin/ai-saldo", // pede decisão (dinheiro: o livro do saldo de IA e a cotação do dólar da instalação)

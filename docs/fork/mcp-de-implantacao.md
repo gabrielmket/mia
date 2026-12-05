@@ -239,6 +239,20 @@ e `plataforma_revogar_link_do_dono`. As quatro da .76 são
 `plataforma_garantir_planos_de_tarefa`, `plataforma_configurar_canal`,
 `plataforma_garantir_fonte_de_formulario` e `plataforma_configurar_banco_externo`.
 
+### Como acrescentar uma ferramenta (sem número para mudar)
+
+Desde a dívida 29 (MIA-601), o total de ferramentas não está escrito em teste nenhum: é o
+tamanho de `NOMES`, em `tests/unit/mcp-lista-de-ferramentas.test.ts`, um nome por linha, em
+ordem alfabética. Ferramenta nova é uma linha ali, no lugar dela na ordem; o teste diz o que
+falta de cada lado ("está no registro e não em NOMES" ou "está em NOMES e saiu do registro").
+O teste da entrega confere só os nomes dele (`FERRAMENTA_POR_NOME.has`), sem `toHaveLength`.
+Na catraca das rotas (`lib/mcp-plataforma/cobertura-das-rotas.ts`), classificar uma rota é
+tirar a linha dela de `AINDA_SEM_CLASSE` e pôr a classe em `CLASSE_DA_ROTA`, sem teto para
+baixar: `tests/unit/mcp-cobertura-das-rotas.test.ts` confere cada rota de `AINDA_SEM_CLASSE`
+contra `CONGELADAS_NA_ORIGEM`, a lista de 04/12/2026, que nunca é editada, então rota nova
+não entra lá. Com nomes diferentes, dois PRs de MCP mexem em linhas diferentes e o git junta
+os dois sem conflito.
+
 ### Leitura (nenhuma operação: qualquer token de plataforma lê)
 
 | ferramenta | o que devolve | reexecução |
