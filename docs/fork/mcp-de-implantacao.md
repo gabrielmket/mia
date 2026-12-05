@@ -139,7 +139,7 @@ pessoa faz (com a tela e o caminho).
 | 17a | Depois que a equipe aceitou o convite: os setores de atendimento e quem é de cada um (módulo opcional `setores`; MIA-535) | `plataforma_garantir_setores` | agente |
 | 18 | Conferir o checklist: `pode_atender` e a lista do que ficou com uma pessoa | `plataforma_ver_implantacao` | agente |
 | 18a | Os relatórios e o painel do segmento (montador de relatórios), os números do primeiro dia, e o link para o dono preparado (mandado só quando o cliente pedir) | `plataforma_garantir_relatorios`, `plataforma_ver_relatorios`, `plataforma_ver_paineis`, `plataforma_garantir_link_do_dono` | agente (quem manda o link é uma pessoa) |
-| 18b | E-mail marketing (opcional, módulo `email_marketing`): liberar o módulo e o preço por e-mail, cadastrar o domínio (os seis registros vão a quem cuida do DNS do cliente), remetente e rodapé, a supressão e os aceites da ferramenta anterior, os segmentos e os modelos, e uma campanha em RASCUNHO com o teste para a equipe. **O envio é da pessoa da empresa, pela tela** | `plataforma_liberar_modulo`, `plataforma_definir_preco`, `plataforma_verificar_dominio_de_email`, `plataforma_configurar_email_marketing`, `plataforma_importar_supressao`, `plataforma_importar_consentimentos`, `plataforma_garantir_segmentos`, `plataforma_garantir_modelos_de_email`, `plataforma_criar_campanha_de_email`, `plataforma_ver_email_marketing` | agente (o DNS e o envio são de pessoas) |
+| 18b | E-mail marketing (opcional, módulo `email_marketing`): liberar o módulo e o preço por e-mail, cadastrar o domínio (os seis registros vão a quem cuida do DNS do cliente), remetente e rodapé, a supressão e os aceites da ferramenta anterior, os segmentos e os modelos, e uma campanha em RASCUNHO com o teste para a equipe. **O envio é da pessoa da empresa, pela tela** | `plataforma_liberar_modulo`, `plataforma_definir_preco`, `plataforma_verificar_dominio_de_email`, `plataforma_configurar_email_marketing`, `plataforma_importar_supressao`, `plataforma_garantir_textos_de_consentimento`, `plataforma_importar_consentimentos`, `plataforma_garantir_segmentos`, `plataforma_garantir_modelos_de_email`, `plataforma_criar_campanha_de_email`, `plataforma_ver_email_marketing` | agente (o DNS e o envio são de pessoas) |
 
 ### O que a pessoa faz no meio
 
@@ -199,7 +199,7 @@ ferramenta (desliga, ajusta, religa), como as automações.
 
 ## 3. Todas as ferramentas
 
-São **157** ferramentas no servidor em 05/12/2026 (o número que vale é o tamanho de `NOMES`, veja "Como acrescentar uma ferramenta", abaixo). A MIA-607 somou as duas da agenda da empresa: os endereços e os dias fora da rotina (veja "A agenda da empresa: prazos, endereços e dias fora da rotina (MIA-607)", nesta seção). Antes disso (a .105 somou a de ler o raio-X de novo, a .107 a dos preços do raio-X, a .108 as três da trava de robô, a .109 as duas do produto no negócio, a MIA-18 a da lista de espera da agenda, a MIA-44 a do consumo de IA, [`consumo-de-ia.md`](consumo-de-ia.md), a MIA-67 as três da 1.117: contar os negócios e ver e revogar as conexões do MCP da empresa, a MIA-79 as duas da 1.118: o módulo opcional por empresa e a tela inicial, a MIA-99 as duas do preço que a Meta cobra por mensagem, a MIA-103 as duas leituras da Análise do funil e das conversas do mês, e a MIA-169 as duas das conversões do site: garantir as regras e testar com a Ana Exemplo, [`conversoes-da-meta.md`](conversoes-da-meta.md#conversões-do-site), a MIA-28 as três da coexistência do WhatsApp, a MIA-136 o ranking do consumo de IA da plataforma, [`consumo-de-ia.md`](consumo-de-ia.md), seção 10, e a MIA-218 a da IA de cada empresa, [`ia-da-plataforma.md`](ia-da-plataforma.md)): as desta página e as da migração
+São **158** ferramentas no servidor em 05/12/2026 (o número que vale é o tamanho de `NOMES`, veja "Como acrescentar uma ferramenta", abaixo). A MIA-609 somou a das versões do texto de consentimento do e-mail marketing (veja "A catraca do e-mail marketing (MIA-609)", nesta seção). A MIA-607 somou as duas da agenda da empresa: os endereços e os dias fora da rotina (veja "A agenda da empresa: prazos, endereços e dias fora da rotina (MIA-607)", nesta seção). Antes disso (a .105 somou a de ler o raio-X de novo, a .107 a dos preços do raio-X, a .108 as três da trava de robô, a .109 as duas do produto no negócio, a MIA-18 a da lista de espera da agenda, a MIA-44 a do consumo de IA, [`consumo-de-ia.md`](consumo-de-ia.md), a MIA-67 as três da 1.117: contar os negócios e ver e revogar as conexões do MCP da empresa, a MIA-79 as duas da 1.118: o módulo opcional por empresa e a tela inicial, a MIA-99 as duas do preço que a Meta cobra por mensagem, a MIA-103 as duas leituras da Análise do funil e das conversas do mês, e a MIA-169 as duas das conversões do site: garantir as regras e testar com a Ana Exemplo, [`conversoes-da-meta.md`](conversoes-da-meta.md#conversões-do-site), a MIA-28 as três da coexistência do WhatsApp, a MIA-136 o ranking do consumo de IA da plataforma, [`consumo-de-ia.md`](consumo-de-ia.md), seção 10, e a MIA-218 a da IA de cada empresa, [`ia-da-plataforma.md`](ia-da-plataforma.md)): as desta página e as da migração
 ([`mcp-de-migracao.md`](mcp-de-migracao.md)). A .95 (o preço do e-mail por plano) não pediu
 ferramenta nova, só campos: `plataforma_garantir_planos` aceita `preco_email`,
 `plataforma_ver_cobranca` e `plataforma_ver_assinatura` devolvem o preço por e-mail (veja "A
@@ -517,6 +517,7 @@ manda e-mail com o domínio do cliente para endereço de fora.
 | `plataforma_garantir_segmentos` | `implantar_configuracao` | os segmentos salvos (o recorte do Broadcast mais empresa e campanha anterior, com a base legal; interesse legítimo exige `lia_ref`) | pelo nome |
 | `plataforma_garantir_modelos_de_email` | `implantar_configuracao` | os modelos do catálogo por segmento de negócio e os escritos à parte | pela chave |
 | `plataforma_importar_supressao` | `implantar_configuracao` | os descadastros da ferramenta anterior entram como `importada` e nunca mais recebem | só acrescenta; o repetido é `ja_estava` |
+| `plataforma_garantir_textos_de_consentimento` | `implantar_configuracao` | (MIA-609) as versões do texto de consentimento da empresa (o texto revisado por ela, no lugar do padrão, que é rascunho para revisão jurídica): `versao` (código curto), `texto` ({empresa} vira o nome) e `inclui_aviso_de_medicao`. É o POST de `/api/v1/email-marketing/textos` pela mesma função (`versaoDoTextoSchema` e `salvarVersaoDoTexto`, em `lib/email-marketing/consentimentos.ts`), com a mesma porta do módulo e a trilha `email_marketing.texto_de_consentimento_salvo`. Versão não se edita: o código gravado com outro texto, ou arquivado, é recusado com a frase da rota. Recusa item a item. Não arquiva versão | o código da versão; o mesmo texto e a mesma marca de medição respondem `ja_estava`, sem escrita nem trilha |
 | `plataforma_importar_consentimentos` | `importar_consentimentos` | aceites com data, ORIGEM (obrigatória), versão do texto e evidência, no contato com aquele e-mail. Quem está na supressão continua fora | o aceite igual não duplica |
 | `plataforma_criar_campanha_de_email` | `criar_campanha_de_email` | o RASCUNHO (de um modelo, de um segmento ou com o conteúdo escrito ali), com `campanha_id` edita; com `teste_para` (até 5, da equipe) manda o teste com [TESTE] no assunto, sem cobrar. Devolve a conferência: quem recebe, quem fica de fora e por quê, o plano dia a dia, o custo, o saldo e o que trava. **Não dispara** | cada chamada sem `campanha_id` cria um rascunho |
 
@@ -1915,6 +1916,37 @@ Falta no MCP (cada item com o motivo):
   num PR próprio (MIA-610). Os padrões valem até alguém mexer na tela, e a leitura mostra o que vale;
 - ficam de fora também, com a classe acima, a conta Google ou Microsoft de cada pessoa, o teste do
   aviso, a programação do serviço e reativar tipo.
+
+### A catraca do e-mail marketing (MIA-609)
+
+A catraca das rotas congelou em 01/12 as 19 rotas de escrita `email-marketing/*` sem classe, mais as duas
+de campanha de WhatsApp que a MIA-547 deixou em "pede decisão". A MIA-609 deu classe às 21. Quase tudo
+o que é montagem já tinha ferramenta desde a .89; o que faltava eram as versões do texto de
+consentimento, que ganharam `plataforma_garantir_textos_de_consentimento` (na tabela de "O disparo de
+e-mail marketing", acima). A rota `email-marketing/textos` passou a gravar pela mesma
+`salvarVersaoDoTexto`, sem mudar o que responde.
+
+| rota | classe |
+|---|---|
+| `email-marketing/configuracao`, `email-marketing/remetentes` | ferramenta: `plataforma_configurar_email_marketing` |
+| `email-marketing/dominio` | ferramenta: `plataforma_verificar_dominio_de_email` (a chave da Amazon é do servidor e fica fora) |
+| `email-marketing/segmentos` | ferramenta: `plataforma_garantir_segmentos` |
+| `email-marketing/textos` | ferramenta: `plataforma_garantir_textos_de_consentimento` (MIA-609) |
+| `email-marketing/supressao/importar` | ferramenta: `plataforma_importar_supressao` |
+| `email-marketing/consentimentos/importar` | ferramenta: `plataforma_importar_consentimentos` (operação própria, `importar_consentimentos`) |
+| `email-marketing/campanhas`, `.../campanhas/[id]`, `.../[id]/conferencia`, `.../[id]/teste` | ferramenta: `plataforma_criar_campanha_de_email` (só o RASCUNHO, a conferência e o teste só para a equipe, desde a .89) |
+| `email-marketing/campanhas/[id]/confirmar`, `.../[id]/controle` | dia a dia: o disparo e pausar, retomar e cancelar são de uma pessoa da empresa. O MCP nunca dispara |
+| `email-marketing/campanhas/[id]/acoes` | dia a dia: segmento, tarefa ou negócio para quem clicou numa campanha enviada |
+| `email-marketing/imagens` | dia a dia: o arquivo da imagem de um bloco de campanha (o bloco do MCP leva o endereço) |
+| `email-marketing/publico` | dia a dia: a contagem ao montar a campanha, com nomes de contato; a contagem sem nomes vem na conferência da ferramenta |
+| `email-marketing/supressao` | dia a dia: o pedido de uma pessoa para não receber mais, registrado por quem atende |
+| `email-marketing/remetentes/[id]`, `email-marketing/segmentos/[id]` | fica na tela: arquivar; a implantação cria e ajusta, não desfaz |
+| `campaigns/[id]/[acao]` | dia a dia: preparar, iniciar, agendar, pausar, retomar, cancelar, duplicar e testar a campanha de WhatsApp |
+| `campaign-suppressions/[id]` | fica na tela: tirar um número da lista de exclusão; quem pediu para sair não volta pelo MCP |
+
+Falta no MCP: nada do e-mail marketing que seja montagem. Ficam de fora, com a classe acima, o envio
+(confirmar, pausar, retomar, cancelar), o que se faz com quem clicou, a imagem do bloco, a supressão à
+mão e arquivar remetente ou segmento.
 
 ---
 

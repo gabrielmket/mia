@@ -99,6 +99,7 @@ const NOMES = [
   "plataforma_garantir_segmentos",
   "plataforma_garantir_servicos",
   "plataforma_garantir_setores",
+  "plataforma_garantir_textos_de_consentimento",
   "plataforma_garantir_tipos_de_agendamento",
   "plataforma_garantir_tipos_de_obrigacao",
   "plataforma_gerar_link_de_pagamento",
