@@ -909,6 +909,9 @@ continua sem disparar: confirmar, pausar, retomar e cancelar são do cliente, na
 Desde a MIA-613, as 13 rotas da comanda, dos lançamentos, da fidelidade e dos honorários com classe na
 catraca, todas `dia_a_dia`, sem ferramenta nova: o MCP não abre, não finaliza, não estorna, não fatura,
 não lança e não paga. A cerca `tests/unit/mcp-nao-mexe-no-dinheiro-do-cliente.test.ts` segura isso.
+Desde a MIA-616, as 13 rotas que sobravam sem decisão (prévias, arquivo binário, som de aviso, agenda do
+celular, números de voz e cadências) com classe na catraca: 11 ficam na tela, com o motivo, e `cadencias` e
+`cadencias/configuracao` são `pendente` da MIA-20. Nenhuma ferramenta nova.
 
 **Pontos de encaixe.** As **seis rotas do upstream** de onde a lógica foi tirada para uma função
 compartilhada, e as rotas espelhadas (seção 5): a cerca dos espelhos guarda a impressão de cada uma e
