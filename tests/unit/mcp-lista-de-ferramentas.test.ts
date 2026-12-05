@@ -26,6 +26,7 @@ const ESTE_ARQUIVO = "tests/unit/mcp-lista-de-ferramentas.test.ts";
  */
 const NOMES = [
   "plataforma_ajustar_cobranca",
+  "plataforma_ajustar_equipe",
   "plataforma_ajustar_modelo_de_proposta",
   "plataforma_ajustar_raio_x",
   "plataforma_anotar_melhoria_do_produto",
@@ -35,10 +36,12 @@ const NOMES = [
   "plataforma_configurar_avisos_da_equipe",
   "plataforma_configurar_banco_externo",
   "plataforma_configurar_canal",
+  "plataforma_configurar_catalogo",
   "plataforma_configurar_email_marketing",
   "plataforma_configurar_empresa",
   "plataforma_configurar_lista_de_espera",
   "plataforma_configurar_produto_no_negocio",
+  "plataforma_configurar_propostas",
   "plataforma_configurar_respostas_da_ia",
   "plataforma_configurar_servidor_mcp_externo",
   "plataforma_configurar_trava_de_robo",
