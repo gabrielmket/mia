@@ -554,7 +554,7 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   },
   // MIA-552: o Broadcast pelo número oficial em RASCUNHO (POST, PATCH e DELETE; a rota de edição já só
   // aceita rascunho). Disparar e agendar (`broadcasts/[id]/disparar`) seguem "pede decisão"; a mídia
-  // (`broadcasts/midia`) segue sem classe, com o motivo lá embaixo.
+  // (`broadcasts/midia`) fica na tela desde a MIA-616.
   broadcasts: {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_broadcasts_oficiais", "plataforma_ver_configuracao"],
@@ -563,6 +563,16 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_broadcasts_oficiais"],
   },
+  // MIA-616: estava em AINDA_SEM_CLASSE desde 01/12.
+  "broadcasts/midia": {
+    classe: "fica_na_tela",
+    motivo:
+      "arquivo binário de até 16 MB que sobe para a Meta e volta como media_id: não cabe no JSON de uma chamada do MCP (MIA-552). O rascunho do Broadcast é plataforma_garantir_broadcasts_oficiais",
+  },
+  // MIA-616: as cadências de e-mail esperam a decisão da MIA-20 (encostam no e-mail marketing e na
+  // marca travada). `cadencias/[id]` e `cadencias/[id]/inscricoes` seguem em AINDA_SEM_CLASSE.
+  cadencias: { classe: "pendente", tarefa: "MIA-20" },
+  "cadencias/configuracao": { classe: "pendente", tarefa: "MIA-20" },
   "cadencias/[id]/inscricoes/[inscricaoId]": {
     classe: "dia_a_dia",
     motivo: "tirar um negócio de uma cadência: os próximos passos não saem",
@@ -832,6 +842,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo: "dispensar um par da lista de duplicados",
   },
   "contacts/import": { classe: "ferramenta", ferramentas: ["plataforma_importar_contatos"] },
+  // MIA-616: estava em AINDA_SEM_CLASSE desde 01/12.
+  "contacts/import/agenda": {
+    classe: "fica_na_tela",
+    motivo:
+      "lê a agenda do celular pareado por QR Code, em passadas de mil linhas com o cursor que o clique anterior devolve, e só funciona com a opção do acervo ligada no número. A base da implantação entra por plataforma_importar_contatos e plataforma_importar_planilha",
+  },
   "conversations/[id]": {
     classe: "dia_a_dia",
     motivo: "mudar o status ou as etiquetas de uma conversa",
@@ -1083,6 +1099,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "ferramenta",
     ferramentas: ["plataforma_configurar_banco_externo"],
   },
+  // MIA-616: estava em AINDA_SEM_CLASSE desde 01/12.
+  "external-db/connections/[id]/recipes/preview": {
+    classe: "fica_na_tela",
+    motivo:
+      "a prévia da receita roda a consulta no banco do cliente, com a credencial dele, e devolve as linhas para a tela. Não grava nada, e linha do banco do cliente não passa pelo MCP de plataforma",
+  },
   "external-db/connections/[id]/sources": {
     classe: "ferramenta",
     ferramentas: ["plataforma_configurar_banco_externo"],
@@ -1296,6 +1318,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo: "revelar numa conversa o texto que o contato apagou, com a trilha do clique",
   },
   metas: { classe: "ferramenta", ferramentas: ["plataforma_configurar_empresa"] },
+  // MIA-616: estava em AINDA_SEM_CLASSE desde 01/12.
+  "metrics/atrito": {
+    classe: "fica_na_tela",
+    motivo:
+      "o PATCH troca a régua do abandono do Índice de Atrito (padrão 72 h), o que muda a leitura de todos os períodos daí em diante: decisão do gestor que responde pelo resultado. A implantação não precisa mexer, o padrão vale até alguém mudar",
+  },
   "notifications/push": {
     classe: "dia_a_dia",
     motivo: "a inscrição do aparelho de cada pessoa no push e os tipos de aviso que ela calou",
@@ -1346,6 +1374,16 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   },
   "paineis/links": { classe: "ferramenta", ferramentas: ["plataforma_garantir_link_do_dono"] },
   "paineis/links/[id]": { classe: "ferramenta", ferramentas: ["plataforma_revogar_link_do_dono"] },
+  // MIA-616: estava em AINDA_SEM_CLASSE desde 01/12.
+  "phone-numbers": {
+    classe: "fica_na_tela",
+    motivo:
+      "sem fiação no fork: o número de voz (DID) só serve ao agente de voz, que pede o contêiner asterisk e a compose do fork não traz (docs/FORK-MIA.md, 'A voz precisa de fiação')",
+  },
+  "phone-numbers/[id]": {
+    classe: "fica_na_tela",
+    motivo: "sem fiação no fork: editar o número de voz (DID), pelo mesmo motivo de phone-numbers",
+  },
   // MIA-553: no fork a pessoa nasce do contato com empresa (gatilho da 9034), e a planilha cria a pessoa da linha.
   people: { classe: "ferramenta", ferramentas: ["plataforma_importar_contatos", "plataforma_importar_planilha"] },
   "people/[id]": { classe: "dia_a_dia", motivo: "editar uma pessoa pela ficha" },
@@ -1380,6 +1418,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "products/[id]/fotos": {
     classe: "ferramenta",
     ferramentas: ["plataforma_importar_fotos_de_produto"],
+  },
+  // MIA-616: estava em AINDA_SEM_CLASSE desde 01/12.
+  "products/[id]/ai-presentation/audio": {
+    classe: "fica_na_tela",
+    motivo:
+      "o POST é arquivo binário de até 16 MB convertido em nota de voz: não cabe no JSON de uma chamada do MCP (MIA-552). O DELETE fica junto, a rota é uma só. O texto da apresentação é plataforma_garantir_produtos",
   },
   "products/import": {
     classe: "ferramenta",
@@ -1470,6 +1514,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "fica_na_tela",
     motivo:
       "o tamanho, a ordem e o que sai do painel são do cliente: o MCP só completa o que falta (docs/fork/mcp-de-implantacao.md, seção 3, plataforma_garantir_relatorios)",
+  },
+  // MIA-616: estava em AINDA_SEM_CLASSE desde 01/12.
+  "relatorios/valores": {
+    classe: "fica_na_tela",
+    motivo:
+      "só lê: os valores que existem num filtro do editor de relatórios, com a contagem de cada um, para a pessoa escolher. O relatório em si é plataforma_garantir_relatorios",
   },
   // MIA-605 (dívida 25, fatia configuração da empresa): campanhas, catálogo, links, propostas, prospecção e sons.
   "settings/campanhas": {
@@ -1723,11 +1773,8 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "automation-rules/runs/[runId]/disparar", // pede decisão
   "automation-rules/runs/[runId]/resend", // pede decisão
   "broadcasts/[id]/disparar", // pede decisão
-  "broadcasts/midia", // lacuna (MIA-552: arquivo binário de até 16 MB que sobe para a Meta; não cabe no JSON do MCP)
-  "cadencias", // lacuna
   "cadencias/[id]", // pede decisão
   "cadencias/[id]/inscricoes", // pede decisão
-  "cadencias/configuracao", // lacuna
   "carteira/compras", // pede decisão
   "carteira/compras/[id]/conferir", // pede decisão
   "channel-sessions/[id]/ai-access", // pede decisão
@@ -1741,10 +1788,8 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "cobranca/pagamento-inicial/conferir", // pede decisão
   "cobranca/pagamento-inicial/cupom", // pede decisão
   "cobranca/pagamento-inicial/plano", // pede decisão
-  "contacts/import/agenda", // lacuna
   "contacts/merge", // pede decisão
   "empresas/mesclar", // pede decisão
-  "external-db/connections/[id]/recipes/preview", // lacuna (não grava: a prévia lê o banco do cliente)
   "leads-da-meta", // lacuna (MIA-481)
   "leads-da-meta/formularios", // lacuna (MIA-481)
   "leads/bulk", // pede decisão
@@ -1754,15 +1799,10 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "marca/logo", // pede decisão
   "mensagens-agendadas", // pede decisão
   "mensagens-agendadas/[id]", // pede decisão
-  "metrics/atrito", // lacuna
   "modulos/instalar", // pede decisão
-  "phone-numbers", // a voz não tem fiação no fork
-  "phone-numbers/[id]", // a voz não tem fiação no fork
-  "products/[id]/ai-presentation/audio", // lacuna (MIA-552: o POST é arquivo binário de até 16 MB convertido em nota de voz; não cabe no JSON do MCP)
   "products/feed", // pede decisão
   "relatorios/exportar", // pede decisão (planilha com nome e telefone de cliente)
   "relatorios/lista", // pede decisão (não grava: devolve nome e telefone de cliente)
-  "relatorios/valores", // lacuna (não grava: os valores de um filtro do editor)
   "system/agent", // pede decisão (rota de máquina)
   "system/relogio/tick", // pede decisão (rota de máquina)
   "system/update", // pede decisão
