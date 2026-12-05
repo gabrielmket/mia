@@ -28,11 +28,11 @@ import { randomUUID } from "node:crypto";
 import { quemEntraNaLista } from "@/lib/broadcast/quem-entra-na-lista";
 
 import { type NextRequest } from "next/server";
-import { z } from "zod";
 
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
+import { edicaoDoBroadcastSchema } from "@/lib/broadcast/esquemas";
 import { peneirar, type ContatoParaDisparo } from "@/lib/broadcast/plano";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -44,29 +44,8 @@ import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-const edicaoSchema = z
-  .object({
-    nome: z.string().min(1).max(120).optional(),
-    template_name: z.string().min(1).max(512).optional(),
-    template_language: z.string().min(2).max(10).optional(),
-    /** Presente = remontar a lista com este filtro. Lista vazia = todos. */
-    tags: z.array(z.string().min(1).max(60)).max(20).optional(),
-    /**
-     * As etapas do funil. Presente = remontar com este filtro.
-     *
-     * Precisa existir aqui, e não só na criação: sem isto, editar uma campanha
-     * segmentada por etapa remontaria a lista IGNORANDO a etapa, em silêncio —
-     * e a mensagem sairia para quem não deveria recebê-la.
-     */
-    etapas: z.array(z.string().uuid()).max(20).optional(),
-    /** FORK MIA (.97): o funil, quando a etapa é "Qualquer etapa". */
-    funil: z.string().uuid().nullish(),
-    variavel_do_nome: z.string().min(1).max(10).nullish(),
-  })
-  .refine((v) => Object.keys(v).length > 0, { message: "Nada para mudar." })
-  .refine((v) => !(v.template_name && !v.template_language), {
-    message: "Trocar de template exige nome E idioma: o par é o que identifica o template na Meta.",
-  });
+// MIA-552: o contrato mora em lib/broadcast/esquemas.ts, o mesmo que o MCP de plataforma usa.
+const edicaoSchema = edicaoDoBroadcastSchema;
 
 /** A campanha desta organização, ou `null`. O recorte por org vai à mão de propósito. */
 async function campanhaDaOrg(

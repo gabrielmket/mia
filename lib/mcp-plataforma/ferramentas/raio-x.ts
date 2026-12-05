@@ -36,6 +36,10 @@
  * cadastro grátis, avulsa, mensal), a CONTA de quem se cadastrou (nome, e-mail e
  * WhatsApp mascarados) e os PEDIDOS de nova análise; e a sexta,
  * `plataforma_precos_do_raio_x`, vê e define o preço da nova análise (112).
+ *
+ * FORK MIA (MIA-546) · a sétima, `plataforma_ajustar_raio_x`: o que se muda
+ * depois de criado (o `PATCH /api/v1/admin/raio-x/[id]` da tela): ligar a
+ * empresa da MIA e o teto de custo da análise.
  */
 import { z } from "zod";
 
@@ -43,6 +47,7 @@ import { audit } from "@/lib/audit";
 import { organizacaoDaImplantacao } from "@/lib/implantacao/base";
 import { maskEmail, maskPhone } from "@/lib/lgpd/mask";
 import {
+  acaoAlterar,
   acaoCriar,
   acaoEncerrar,
   acaoGerarLinkDoDono,
@@ -53,11 +58,11 @@ import {
   acaoVerAparelho,
   fraseDaRecusa,
 } from "@/lib/raio-x/acoes";
-import { listarRaioX, type LinhaDoRelatorio } from "@/lib/raio-x/banco";
+import { lerRaioX, listarRaioX, type LinhaDoRelatorio } from "@/lib/raio-x/banco";
 import { definirPreco, lerPrecos, type LinhaDoPedido } from "@/lib/raio-x/pedidos";
 import { contaParaORaioX } from "@/lib/raio-x/conta";
 import { reaisParaLer } from "@/lib/raio-x/custo";
-import { FONTES, NUMEROS_POR_RAIO_X, QUEM_ATENDE, SEGMENTOS, TIPOS } from "@/lib/raio-x/regras";
+import { FONTES, NUMEROS_POR_RAIO_X, QUEM_ATENDE, SEGMENTOS, TETO_MAXIMO_CENTAVOS, TETO_MINIMO_CENTAVOS, TIPOS } from "@/lib/raio-x/regras";
 import { ROTULO_DO_INDICADOR } from "@/lib/raio-x/comparacao";
 
 import { recusar } from "../recusa";
@@ -413,6 +418,78 @@ export const FERRAMENTAS_DO_RAIO_X: readonly FerramentaDePlataforma[] = [
         desconectou: r.desconectou,
         aviso: r.falhaNoLeitor ? "O leitor não respondeu ao desconectar: o dono pode tirar o aparelho em WhatsApp › Aparelhos conectados." : null,
         conversas_apagam_em: r.apagarConversasEm,
+      };
+    },
+  },
+  // FORK MIA (MIA-546) · o que se muda depois de criado.
+  {
+    name: "plataforma_ajustar_raio_x",
+    description:
+      "Ajusta um raio-X que já existe, como o detalhe da tela de Admin: `organization_id` liga (ou, com null, desliga) a EMPRESA DA MIA, quando quem fez o raio-X pela conexão vira cliente; " +
+      `\`teto_centavos\` muda o teto de custo da análise (de ${TETO_MINIMO_CENTAVOS} a ${TETO_MAXIMO_CENTAVOS}, em centavos de real). Manda só o que muda; o mesmo valor responde \`ja_estava\` sem gravar. ` +
+      "O teto vale por relatório (no mensal, por mês) e é conferido antes de cada chamada da análise: muda o que AINDA vai ser analisado. O relatório que já saiu parcial não é refeito por aqui. " +
+      "No raio-X do cliente ativo (fonte conversas_da_mia), a empresa é de onde as conversas são lidas e NÃO muda por aqui: encerre e crie outro. " +
+      "O QUE NÃO FAZ: não muda o que o dono já recebeu (o relatório publicado e os links do dono ficam), não manda nada a ninguém e não reconecta.",
+    inputSchema: {
+      raio_x_id: z.string().uuid().describe("O raio-X, de plataforma_ver_raio_x."),
+      organization_id: z
+        .string()
+        .uuid()
+        .nullable()
+        .optional()
+        .describe("A empresa da MIA a ligar (de plataforma_listar_clientes); null desliga. Só na fonte conexao."),
+      teto_centavos: z
+        .number()
+        .int()
+        .min(TETO_MINIMO_CENTAVOS)
+        .max(TETO_MAXIMO_CENTAVOS)
+        .optional()
+        .describe("O teto de custo da análise, em centavos de real (4000 = R$ 40)."),
+    },
+    exemplo: { raio_x_id: "00000000-0000-4000-8000-000000000101", teto_centavos: 6000 },
+    operacao: OPERACAO,
+    handler: async (ctx, args) => {
+      const raioXId = String(args.raio_x_id);
+      if (args.organization_id === undefined && args.teto_centavos === undefined) {
+        recusar('Nada a ajustar: mande `organization_id` (ou null), `teto_centavos`, ou os dois. Ex.: { "raio_x_id": "...", "teto_centavos": 6000 }');
+      }
+      // A empresa, quando vem, existe: a recusa ensina a achar o id certo (antes de qualquer outra leitura).
+      if (typeof args.organization_id === "string") await organizacaoDaImplantacao(ctx.admin, args.organization_id);
+      const atual = await lerRaioX(ctx.admin, raioXId);
+      if (!atual) recusar("Raio-X não encontrado. Os ids saem em plataforma_ver_raio_x.");
+      // Só o que mudou vai à ação da tela: o mesmo valor não grava nem audita.
+      const corpo: { organization_id?: string | null; teto_centavos?: number } = {};
+      if (args.organization_id !== undefined && (args.organization_id ?? null) !== (atual.organization_id ?? null)) {
+        if (atual.fonte === "conversas_da_mia") {
+          recusar(
+            "No raio-X do cliente ativo, a empresa é de onde as conversas são lidas: ela não muda depois de criado. Para ler outra conta, encerre este (plataforma_encerrar_raio_x) e crie outro com plataforma_criar_raio_x.",
+          );
+        }
+        corpo.organization_id = args.organization_id as string | null;
+      }
+      if (args.teto_centavos !== undefined && Number(args.teto_centavos) !== Number(atual.teto_centavos)) {
+        corpo.teto_centavos = Number(args.teto_centavos);
+      }
+      if (Object.keys(corpo).length === 0) {
+        return { raio_x_id: raioXId, desfecho: "ja_estava", mudou: [], organization_id: atual.organization_id, teto_centavos: Number(atual.teto_centavos) };
+      }
+      const r = await acaoAlterar(ctx.admin, raioXId, corpo);
+      if (!r.ok) recusar(fraseDaRecusa(r));
+      void audit({
+        action: "raio_x.alterado",
+        actorUserId: ctx.autorUserId,
+        actingAsPlatformAdmin: true,
+        resourceType: "mia_raio_x",
+        resourceId: raioXId,
+        requestId: ctx.requestId,
+        metadata: { campos: r.mudou, via: "mcp", token_id: ctx.tokenId },
+      });
+      return {
+        raio_x_id: raioXId,
+        desfecho: "atualizou",
+        mudou: r.mudou,
+        organization_id: corpo.organization_id !== undefined ? corpo.organization_id : atual.organization_id,
+        teto_centavos: corpo.teto_centavos ?? Number(atual.teto_centavos),
       };
     },
   },

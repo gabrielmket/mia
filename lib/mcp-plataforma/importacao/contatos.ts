@@ -1285,6 +1285,9 @@ export const FERRAMENTA_IMPORTAR_CONTATOS: FerramentaDeImportacao = {
     "O DONO DO CONTATO: `vendedor_responsavel` (o e-mail de uma pessoa que JÁ é da equipe como atendente, gerente ou administrador) grava o vendedor " +
     "responsável pelo cliente: o negócio novo desse cliente nasce com ele, os negócios abertos sem dono passam para ele, e ele é avisado por tarefa quando o " +
     "cliente escreve numa conversa que está com outro vendedor. O dono que já existe só é trocado com quando_ja_existe: \"atualizar\".\n\n" +
+    "A PESSOA (módulo Vendas B2B): o contato que vem com `empresa` é também a pessoa daquela empresa, com cargo, setor, papel e " +
+    "principal (a mesma linha que a tela Pessoas cria); é por aqui que se cadastra uma pessoa pelo MCP. Pessoa sem telefone e sem " +
+    "e-mail não entra. Para a planilha da tela Importações (empresas, pessoas e contatos num CSV), use plataforma_importar_planilha.\n\n" +
     "Só importe base que o cliente tem direito de usar (LGPD): pessoas com quem ele tem relação ou que consentiram.",
   inputSchema: {
     organization_id: z.string().describe("O id do cliente que recebe a base (de plataforma_listar_clientes)."),

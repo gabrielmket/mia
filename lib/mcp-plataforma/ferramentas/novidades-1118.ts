@@ -8,11 +8,13 @@
  *                                          UMA empresa (9416, #3868)
  *   plataforma_definir_tela_inicial        `implantar_configuracao`: a tela que
  *                                          abre depois de entrar, da empresa
- *                                          ou de uma pessoa (#4864)
+ *                                          ou de uma pessoa (#4864); desde a
+ *                                          MIA-553, também o MENU da pessoa
+ *                                          (Equipe › Interface do membro)
  *
  * As leituras moram nas ferramentas que já existiam: os módulos em
- * plataforma_ver_cliente (`modulos_opcionais`) e a tela inicial em
- * plataforma_ver_configuracao (seção `equipe`). As operações moram em
+ * plataforma_ver_cliente (`modulos_opcionais`) e a tela inicial e o menu de
+ * cada pessoa em plataforma_ver_configuracao (seção `equipe`). As operações moram em
  * `lib/implantacao/modulos-da-empresa.ts` e `lib/implantacao/tela-inicial.ts`.
  *
  * Nenhuma das duas envia mensagem, então a trava da demonstração não tem o que
@@ -25,6 +27,7 @@ import { definirTelaInicial } from "@/lib/implantacao/tela-inicial";
 import { MODULOS_POR_EMPRESA } from "@/lib/instalacao/modulos";
 import { ESTADOS_DO_MODULO_NA_EMPRESA } from "@/lib/instalacao/modulos-por-empresa";
 import { NAV_CATALOG } from "@/lib/navigation/catalogo";
+import type { MenuPedido } from "@/lib/implantacao/tela-inicial";
 
 import type { FerramentaDePlataforma } from "../tipos";
 import { alvo, ORGANIZACAO, ORG_DE_EXEMPLO } from "./comum";
@@ -71,15 +74,23 @@ export const FERRAMENTAS_DA_FAIXA_1118: FerramentaDePlataforma[] = [
       "que vale para todo mundo; com `pessoa`, é a daquela pessoa (Equipe › Interface do membro), e a da pessoa vence a da empresa. " +
       "`tela: null` volta ao padrão (o Inbox, ou a primeira área do menu quando o Inbox está oculto). " +
       "Só aceita uma área que está no menu de quem vai entrar (a recusa lista as opções), porque a entrada nunca abre tela que a pessoa não enxerga. " +
+      "Com `pessoa`, ajusta também o MENU DELA (`menu`, o resto do diálogo Equipe › Interface do membro): \"completa\", \"simplificada\" " +
+      "(caixa de entrada, agenda, negócios, contatos, tarefas e conexões) ou a lista de áreas uma a uma. O menu tem de deixar ao menos uma área além " +
+      "das essenciais (perfil, segurança, notificações), e a tela inicial é conferida contra o menu NOVO quando os dois vêm juntos. " +
       "Pedido igual ao atual responde `ja_estava` e não escreve. " +
-      "QUANDO USAR: quem opera um nicho entra sempre pela mesma tela (a vendedora pelo quadro de negócios, a recepção pela agenda). " +
-      "O QUE NÃO FAZ: não mostra nem esconde área do menu, não muda papel nem permissão, e a escolha vale a partir da próxima entrada.",
+      "QUANDO USAR: quem opera um nicho entra sempre pela mesma tela (a vendedora pelo quadro de negócios, a recepção pela agenda) e vê só o que usa. " +
+      "O QUE NÃO FAZ: não mexe no menu da EMPRESA (é na tela Configurações › Empresa › Menu lateral), não muda papel nem permissão (o menu é apresentação: " +
+      "o que a pessoa alcança segue o papel), e a tela inicial vale a partir da próxima entrada.",
     inputSchema: {
       organization_id: ORGANIZACAO,
       tela: z
         .enum(TELAS)
         .nullable()
-        .describe('O endereço da tela, ex.: "/app/kanban" (negócios) ou "/app/agenda". As opções de cada um saem de plataforma_ver_configuracao, seção equipe. null volta ao padrão.'),
+        .optional()
+        .describe(
+          'O endereço da tela, ex.: "/app/kanban" (negócios) ou "/app/agenda". As opções de cada um saem de plataforma_ver_configuracao, seção equipe. ' +
+            "null volta ao padrão. Ausente: não mexe (só com `pessoa` e `menu`).",
+        ),
       pessoa: z
         .string()
         .trim()
@@ -87,14 +98,23 @@ export const FERRAMENTAS_DA_FAIXA_1118: FerramentaDePlataforma[] = [
         .max(320)
         .optional()
         .describe("E-mail (ou user_id) de uma pessoa da equipe que já aceitou o convite. Sem isto, a tela é a da empresa."),
+      // MIA-553: o menu da pessoa, pela regra de PATCH /api/v1/team/[user_id]/interface.
+      menu: z
+        .union([z.enum(["completa", "simplificada"]), z.array(z.enum(TELAS)).min(1).max(TELAS.length)])
+        .optional()
+        .describe(
+          'Só com `pessoa`: o menu dela. "completa" (tudo que o papel alcança), "simplificada" (caixa de entrada, agenda, negócios, contatos, tarefas e conexões) ' +
+            'ou a lista de áreas pelo endereço, ex.: ["/app/inbox", "/app/kanban", "/app/agenda"]. O menu atual de cada pessoa sai de plataforma_ver_configuracao, seção equipe.',
+        ),
     },
     exemplo: { organization_id: ORG_DE_EXEMPLO, tela: "/app/kanban" },
     operacao: "implantar_configuracao",
     handler: async (ctx, args) => {
       const { c } = await alvo(ctx, args);
       return definirTelaInicial(c, {
-        tela: (args.tela as string | null | undefined) ?? null,
+        ...(args.tela !== undefined ? { tela: args.tela as string | null } : {}),
         ...(typeof args.pessoa === "string" ? { pessoa: args.pessoa } : {}),
+        ...(args.menu !== undefined ? { menu: args.menu as MenuPedido } : {}),
       });
     },
   },
