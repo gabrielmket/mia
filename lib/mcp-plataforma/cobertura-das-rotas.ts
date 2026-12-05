@@ -515,11 +515,16 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "dia_a_dia",
     motivo: "ligar para um contato agora, pelo trunk SIP: ato do atendimento",
   },
-  // MIA-547: a lista de exclusão, só PÔR (POST). Tirar (`campaign-suppressions/[id]`) segue
-  // "pede decisão": quem pediu para sair não volta pelo MCP.
+  // MIA-547: a lista de exclusão, só PÔR (POST). Tirar (`campaign-suppressions/[id]`) fica na
+  // tela: quem pediu para sair não volta pelo MCP.
   "campaign-suppressions": {
     classe: "ferramenta",
     ferramentas: ["plataforma_excluir_das_campanhas", "plataforma_ver_campanhas_de_whatsapp"],
+  },
+  "campaign-suppressions/[id]": {
+    classe: "fica_na_tela",
+    motivo:
+      "tirar um número da lista de exclusão das campanhas de WhatsApp: quem pediu para sair não volta pelo MCP (MIA-547); a decisão é de uma pessoa da empresa, sobre um contato",
   },
   // MIA-547: os textos salvos (os modelos de campanha): criar, reescrever e tirar da lista.
   "campaign-templates": {
@@ -532,7 +537,7 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   },
   // MIA-547: o RASCUNHO (POST e PATCH). O PATCH da rota aceita mudar o ritmo de uma campanha
   // em andamento; o MCP só edita rascunho. Disparar, pausar e cancelar (`campaigns/[id]/[acao]`)
-  // seguem "pede decisão".
+  // são do dia a dia, na tela.
   campaigns: {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_campanhas_de_whatsapp", "plataforma_ver_campanhas_de_whatsapp"],
@@ -540,6 +545,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "campaigns/[id]": {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_campanhas_de_whatsapp"],
+  },
+  // MIA-609: o "pede decisão" das duas rotas da MIA-547 virou classe.
+  "campaigns/[id]/[acao]": {
+    classe: "dia_a_dia",
+    motivo:
+      "preparar a lista, iniciar, agendar, pausar, retomar, cancelar, duplicar e testar uma campanha de WhatsApp: é o envio, de uma pessoa da empresa, na tela. O MCP monta o rascunho e não dispara (docs/fork/mcp-de-implantacao.md, MIA-547)",
   },
   // MIA-547: a prévia do público, que não grava (`previa` da ferramenta de ver).
   "campaigns/preview": {
@@ -843,6 +854,101 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "demandas/[id]": {
     classe: "dia_a_dia",
     motivo: "marcar o próximo passo de uma demanda aberta, ou encerrá-la",
+  },
+  // MIA-609: as rotas do e-mail marketing (.89), que estavam em AINDA_SEM_CLASSE desde 01/12.
+  // As que montam já tinham ferramenta desde a .89 (lib/mcp-plataforma/ferramentas/email-marketing.ts);
+  // a dos textos de consentimento ganhou a sua aqui. O MCP NUNCA DISPARA: confirmar, pausar, retomar
+  // e cancelar são do cliente, na tela (docs/fork/email-marketing.md, seção 11).
+  "email-marketing/campanhas": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_criar_campanha_de_email", "plataforma_ver_campanhas_de_email"],
+  },
+  // O PATCH do RASCUNHO (o `campanha_id` da ferramenta). Agendada ou enviada, o conteúdo fica congelado nos dois.
+  "email-marketing/campanhas/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_criar_campanha_de_email"],
+  },
+  "email-marketing/campanhas/[id]/acoes": {
+    classe: "dia_a_dia",
+    motivo:
+      "o que fazer com quem clicou numa campanha já enviada (um segmento, uma tarefa ou um negócio por contato): operação sobre o resultado, decidida por quem acompanha a campanha",
+  },
+  // Só leitura (POST porque o pedido não cabe na URL): a ferramenta devolve a mesma conferência.
+  "email-marketing/campanhas/[id]/conferencia": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_criar_campanha_de_email"],
+  },
+  "email-marketing/campanhas/[id]/confirmar": {
+    classe: "dia_a_dia",
+    motivo:
+      "o DISPARO de verdade, com a declaração da base legal assinada por uma pessoa da empresa. O MCP nunca dispara: nenhum arquivo de lib/mcp-plataforma chama a confirmação da campanha (a cerca está em tests/unit/mcp-de-implantacao-email-marketing.test.ts)",
+  },
+  "email-marketing/campanhas/[id]/controle": {
+    classe: "dia_a_dia",
+    motivo:
+      "pausar, retomar e cancelar uma campanha em andamento: é o envio, de uma pessoa da empresa. Retomar a pausa da trava de saúde arrisca a conta da Amazon",
+  },
+  // O `teste_para` da ferramenta, mais estreito que a rota: SÓ para e-mails da equipe do cliente ou de quem
+  // criou o token, e nunca na demonstração (desde a .89).
+  "email-marketing/campanhas/[id]/teste": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_criar_campanha_de_email"],
+  },
+  "email-marketing/configuracao": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_email_marketing"],
+  },
+  // Operação própria do token (`importar_consentimentos`): o aceite importado libera envio.
+  "email-marketing/consentimentos/importar": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_importar_consentimentos"],
+  },
+  // Cadastra o domínio na Amazon e confere o DNS. A chave da Amazon é do servidor e fica fora (só "ligada" ou não).
+  "email-marketing/dominio": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_verificar_dominio_de_email"],
+  },
+  "email-marketing/imagens": {
+    classe: "dia_a_dia",
+    motivo:
+      "a imagem de um bloco de campanha, arquivo de até 1 MB que sobe para o bucket: material da campanha que o cliente monta. O bloco de imagem do MCP leva o endereço da imagem",
+  },
+  "email-marketing/publico": {
+    classe: "dia_a_dia",
+    motivo:
+      "a contagem de quem recebe um recorte ao montar a campanha, com os primeiros nomes de quem fica de fora (dado de contato). Não grava; pelo MCP a contagem, sem nomes, vem na conferência de plataforma_criar_campanha_de_email",
+  },
+  "email-marketing/remetentes": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_email_marketing"],
+  },
+  "email-marketing/remetentes/[id]": {
+    classe: "fica_na_tela",
+    motivo:
+      "arquivar um remetente: a implantação cria e ajusta, não desfaz (a campanha antiga continua dizendo de quem saiu)",
+  },
+  "email-marketing/segmentos": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_segmentos"],
+  },
+  "email-marketing/segmentos/[id]": {
+    classe: "fica_na_tela",
+    motivo:
+      "arquivar um segmento: a implantação cria e ajusta, não desfaz (a campanha que o usou fica com o recorte congelado)",
+  },
+  "email-marketing/supressao": {
+    classe: "dia_a_dia",
+    motivo:
+      "pôr na lista de supressão quem pediu, por telefone ou WhatsApp, para não receber mais: pedido de uma pessoa, registrado por quem atende. A lista da ferramenta anterior é plataforma_importar_supressao",
+  },
+  "email-marketing/supressao/importar": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_importar_supressao"],
+  },
+  // O POST, pela mesma `salvarVersaoDoTexto` (MIA-609). O GET é leitura (plataforma_ver_email_marketing).
+  "email-marketing/textos": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_textos_de_consentimento"],
   },
   empresas: { classe: "ferramenta", ferramentas: ["plataforma_importar_empresas"] },
   "empresas/[id]": { classe: "ferramenta", ferramentas: ["plataforma_importar_empresas"] },
@@ -1447,8 +1553,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "cadencias/[id]", // pede decisão
   "cadencias/[id]/inscricoes", // pede decisão
   "cadencias/configuracao", // lacuna
-  "campaign-suppressions/[id]", // pede decisão
-  "campaigns/[id]/[acao]", // pede decisão
   "carteira/compras", // pede decisão
   "carteira/compras/[id]/conferir", // pede decisão
   "channel-sessions/[id]/ai-access", // pede decisão
@@ -1464,25 +1568,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "cobranca/pagamento-inicial/plano", // pede decisão
   "contacts/import/agenda", // lacuna
   "contacts/merge", // pede decisão
-  "email-marketing/campanhas",
-  "email-marketing/campanhas/[id]",
-  "email-marketing/campanhas/[id]/acoes",
-  "email-marketing/campanhas/[id]/conferencia",
-  "email-marketing/campanhas/[id]/confirmar",
-  "email-marketing/campanhas/[id]/controle",
-  "email-marketing/campanhas/[id]/teste",
-  "email-marketing/configuracao",
-  "email-marketing/consentimentos/importar",
-  "email-marketing/dominio",
-  "email-marketing/imagens",
-  "email-marketing/publico",
-  "email-marketing/remetentes",
-  "email-marketing/remetentes/[id]",
-  "email-marketing/segmentos",
-  "email-marketing/segmentos/[id]",
-  "email-marketing/supressao",
-  "email-marketing/supressao/importar",
-  "email-marketing/textos",
   "empresas/mesclar", // pede decisão
   "extensions/[id]/configuration", // pede decisão (mcp-de-implantacao.md, módulo conectado)
   "extensions/[id]/consentimento", // pede decisão (mcp-de-implantacao.md, módulo conectado)
