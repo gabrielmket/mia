@@ -299,12 +299,25 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   // MIA-546: duplicar é o `copiar_de` do garantir, pelo nome de destino.
   "ai/agents/[id]/duplicate": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
   "ai/agents/[id]/pause": { classe: "ferramenta", ferramentas: ["plataforma_pausar_agente"] },
+  // MIA-602: aplicar proposta do aprendizado publica versão nova; a rota diz "o clique É o gate humano".
+  "ai/agents/[id]/proposals/[pid]/apply": {
+    classe: "fica_na_tela",
+    motivo:
+      "aplicar uma proposta do aprendizado publica versão nova do agente e a rota a declara o gate humano; a proposta só nasce de conversas reais, depois da implantação",
+  },
   "ai/agents/[id]/publish": { classe: "ferramenta", ferramentas: ["plataforma_publicar_agente"] },
+  "ai/agents/[id]/reconcile": {
+    classe: "fica_na_tela",
+    motivo:
+      "conserto do agente legado (anterior às versões) que nunca foi ao ar; o agente da implantação nasce com versão (plataforma_garantir_agente e plataforma_publicar_agente)",
+  },
   "ai/agents/[id]/versions": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
   "ai/agents/[id]/versions/[vid]": {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_agente"],
   },
+  // MIA-602: o Testar da tela, pela mesma `testarVersaoDoAgente`.
+  "ai/agents/[id]/versions/[vid]/test": { classe: "ferramenta", ferramentas: ["plataforma_testar_agente"] },
   "ai/budget": { classe: "ferramenta", ferramentas: ["plataforma_definir_teto_de_ia"] },
   "ai/cases/[id]/chat": { classe: "dia_a_dia", motivo: "conversa com a IA sobre um caso aberto" },
   "ai/cases/[id]/close": { classe: "dia_a_dia", motivo: "fechar um caso" },
@@ -336,6 +349,11 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "ferramenta",
     ferramentas: ["plataforma_publicar_followup"],
   },
+  "ai/followup-flows/[id]/rollback": {
+    classe: "fica_na_tela",
+    motivo:
+      "voltar um fluxo a uma versão anterior é conserto depois do uso, escolhendo no histórico da tela; na implantação o fluxo é refeito por plataforma_garantir_followup e publicado por plataforma_publicar_followup",
+  },
   "ai/followup-flows/from-model": {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_followup"],
@@ -365,6 +383,16 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "as tarefas do Jev dependem da chave dele e do aceite de mandar a conversa a um fornecedor de fora: atos de pessoa (docs/fork/mcp-de-implantacao.md, seção 4)",
   },
+  "ai/knowledge/busca": {
+    classe: "dia_a_dia",
+    motivo:
+      "o operador pergunta ao acervo no atendimento e a pergunta vira métrica (knowledge_searches); na implantação a base é conferida pelo teste do agente (plataforma_testar_agente), que faz a mesma busca",
+  },
+  "ai/knowledge/provedor": {
+    classe: "fica_na_tela",
+    motivo:
+      "escolher a família da base (OpenAI ou Google) é escolher a IA (MIA-262): só passa quem escolhe IA, exige a chave da família cadastrada e refaz a base inteira",
+  },
   "ai/knowledge/sources": {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_conhecimento"],
@@ -390,12 +418,6 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "ferramenta",
     ferramentas: ["plataforma_importar_conhecimento"],
   },
-  // MIA-616: estava em AINDA_SEM_CLASSE desde 01/12.
-  "ai/knowledge/busca": {
-    classe: "fica_na_tela",
-    motivo:
-      "o 'Perguntar ao acervo': a pessoa faz a mesma busca da IA para conferir a resposta. Não grava configuração, só registra a busca dela (knowledge_searches). O acervo em si entra por plataforma_garantir_conhecimento",
-  },
   "ai/mapas": { classe: "credencial", motivo: "grava ou remove a chave de mapas" },
   "ai/mapas/testar": { classe: "credencial", motivo: "testa a chave de mapas" },
   "ai/memory": { classe: "ferramenta", ferramentas: ["plataforma_gravar_memoria"] },
@@ -403,6 +425,10 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   // MIA-546: arquivar, reativar e a validade de uma anotação (`ajustar_anotacoes`).
   "ai/memory/entries/[id]": { classe: "ferramenta", ferramentas: ["plataforma_gravar_memoria"] },
   "ai/pacing": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
+  "ai/pacing/teto-de-respostas": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_respostas_da_ia", "plataforma_ver_respostas_da_ia"],
+  },
   "ai/providers": {
     classe: "fica_na_tela",
     motivo:
@@ -431,11 +457,29 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo: "revisar uma decisão do roteador numa conversa",
   },
   "ai/skills/[name]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
-  // MIA-616: estava em AINDA_SEM_CLASSE desde 01/12.
+  "ai/skills/[name]/install": { classe: "ferramenta", ferramentas: ["plataforma_instalar_skill"] },
+  "ai/skills/[name]/restore": {
+    classe: "fica_na_tela",
+    motivo:
+      "voltar uma skill a uma versão anterior é conserto depois do uso, escolhendo no histórico da tela Skills; a skill instalada pela implantação nasce na versão do catálogo",
+  },
+  "ai/skills/import": {
+    classe: "fica_na_tela",
+    motivo:
+      "o pacote da skill própria é um arquivo .zip enviado por formulário, que não cabe no JSON de uma chamada de ferramenta (o motivo do broadcasts/midia, MIA-552)",
+  },
+  "ai/style-adjustments": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_respostas_da_ia", "plataforma_ver_respostas_da_ia"],
+  },
+  "ai/voz": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_respostas_da_ia", "plataforma_ver_respostas_da_ia"],
+  },
   "ai/voz/preview": {
     classe: "fica_na_tela",
     motivo:
-      "a prévia da voz: sintetiza uma frase para a tela tocar antes de salvar e não grava nada, mas a síntese é paga no saldo de IA da empresa. Escolher a voz (ai/voz) segue 'pede decisão'",
+      "a prévia é um áudio para uma pessoa ouvir antes de escolher a voz, e cada uma é síntese paga; o MCP não ouve (grava o voice_id escolhido em plataforma_configurar_respostas_da_ia)",
   },
   "assistente/chamados": {
     classe: "dia_a_dia",
@@ -989,6 +1033,43 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "a consulta à Receita é só pela tela, por uma pessoa (docs/fork/empresa-unica.md, seção 3; docs/fork/mcp-de-implantacao.md, seção 4)",
   },
+  // MIA-605 (dívida 25, fatia configuração da empresa): o módulo conectado fica na tela. As seis da instalação são
+  // de platform admin com MFA e valem para todas as empresas; as duas da empresa são só de sessão por desenho do
+  // upstream. Nenhuma implantação instala módulo (docs/fork/mcp-de-implantacao.md, 1.122 e "A fatia configuração da empresa").
+  "extensions/[id]/configuration": {
+    classe: "fica_na_tela",
+    motivo:
+      "a configuração do módulo na empresa é só de sessão de quem a administra, por desenho do upstream (spec 33: nenhum token alcança a rota), e nenhuma implantação instala módulo conectado",
+  },
+  "extensions/[id]/consentimento": {
+    classe: "fica_na_tela",
+    motivo:
+      "consentir que um módulo de terceiro leia áreas do CRM é ato de quem administra a empresa, só por sessão (spec 33, F3: nenhum token alcança a rota); o MCP não consente em nome do cliente",
+  },
+  "extensions/[id]/remove": {
+    classe: "fica_na_tela",
+    motivo: "remover o módulo da instalação é ato do administrador da INSTALAÇÃO, com a verificação em duas etapas (requireExtensionPlatform), que vale para todas as empresas de uma vez: não é implantação de um cliente, e nenhum token alcança a rota (spec 33)",
+  },
+  "extensions/[id]/revert": {
+    classe: "fica_na_tela",
+    motivo: "desfazer a troca de versão do módulo é ato do administrador da INSTALAÇÃO, com a verificação em duas etapas (requireExtensionPlatform), que vale para todas as empresas de uma vez: não é implantação de um cliente, e nenhum token alcança a rota (spec 33)",
+  },
+  "extensions/[id]/switch": {
+    classe: "fica_na_tela",
+    motivo: "o interruptor do módulo na instalação é ato do administrador da INSTALAÇÃO, com a verificação em duas etapas (requireExtensionPlatform), que vale para todas as empresas de uma vez: não é implantação de um cliente, e nenhum token alcança a rota (spec 33)",
+  },
+  "extensions/catalogs": {
+    classe: "fica_na_tela",
+    motivo: "admitir um catálogo assinado de módulos (arquivo de até 512 KB) é ato do administrador da INSTALAÇÃO, com a verificação em duas etapas (requireExtensionPlatform), que vale para todas as empresas de uma vez: não é implantação de um cliente, e nenhum token alcança a rota (spec 33)",
+  },
+  "extensions/install": {
+    classe: "fica_na_tela",
+    motivo: "baixar e instalar o pacote de um módulo de terceiro é ato do administrador da INSTALAÇÃO, com a verificação em duas etapas (requireExtensionPlatform), que vale para todas as empresas de uma vez: não é implantação de um cliente, e nenhum token alcança a rota (spec 33)",
+  },
+  "extensions/operations/[id]/cancel": {
+    classe: "fica_na_tela",
+    motivo: "cancelar a instalação de um módulo em andamento é ato do administrador da INSTALAÇÃO, com a verificação em duas etapas (requireExtensionPlatform), que vale para todas as empresas de uma vez: não é implantação de um cliente, e nenhum token alcança a rota (spec 33)",
+  },
   "extensions/[id]/contexto": {
     classe: "credencial",
     motivo:
@@ -1440,6 +1521,32 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "só lê: os valores que existem num filtro do editor de relatórios, com a contagem de cada um, para a pessoa escolher. O relatório em si é plataforma_garantir_relatorios",
   },
+  // MIA-605 (dívida 25, fatia configuração da empresa): campanhas, catálogo, links, propostas, prospecção e sons.
+  "settings/campanhas": {
+    classe: "fica_na_tela",
+    motivo:
+      "os padrões de campanha só pré-preenchem o formulário de campanha nova na tela (o único leitor fora da rota é hooks/campanhas/useConfiguracao.ts); o rascunho do MCP já grava o ritmo de cada campanha (plataforma_garantir_campanhas_de_whatsapp)",
+  },
+  "settings/catalogo": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_catalogo", "plataforma_ver_catalogo"],
+  },
+  // O campo `links_de_contato` de plataforma_configurar_empresa está no #202, que parte da fusão do #195.
+  "settings/links-de-contato": { classe: "pendente", tarefa: "MIA-410" },
+  "settings/proposals": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_configurar_propostas", "plataforma_ver_modelos_de_proposta"],
+  },
+  "settings/prospeccao": {
+    classe: "fica_na_tela",
+    motivo:
+      "a voz e o vocabulário da campanha de prospecção, que o MCP não monta (docs/fork/mcp-de-implantacao.md, 1.120 e 1.124): o texto da abordagem é do cliente, na tela da campanha",
+  },
+  "settings/sons": {
+    classe: "fica_na_tela",
+    motivo:
+      "o som do aviso é um arquivo de áudio enviado por formulário, que não cabe no JSON de uma chamada (o motivo de broadcasts/midia e ai/skills/import)",
+  },
   // MIA-539: o título da tela Agenda, pela plataforma_garantir_tipos_de_agendamento (`titulo_da_agenda`).
   "settings/agenda-apresentacao": {
     classe: "ferramenta",
@@ -1476,12 +1583,6 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "ferramenta",
     ferramentas: ["plataforma_configurar_canal"],
   },
-  // MIA-616: estava em AINDA_SEM_CLASSE desde 01/12.
-  "settings/sons": {
-    classe: "fica_na_tela",
-    motivo:
-      "o som do aviso da Central é arquivo de áudio (até 1 MB, o tipo conferido pelos bytes), que não cabe no JSON de uma chamada do MCP. Sem ele toca o bipe do produto. O DELETE (volta ao bipe) fica junto, a rota é uma só",
-  },
   "settings/task-plans": {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_planos_de_tarefa"],
@@ -1489,6 +1590,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "tags/vocabulario": { classe: "ferramenta", ferramentas: ["plataforma_garantir_etiquetas"] },
   tasks: { classe: "dia_a_dia", motivo: "criar uma tarefa de uma pessoa da equipe" },
   "tasks/[id]": { classe: "dia_a_dia", motivo: "editar ou apagar uma tarefa" },
+  // MIA-605 (dívida 25): o conserto da equipe depois do convite. Revogar e cancelar convite pedem confirmação na entrada.
+  "team/[user_id]": { classe: "ferramenta", ferramentas: ["plataforma_ajustar_equipe"] },
+  "team/[user_id]/reactivate": { classe: "ferramenta", ferramentas: ["plataforma_ajustar_equipe"] },
+  "team/[user_id]/revoke": { classe: "ferramenta", ferramentas: ["plataforma_ajustar_equipe"] },
+  "team/[user_id]/role": { classe: "ferramenta", ferramentas: ["plataforma_ajustar_equipe"] },
+  "team/invites/[id]/revoke": { classe: "ferramenta", ferramentas: ["plataforma_ajustar_equipe"] },
   // MIA-553: o menu e a tela inicial da pessoa (Equipe › Interface do membro).
   "team/[user_id]/interface": { classe: "ferramenta", ferramentas: ["plataforma_definir_tela_inicial"] },
   "team/invite": { classe: "ferramenta", ferramentas: ["plataforma_convidar_pessoas"] },
@@ -1663,17 +1770,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "agencia/clientes", // pede decisão
   "agencia/clientes/[id]/abrir", // pede decisão
   "agencia/sessao/encerrar", // pede decisão
-  "ai/agents/[id]/proposals/[pid]/apply", // pede decisão (publica a versão nova do agente)
-  "ai/agents/[id]/reconcile", // pede decisão (põe o agente no ar)
-  "ai/agents/[id]/versions/[vid]/test", // pede decisão (gasta IA no saldo real da conta)
-  "ai/followup-flows/[id]/rollback", // pede decisão (volta a versão de um fluxo ligado)
-  "ai/knowledge/provedor", // pede decisão (escolha de IA: a família da base)
-  "ai/pacing/teto-de-respostas", // pede decisão (muda o envio)
-  "ai/skills/[name]/install", // pede decisão (vale para todo agente)
-  "ai/skills/[name]/restore", // pede decisão (vale para todo agente)
-  "ai/skills/import", // pede decisão (vale para todo agente)
-  "ai/style-adjustments", // pede decisão (muda o texto que sai)
-  "ai/voz", // pede decisão (escolha de IA: a voz e o modelo)
   "automation-rules/runs/[runId]/disparar", // pede decisão
   "automation-rules/runs/[runId]/resend", // pede decisão
   "broadcasts/[id]/disparar", // pede decisão
@@ -1694,14 +1790,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "cobranca/pagamento-inicial/plano", // pede decisão
   "contacts/merge", // pede decisão
   "empresas/mesclar", // pede decisão
-  "extensions/[id]/configuration", // pede decisão (mcp-de-implantacao.md, módulo conectado)
-  "extensions/[id]/consentimento", // pede decisão (mcp-de-implantacao.md, módulo conectado)
-  "extensions/[id]/remove", // pede decisão (mcp-de-implantacao.md, módulo conectado)
-  "extensions/[id]/revert", // pede decisão (mcp-de-implantacao.md, módulo conectado)
-  "extensions/[id]/switch", // pede decisão (mcp-de-implantacao.md, módulo conectado)
-  "extensions/catalogs", // pede decisão (mcp-de-implantacao.md, módulo conectado)
-  "extensions/install", // pede decisão (mcp-de-implantacao.md, módulo conectado)
-  "extensions/operations/[id]/cancel", // pede decisão (mcp-de-implantacao.md, módulo conectado)
   "leads-da-meta", // lacuna (MIA-481)
   "leads-da-meta/formularios", // lacuna (MIA-481)
   "leads/bulk", // pede decisão
@@ -1715,21 +1803,11 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "products/feed", // pede decisão
   "relatorios/exportar", // pede decisão (planilha com nome e telefone de cliente)
   "relatorios/lista", // pede decisão (não grava: devolve nome e telefone de cliente)
-  "settings/campanhas", // pede decisão (o ritmo do envio)
-  "settings/catalogo", // pede decisão (a IA passa a apresentar o catálogo)
-  "settings/links-de-contato", // lacuna (ferramenta só no #202)
-  "settings/proposals", // pede decisão (as condições e o aviso no WhatsApp)
-  "settings/prospeccao", // pede decisão (o texto da abordagem)
   "system/agent", // pede decisão (rota de máquina)
   "system/relogio/tick", // pede decisão (rota de máquina)
   "system/update", // pede decisão
   "tabelas-de-valores", // ferramenta só no #209
   "tabelas-de-valores/[id]/importar", // ferramenta só no #209
-  "team/[user_id]", // pede decisão
-  "team/[user_id]/reactivate", // pede decisão
-  "team/[user_id]/revoke", // pede decisão
-  "team/[user_id]/role", // pede decisão
-  "team/invites/[id]/revoke", // pede decisão
   "tenants/provision", // pede decisão
   "voice/opt-in", // pede decisão (ligar é aceitar o risco de bloqueio da conta)
 ];

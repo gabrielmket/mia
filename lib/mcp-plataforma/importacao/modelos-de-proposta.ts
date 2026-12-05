@@ -38,6 +38,7 @@ import { resolverExtensao } from "@/lib/ai/rag/ingest/documento";
 import { getSkillsPool } from "@/lib/ai/skills/db";
 import { audit } from "@/lib/audit";
 import { env } from "@/lib/env";
+import { lerPropostas } from "@/lib/implantacao/propostas-e-catalogo";
 import { capacidadesDaOrganizacao } from "@/lib/organizacao/capacidades";
 import { MODELOS_BASE } from "@/lib/propostas/modelos/catalogo-base";
 import { listarModelosDaOrganizacao, type ModeloListado } from "@/lib/propostas/modelos/catalogo-da-organizacao";
@@ -79,7 +80,7 @@ async function exigirPropostasLigadas(ctx: ContextoDaFerramenta, orgId: string):
   const capacidades = await capacidadesDaOrganizacao(ctx.admin, orgId);
   if (!capacidades.includes("propostas")) {
     throw new RecusaDaImportacao(
-      "As Propostas estão desligadas neste cliente. Ligue em Configurações › Propostas e repita: sem isso o modelo não " +
+      "As Propostas estão desligadas neste cliente. Ligue com plataforma_configurar_propostas (`ligadas: true`) e repita: sem isso o modelo não " +
         "apareceria em tela nenhuma. Nada foi gravado.",
     );
   }
@@ -391,8 +392,12 @@ export async function verModelosDeProposta(ctx: ContextoDaFerramenta, args: Reco
   await exigirPropostasLigadas(ctx, organizacao.id);
   if (args.modelo === undefined) {
     const modelos = await listarModelosDaOrganizacao(ctx.admin, organizacao.id);
+    // FORK MIA (MIA-605): os padrões de toda proposta nova, que plataforma_configurar_propostas grava.
+    const { data: linha } = await ctx.admin.from("organizations").select("settings").eq("id", organizacao.id).maybeSingle();
+    const configuracao = lerPropostas(((linha as { settings?: Record<string, unknown> | null } | null)?.settings ?? {}), true);
     return {
       organizacao,
+      configuracao,
       modelos: modelos.map((m) => ({ slug: m.slug, nome: m.nome, origem: m.origem, secoes: m.secoes, versao: m.version, oculto: m.oculto })),
       como_ler:
         "origem: plataforma (o modelo pronto, sem ajuste), personalizado (a cópia da empresa de um modelo pronto) ou empresa (criado ou importado pela empresa). " +

@@ -209,7 +209,9 @@ describe("plataforma_ver_importacao: o retrato da base", () => {
     capacidades.mockResolvedValue([]);
     const desligada = area(await ver(), "modelos_de_proposta");
     expect(desligada.numeros.propostas_ligadas).toBe(false);
-    expect(desligada.so_pela_tela.join(" ")).toContain("desligadas");
+    // FORK MIA (MIA-605): ligar tem ferramenta, então é o que falta, não "só pela tela".
+    expect(desligada.falta.join(" ")).toContain("plataforma_configurar_propostas");
+    expect(desligada.so_pela_tela.join(" ")).not.toContain("desligadas");
   });
 
   it("lista os últimos trabalhos de importação, da tela e por MCP, só com números", async () => {
