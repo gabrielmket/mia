@@ -307,7 +307,7 @@ describe("plataforma_configurar_propostas", () => {
 
     // Só o que veio muda: o follow-up e o aviso entram por cima, o resto fica.
     await ok(PROPOSTAS, { followup_dias: 5, avisar_no_whatsapp: false });
-    expect(org().settings.proposals).toEqual({
+    expect((org().settings as Linha).proposals).toEqual({
       enabled: true,
       default_valid_days: 15,
       default_conditions: "50% na assinatura e 50% na entrega.",
