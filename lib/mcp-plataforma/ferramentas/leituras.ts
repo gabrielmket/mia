@@ -36,11 +36,13 @@ import { acharPorNomeOuId } from "@/lib/implantacao/base";
 import { produtoNoNegocioDoFunil } from "./produto-no-negocio";
 import { lerAgentes, lerCamadaClinica, lerVersoes, limiarDeSentimentoDo, pendenciasDePublicacao } from "@/lib/implantacao/agente";
 import { lerTipos } from "@/lib/implantacao/agenda";
+import { lerDiasForaDaRotina, lerEnderecosSalvos, prazosEmVigor, prazosLidos } from "@/lib/implantacao/agenda-da-empresa";
 import { lerModeloDoAvisoDaEquipe, lerModelosAprovados, lerModelosPorId, modeloDoLembreteLido } from "@/lib/implantacao/modelos-aprovados";
 import { lerLugaresPorTipo, lerListaDeEspera } from "@/lib/implantacao/lista-de-espera";
 import { lerConexoesDeBancoExterno, retratoDaConexao } from "@/lib/implantacao/banco-externo";
 import { diasDaProspeccaoDe, lerAjustesDosCanais, lerCanais, lerPausasAgendadas } from "@/lib/implantacao/canal";
 import { lerFunisDeEntrada } from "@/lib/implantacao/funil-de-entrada";
+import { lerOpcoesDoCatalogo } from "@/lib/implantacao/propostas-e-catalogo";
 import { retratoDaOperacaoDoDia, retratoDoAvisoDeMensagem, retratoDoAvisoDeTransferencia } from "@/lib/implantacao/aviso-e-operacao-do-dia";
 // FORK MIA (MIA-552): a apresentação do produto pela IA e o Broadcast oficial.
 import { capacidadeDaApresentacao, lerApresentacoes } from "@/lib/implantacao/apresentacao-do-produto";
@@ -735,6 +737,7 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
       "Os produtos e serviços do catálogo de um cliente: código, nome, descrição, marca, categoria, preço em centavos, moeda, estoque e se está ativo. " +
       "QUANDO USAR: para conferir o que plataforma_garantir_produtos gravou, ou para achar o código de um produto antes de atualizá-lo. " +
       "Com `com_apresentacao`, cada produto traz também a APRESENTAÇÃO PELA IA (ligada, tipo, título, texto, fotos, preço e se tem áudio) e a resposta diz se a empresa ligou a apresentação de produtos. " +
+      "`opcoes_do_catalogo` diz se a empresa ligou a apresentação pela IA e o campo Capacidade (liga-se em plataforma_configurar_catalogo). " +
       "Devolve até 200 por chamada; use `busca` para filtrar por parte do nome, do código ou da marca, e `pular` para a página seguinte.",
     inputSchema: {
       organization_id: ORGANIZACAO,
@@ -749,7 +752,7 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
     exemplo: { organization_id: ORG_DE_EXEMPLO, busca: "plano" },
     operacao: null,
     handler: async (ctx, args) => {
-      const { c } = await alvo(ctx, args);
+      const { c, org } = await alvo(ctx, args);
       const pular = typeof args.pular === "number" ? args.pular : 0;
       // PAGINADO. O `.limit(5000)` que estava aqui devolvia no máximo 1000
       // produtos (o teto do PostgREST): num catálogo maior, `total` dizia 1000, a
@@ -784,6 +787,8 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
         args.com_apresentacao === true ? await lerApresentacoes(c, pagina.map((p) => String(p.id))) : null;
       return {
         ...(apresentacoes ? { apresentacao_de_produtos_ligada: await capacidadeDaApresentacao(c) } : {}),
+        // FORK MIA (MIA-605): as duas opções do catálogo, que plataforma_configurar_catalogo liga.
+        opcoes_do_catalogo: lerOpcoesDoCatalogo(org.settings ?? {}),
         total: todos.length,
         devolvidos: pagina.length,
         ...(pular + pagina.length < todos.length ? { proxima_pagina: { pular: pular + pagina.length } } : {}),
@@ -821,7 +826,7 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
     description:
       "O conteúdo do que já está configurado num cliente, por seção: `etiquetas` (o vocabulário com as cores), `memoria` (as regras da casa e as anotações ativas com id, origem e validade, e as 20 arquivadas mais recentes, para reativar; MIA-546), " +
       "`conhecimento` (os materiais e a situação da indexação), `followups` (os fluxos e se estão publicados), `automacoes` (as regras, com gatilho e ações), " +
-      "`agenda` (os tipos de agendamento, com os lugares e a capacidade de cada serviço, a lista de espera, a jornada de cada pessoa e o título da tela Agenda), `equipe` (membros com id, e-mail, a tela inicial e o menu de cada um, convites, os setores de atendimento com id e nome e, em `setores_em_detalhe`, a descrição, a cor, o horário e quem é de cada um, e a tela inicial da empresa com as opções), `canais` (os números com id e situação), " +
+      "`agenda` (os tipos de agendamento, com os lugares e a capacidade de cada serviço, a lista de espera, a jornada de cada pessoa, o título da tela Agenda, os prazos, os endereços salvos e os dias fora da rotina de hoje em diante), `equipe` (membros com id, e-mail, a tela inicial e o menu de cada um, convites, os setores de atendimento com id e nome e, em `setores_em_detalhe`, a descrição, a cor, o horário e quem é de cada um, e a tela inicial da empresa com as opções), `canais` (os números com id e situação), " +
       "`atendimento` (a distribuição, o freio do passo \"a IA decide\", o aviso de transferência à equipe, a Operação do dia e a cor de cada canal no aviso de mensagem nova), `mensagens` (respostas prontas com o grupo de cada uma, os grupos na ordem da tela e os modelos oficiais), " +
       "`modelos_aprovados` (os modelos APROVADOS da Meta de cada número, com idioma, categoria e variáveis, se servem ao lembrete da agenda e ao aviso à equipe, e o modelo escolhido no aviso à equipe), " +
       "`planos_de_tarefa` (as sequências de tarefa com os passos), `fontes_de_formulario` (destino, perguntas, endereço de captação e a autorização de IA, sem o segredo), " +
@@ -1007,6 +1012,10 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
           lista_de_espera: await lerListaDeEspera(c.admin, org.settings),
           // FORK MIA (MIA-539): o título da tela Agenda (null = «Agendamentos»).
           titulo_da_agenda: tituloDaAgenda(org.settings),
+          // FORK MIA (MIA-607): os prazos em vigor (o gravado ou os padrões), os endereços salvos e os dias fora da rotina de hoje em diante.
+          prazos: prazosLidos(prazosEmVigor(org.settings)),
+          enderecos_salvos: await lerEnderecosSalvos(c.admin, c.orgId),
+          dias_fora_da_rotina: await lerDiasForaDaRotina(c.admin, c.orgId, membros),
           jornadas: ((jornadas ?? []) as Array<{ user_id: string; is_available: boolean; capacity: number; schedule: { timezone?: string; windows?: Array<{ dow: number; start: string; end: string }> } | null }>).map((j) => ({
             pessoa: membros.find((m) => m.user_id === j.user_id)?.email ?? j.user_id,
             disponivel: j.is_available,

@@ -16,7 +16,9 @@
  *
  *  - os PRAZOS da agenda (confirmação, proteção, expiração do pedido): a
  *    função do banco que os grava exige uma pessoa logada e com a verificação
- *    em duas etapas provada na sessão. Um token não tem sessão.
+ *    em duas etapas provada na sessão. Um token não tem sessão. (A leitura mora
+ *    em `./agenda-da-empresa.ts`; os endereços salvos e os dias fora da rotina
+ *    saíram desta lista na MIA-607 e também moram lá.)
  *  - a conta Google ou Microsoft de quem atende: é acesso, não configuração.
  *  - o MODELO do aviso à equipe (upstream 1.100, 9094): a função do banco que o
  *    grava (`fn_definir_aviso_de_caso`) exige a mesma sessão com as duas etapas.
