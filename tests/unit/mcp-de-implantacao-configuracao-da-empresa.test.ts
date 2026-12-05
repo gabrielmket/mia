@@ -246,6 +246,61 @@ describe("plataforma_ajustar_equipe: tirar acesso pede confirmação", () => {
     expect((await ok(EQUIPE, { reativar: [RECEPCAO] })).ja_estava).toBe(true);
   });
 
+  it("reativar com o plano cheio (PT402 do gatilho de assentos): recusa com a frase do plano, e nada do pedido é gravado", async () => {
+    // O `trg_trava_assentos_do_plano` recusa o update que devolve o acesso, com
+    // SQLSTATE PT402 e a mensagem `limite_do_plano:assentos:<teto>` (o formato
+    // que `traduzirLimiteDoPlano` lê). Só esse update é recusado aqui.
+    const cliente = cenario.cliente as unknown as { from: (t: string) => Record<string, unknown> };
+    const from = cliente.from.bind(cliente);
+    const recusado = () => {
+      const erro = { data: null, error: { code: "PT402", message: "limite_do_plano:assentos:3" } };
+      const q: Record<string, unknown> = {
+        eq: () => q,
+        is: () => q,
+        select: () => q,
+        then: (feito: (v: unknown) => unknown) => Promise.resolve(erro).then(feito),
+      };
+      return q;
+    };
+    cliente.from = (t: string) => {
+      const q = from(t);
+      if (t !== "user_organizations") return q;
+      return new Proxy(q, {
+        get(alvo, prop) {
+          if (prop !== "update") return Reflect.get(alvo, prop);
+          return (payload: Record<string, unknown>) =>
+            "revoked_at" in payload && payload.revoked_at === null
+              ? recusado()
+              : (alvo.update as (p: unknown) => unknown)(payload);
+        },
+      });
+    };
+
+    const texto = await recusa(EQUIPE, {
+      reativar: ["saiu@exemplo.invalid"],
+      papeis: [{ pessoa: "dona@exemplo.invalid", papel: "admin" }],
+      revogar: ["recepcao@exemplo.invalid"],
+      confirmar_tirar_acesso: true,
+    });
+    // (a) a frase do plano, com o e-mail de quem não voltou e o caminho pela plataforma.
+    expect(texto).toContain("Seu plano permite 3 pessoas e todas as vagas estão ocupadas.");
+    expect(texto).toContain("O acesso de saiu@exemplo.invalid não foi devolvido.");
+    expect(texto).toMatch(/Admin › Cobrança/);
+    // (b) quem estava revogado continua revogado.
+    expect(vinculo(SAIU).revoked_at).toBe("2026-12-02T00:00:00Z");
+    // (c) nenhuma trilha de acesso devolvido.
+    expect(auditorias("member.reactivated")).toEqual([]);
+    // (d) o resto do pedido, que vem depois de `reativar`, não foi gravado.
+    expect(vinculo(DONA).role).toBe("agent");
+    expect(vinculo(RECEPCAO).revoked_at).toBeNull();
+    expect(tabela("push_subscriptions")).toHaveLength(1);
+    expect(escritasEm("user_organizations")).toEqual([]);
+    expect(cenario.banco.escritas).toEqual([]);
+    expect(auditorias("team.role_changed")).toEqual([]);
+    expect(auditorias("member.revoked")).toEqual([]);
+    expect(auditorias("conversation.released")).toEqual([]);
+  });
+
   it("quem criou o token não revoga o próprio acesso, e o último admin não é revogado", async () => {
     expect(await recusa(EQUIPE, { revogar: ["implantador@exemplo.invalid"], confirmar_tirar_acesso: true })).toMatch(/criou este token/);
     tabela("user_organizations").find((v) => v.user_id === DONA)!.role = "admin";
