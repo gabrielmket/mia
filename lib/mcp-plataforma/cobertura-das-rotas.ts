@@ -118,6 +118,8 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "apagar um cadastro sem pagamento é da Time, na tela, com a verificação em duas etapas (docs/fork/mcp-de-implantacao.md, 'A área de cobrança')",
   },
+  // MIA-546: a baixa de incidente (a leitura dos sem baixa está em plataforma_ver_saude).
+  "admin/incidents/[id]/resolve": { classe: "ferramenta", ferramentas: ["plataforma_resolver_incidente"] },
   "admin/modelo-de-ia": {
     classe: "fica_na_tela",
     motivo:
@@ -132,6 +134,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "fica_na_tela",
     motivo:
       "o grupo é escolhido de uma lista, e um id errado manda nome e resumo de lead para o lugar errado (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  // MIA-562: a irmã do `grupo`, pelo mesmo motivo (o mesmo número, a mesma lista, a mesma tela).
+  "admin/numero-de-avisos/report": {
+    classe: "fica_na_tela",
+    motivo:
+      "o grupo INTERNO é escolhido da mesma lista do número de avisos, e um id errado manda saldo de IA, número caído de cliente e resumo do dia da plataforma para o lugar errado (docs/fork/mcp-de-implantacao.md, seção 4)",
   },
   "admin/paginas-da-meta": {
     classe: "fica_na_tela",
@@ -152,6 +160,8 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
       "o preço do setup é só do painel, o MCP não mexe nele (docs/fork/mcp-de-implantacao.md, 'O rastro de cada mudança de plano')",
   },
   "admin/raio-x": { classe: "ferramenta", ferramentas: ["plataforma_criar_raio_x"] },
+  // MIA-546: a empresa da MIA e o teto de custo, depois de criado (o GET é o plataforma_ver_raio_x).
+  "admin/raio-x/[id]": { classe: "ferramenta", ferramentas: ["plataforma_ajustar_raio_x"] },
   "admin/raio-x/[id]/desconectar": {
     classe: "credencial",
     motivo:
@@ -219,6 +229,8 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   },
   "ai/agents": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
   "ai/agents/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
+  // MIA-546: duplicar é o `copiar_de` do garantir, pelo nome de destino.
+  "ai/agents/[id]/duplicate": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
   "ai/agents/[id]/pause": { classe: "ferramenta", ferramentas: ["plataforma_pausar_agente"] },
   "ai/agents/[id]/publish": { classe: "ferramenta", ferramentas: ["plataforma_publicar_agente"] },
   "ai/agents/[id]/versions": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
@@ -315,6 +327,8 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "ai/mapas/testar": { classe: "credencial", motivo: "testa a chave de mapas" },
   "ai/memory": { classe: "ferramenta", ferramentas: ["plataforma_gravar_memoria"] },
   "ai/memory/entries": { classe: "ferramenta", ferramentas: ["plataforma_gravar_memoria"] },
+  // MIA-546: arquivar, reativar e a validade de uma anotação (`ajustar_anotacoes`).
+  "ai/memory/entries/[id]": { classe: "ferramenta", ferramentas: ["plataforma_gravar_memoria"] },
   "ai/pacing": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
   "ai/providers": {
     classe: "fica_na_tela",
@@ -401,6 +415,10 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "dia_a_dia",
     motivo: "o sinal de presença do atendente com a tela aberta",
   },
+  // MIA-535: os setores de atendimento e quem é de cada um.
+  "attendants/sector/[user_id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_setores"] },
+  "attendants/sectors": { classe: "ferramenta", ferramentas: ["plataforma_garantir_setores"] },
+  "attendants/sectors/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_setores"] },
   "automation-rules": { classe: "ferramenta", ferramentas: ["plataforma_garantir_automacao"] },
   "automation-rules/[id]": {
     classe: "ferramenta",
@@ -411,6 +429,17 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "o administrador publica um aviso à equipe, que sai na hora como push nos aparelhos dela",
   },
+  // MIA-552: o Broadcast pelo número oficial em RASCUNHO (POST, PATCH e DELETE; a rota de edição já só
+  // aceita rascunho). Disparar e agendar (`broadcasts/[id]/disparar`) seguem "pede decisão"; a mídia
+  // (`broadcasts/midia`) segue sem classe, com o motivo lá embaixo.
+  broadcasts: {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_broadcasts_oficiais", "plataforma_ver_configuracao"],
+  },
+  "broadcasts/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_broadcasts_oficiais"],
+  },
   "cadencias/[id]/inscricoes/[inscricaoId]": {
     classe: "dia_a_dia",
     motivo: "tirar um negócio de uma cadência: os próximos passos não saem",
@@ -418,6 +447,37 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   calls: {
     classe: "dia_a_dia",
     motivo: "ligar para um contato agora, pelo trunk SIP: ato do atendimento",
+  },
+  // MIA-547: a lista de exclusão, só PÔR (POST). Tirar (`campaign-suppressions/[id]`) segue
+  // "pede decisão": quem pediu para sair não volta pelo MCP.
+  "campaign-suppressions": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_excluir_das_campanhas", "plataforma_ver_campanhas_de_whatsapp"],
+  },
+  // MIA-547: os textos salvos (os modelos de campanha): criar, reescrever e tirar da lista.
+  "campaign-templates": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_campanhas_de_whatsapp", "plataforma_ver_campanhas_de_whatsapp"],
+  },
+  "campaign-templates/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_campanhas_de_whatsapp"],
+  },
+  // MIA-547: o RASCUNHO (POST e PATCH). O PATCH da rota aceita mudar o ritmo de uma campanha
+  // em andamento; o MCP só edita rascunho. Disparar, pausar e cancelar (`campaigns/[id]/[acao]`)
+  // seguem "pede decisão".
+  campaigns: {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_campanhas_de_whatsapp", "plataforma_ver_campanhas_de_whatsapp"],
+  },
+  "campaigns/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_campanhas_de_whatsapp"],
+  },
+  // MIA-547: a prévia do público, que não grava (`previa` da ferramenta de ver).
+  "campaigns/preview": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_ver_campanhas_de_whatsapp"],
   },
   "channel-schedules": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
   "channel-schedules/[id]": { classe: "ferramenta", ferramentas: ["plataforma_configurar_canal"] },
@@ -520,6 +580,7 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     ferramentas: ["plataforma_vincular_pessoas_a_empresas"],
   },
   contacts: { classe: "ferramenta", ferramentas: ["plataforma_importar_contatos"] },
+  "cold-call": { classe: "ferramenta", ferramentas: ["plataforma_garantir_cold_call"] },
   "cold-call/resultado": {
     classe: "dia_a_dia",
     motivo: "registrar o que aconteceu numa ligação, movendo ou encerrando o negócio",
@@ -765,7 +826,16 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "testar a conexão com a credencial do banco do cliente (docs/fork/mcp-de-implantacao.md, seção 4)",
   },
+  // MIA-539: contas, formas de pagamento e plano de contas (POST e PATCH). O DELETE fica na tela:
+  // inativa sem conferir se o item está em uso e não tem volta pela API (o PATCH não reativa).
+  // A regra de comissão e a recorrência, da mesma rota, não entraram (pedidos próprios).
+  "financeiro/catalogo/[tipo]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_catalogo_financeiro", "plataforma_ver_catalogo_financeiro"],
+  },
   leads: { classe: "ferramenta", ferramentas: ["plataforma_importar_negocios"] },
+  // MIA-553: a planilha da tela Importações, em CSV.
+  imports: { classe: "ferramenta", ferramentas: ["plataforma_importar_planilha"] },
   "integrations/amigo": {
     classe: "credencial",
     motivo: "o token do sistema Amigo (a configuração vai na mesma escrita) e desconectar",
@@ -846,6 +916,19 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   },
   "leads/[id]/win": { classe: "dia_a_dia", motivo: "dar um negócio como ganho" },
   "leads/import": { classe: "ferramenta", ferramentas: ["plataforma_importar_negocios"] },
+  // MIA-535: os grupos das respostas prontas são campos da ferramenta delas.
+  "message-template-groups": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_respostas_prontas"],
+  },
+  "message-template-groups/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_respostas_prontas"],
+  },
+  "message-template-groups/[id]/ordem": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_respostas_prontas"],
+  },
   "message-templates": {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_respostas_prontas"],
@@ -915,6 +998,11 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_tipos_de_obrigacao"],
   },
+  // MIA-539: o DELETE arquiva o tipo (`arquivarTipo`); os itens guardam as próprias regras.
+  "obrigacoes/tipos/[id]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_tipos_de_obrigacao"],
+  },
   "onboarding/whatsapp/session": {
     classe: "credencial",
     motivo: "conecta o número de WhatsApp pelo QR no passo a passo",
@@ -929,6 +1017,8 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   },
   "paineis/links": { classe: "ferramenta", ferramentas: ["plataforma_garantir_link_do_dono"] },
   "paineis/links/[id]": { classe: "ferramenta", ferramentas: ["plataforma_revogar_link_do_dono"] },
+  // MIA-553: no fork a pessoa nasce do contato com empresa (gatilho da 9034), e a planilha cria a pessoa da linha.
+  people: { classe: "ferramenta", ferramentas: ["plataforma_importar_contatos", "plataforma_importar_planilha"] },
   "people/[id]": { classe: "dia_a_dia", motivo: "editar uma pessoa pela ficha" },
   pipelines: { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
   "pipelines/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_funil"] },
@@ -952,6 +1042,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   // MIA-536: o catálogo de serviços (módulo `catalogo_servicos`), o POST e o PATCH da tela em lote.
   servicos: { classe: "ferramenta", ferramentas: ["plataforma_garantir_servicos"] },
   "servicos/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_servicos"] },
+  // MIA-552: a apresentação do produto pela IA (PATCH), o campo `apresentacao` do item; a leitura é
+  // `com_apresentacao` de plataforma_ver_catalogo. Ligar a capacidade (`settings/catalogo`) segue "pede decisão".
+  "products/[id]/ai-presentation": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_produtos", "plataforma_ver_catalogo"],
+  },
   "products/[id]/fotos": {
     classe: "ferramenta",
     ferramentas: ["plataforma_importar_fotos_de_produto"],
@@ -1046,8 +1142,15 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "o tamanho, a ordem e o que sai do painel são do cliente: o MCP só completa o que falta (docs/fork/mcp-de-implantacao.md, seção 3, plataforma_garantir_relatorios)",
   },
+  // MIA-539: o título da tela Agenda, pela plataforma_garantir_tipos_de_agendamento (`titulo_da_agenda`).
+  "settings/agenda-apresentacao": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_garantir_tipos_de_agendamento"],
+  },
   "settings/api-tokens": { classe: "credencial", motivo: "emite token de API" },
   "settings/api-tokens/[id]/revoke": { classe: "credencial", motivo: "revoga token de API" },
+  // MIA-553: as alíneas do art. 15, campo `art15`.
+  "settings/art15": { classe: "ferramenta", ferramentas: ["plataforma_configurar_empresa"] },
   "settings/assinatura": {
     classe: "ferramenta",
     ferramentas: ["plataforma_configurar_atendimento"],
@@ -1064,6 +1167,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "ferramenta",
     ferramentas: ["plataforma_importar_modelo_de_proposta"],
   },
+  // MIA-539: o PATCH é a plataforma_ajustar_modelo_de_proposta. O DELETE fica na tela: desativa a
+  // cópia da empresa sem conferir as propostas em rascunho que ainda a usam (elas ficariam sem documento).
+  "settings/proposal-templates/[slug]": {
+    classe: "ferramenta",
+    ferramentas: ["plataforma_ajustar_modelo_de_proposta", "plataforma_ver_modelos_de_proposta"],
+  },
   "settings/routing": { classe: "ferramenta", ferramentas: ["plataforma_configurar_atendimento"] },
   "settings/routing/channels": {
     classe: "ferramenta",
@@ -1076,6 +1185,8 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "tags/vocabulario": { classe: "ferramenta", ferramentas: ["plataforma_garantir_etiquetas"] },
   tasks: { classe: "dia_a_dia", motivo: "criar uma tarefa de uma pessoa da equipe" },
   "tasks/[id]": { classe: "dia_a_dia", motivo: "editar ou apagar uma tarefa" },
+  // MIA-553: o menu e a tela inicial da pessoa (Equipe › Interface do membro).
+  "team/[user_id]/interface": { classe: "ferramenta", ferramentas: ["plataforma_definir_tela_inicial"] },
   "team/invite": { classe: "ferramenta", ferramentas: ["plataforma_convidar_pessoas"] },
   "team/invites/[id]/link-curto": {
     classe: "ferramenta",
@@ -1236,12 +1347,9 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "admin/cobranca/regua", // pede decisão (quantos dias de atraso até suspender o cliente)
   "admin/fila-morta", // pede decisão (o agente responde agora mensagens de horas atrás)
   "admin/impersonate/end", // pede decisão
-  "admin/incidents/[id]/resolve", // lacuna
   "admin/numero-de-avisos", // pede decisão (o número que manda os avisos a todos os clientes)
   "admin/numero-de-avisos/origem", // pede decisão (o número que manda os avisos ao grupo do cliente)
-  "admin/numero-de-avisos/report", // lacuna
   "admin/platform-admins", // pede decisão
-  "admin/raio-x/[id]", // lacuna
   "admin/repasses/extratos", // pede decisão (manda e-mail ao parceiro)
   "admin/tenants/[id]/agencia", // pede decisão
   "admin/tenants/[id]/impersonate", // pede decisão
@@ -1275,14 +1383,12 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "agenda/servicos/atualizar",
   "agenda/tipos",
   "agenda/tipos/reativar",
-  "ai/agents/[id]/duplicate", // lacuna
   "ai/agents/[id]/proposals/[pid]/apply", // pede decisão (publica a versão nova do agente)
   "ai/agents/[id]/reconcile", // pede decisão (põe o agente no ar)
   "ai/agents/[id]/versions/[vid]/test", // pede decisão (gasta IA no saldo real da conta)
   "ai/followup-flows/[id]/rollback", // pede decisão (volta a versão de um fluxo ligado)
   "ai/knowledge/busca", // lacuna (só registra a busca)
   "ai/knowledge/provedor", // pede decisão (escolha de IA: a família da base)
-  "ai/memory/entries/[id]", // lacuna
   "ai/pacing/teto-de-respostas", // pede decisão (muda o envio)
   "ai/skills/[name]/install", // pede decisão (vale para todo agente)
   "ai/skills/[name]/restore", // pede decisão (vale para todo agente)
@@ -1290,27 +1396,16 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "ai/style-adjustments", // pede decisão (muda o texto que sai)
   "ai/voz", // pede decisão (escolha de IA: a voz e o modelo)
   "ai/voz/preview", // lacuna (não grava: a prévia da voz)
-  "attendants/sector/[user_id]", // lacuna
-  "attendants/sectors", // lacuna
-  "attendants/sectors/[id]", // lacuna
   "automation-rules/runs/[runId]/disparar", // pede decisão
   "automation-rules/runs/[runId]/resend", // pede decisão
-  "broadcasts", // lacuna
-  "broadcasts/[id]", // lacuna
   "broadcasts/[id]/disparar", // pede decisão
-  "broadcasts/midia", // lacuna
+  "broadcasts/midia", // lacuna (MIA-552: arquivo binário de até 16 MB que sobe para a Meta; não cabe no JSON do MCP)
   "cadencias", // lacuna
   "cadencias/[id]", // pede decisão
   "cadencias/[id]/inscricoes", // pede decisão
   "cadencias/configuracao", // lacuna
-  "campaign-suppressions", // lacuna
   "campaign-suppressions/[id]", // pede decisão
-  "campaign-templates", // lacuna
-  "campaign-templates/[id]", // lacuna
-  "campaigns", // lacuna
-  "campaigns/[id]", // lacuna
   "campaigns/[id]/[acao]", // pede decisão
-  "campaigns/preview", // lacuna (não grava: é a prévia, por POST)
   "carteira/compras", // pede decisão
   "carteira/compras/[id]/conferir", // pede decisão
   "channel-sessions/[id]/ai-access", // pede decisão
@@ -1324,7 +1419,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "cobranca/pagamento-inicial/conferir", // pede decisão
   "cobranca/pagamento-inicial/cupom", // pede decisão
   "cobranca/pagamento-inicial/plano", // pede decisão
-  "cold-call", // lacuna
   "contacts/import/agenda", // lacuna
   "contacts/merge", // pede decisão
   "email-marketing/campanhas",
@@ -1356,7 +1450,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "extensions/install", // pede decisão (mcp-de-implantacao.md, módulo conectado)
   "extensions/operations/[id]/cancel", // pede decisão (mcp-de-implantacao.md, módulo conectado)
   "external-db/connections/[id]/recipes/preview", // lacuna (não grava: a prévia lê o banco do cliente)
-  "financeiro/catalogo/[tipo]", // lacuna
   "financeiro/comandas", // pede decisão
   "financeiro/comandas/[id]", // pede decisão
   "financeiro/comandas/[id]/estornar", // pede decisão
@@ -1370,7 +1463,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "honorarios/contratos", // pede decisão
   "honorarios/contratos/[id]/parcelas", // pede decisão
   "honorarios/parcelas/[id]/pagar", // pede decisão
-  "imports", // lacuna
   "leads-da-meta", // lacuna (MIA-481)
   "leads-da-meta/formularios", // lacuna (MIA-481)
   "leads/bulk", // pede decisão
@@ -1380,27 +1472,18 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "marca/logo", // pede decisão
   "mensagens-agendadas", // pede decisão
   "mensagens-agendadas/[id]", // pede decisão
-  "message-template-groups", // lacuna
-  "message-template-groups/[id]", // lacuna
-  "message-template-groups/[id]/ordem", // lacuna
   "metrics/atrito", // lacuna
   "modulos/instalar", // pede decisão
-  "obrigacoes/tipos/[id]", // lacuna
-  "people", // lacuna
   "phone-numbers", // a voz não tem fiação no fork
   "phone-numbers/[id]", // a voz não tem fiação no fork
-  "products/[id]/ai-presentation", // lacuna
-  "products/[id]/ai-presentation/audio", // lacuna
+  "products/[id]/ai-presentation/audio", // lacuna (MIA-552: o POST é arquivo binário de até 16 MB convertido em nota de voz; não cabe no JSON do MCP)
   "products/feed", // pede decisão
   "relatorios/exportar", // pede decisão (planilha com nome e telefone de cliente)
   "relatorios/lista", // pede decisão (não grava: devolve nome e telefone de cliente)
   "relatorios/valores", // lacuna (não grava: os valores de um filtro do editor)
-  "settings/agenda-apresentacao", // lacuna
-  "settings/art15", // lacuna
   "settings/campanhas", // pede decisão (o ritmo do envio)
   "settings/catalogo", // pede decisão (a IA passa a apresentar o catálogo)
   "settings/links-de-contato", // lacuna (ferramenta só no #202)
-  "settings/proposal-templates/[slug]", // lacuna
   "settings/proposals", // pede decisão (as condições e o aviso no WhatsApp)
   "settings/prospeccao", // pede decisão (o texto da abordagem)
   "settings/sons", // lacuna
@@ -1410,7 +1493,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "tabelas-de-valores", // ferramenta só no #209
   "tabelas-de-valores/[id]/importar", // ferramenta só no #209
   "team/[user_id]", // pede decisão
-  "team/[user_id]/interface", // lacuna
   "team/[user_id]/reactivate", // pede decisão
   "team/[user_id]/revoke", // pede decisão
   "team/[user_id]/role", // pede decisão

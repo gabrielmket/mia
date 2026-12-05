@@ -1,10 +1,18 @@
 /**
  * `plataforma_garantir_funil` — o funil de um cliente, com etapas, passo do
  * agente, campos e motivos. A operação mora em `lib/implantacao/funil.ts`.
+ *
+ * `plataforma_garantir_cold_call` (MIA-562) — o funil de cold call, que tem
+ * etapas FIXAS (a fila e os resultados da ligação movem o negócio pelo slug de
+ * cada uma) e por isso não é um campo de `plataforma_garantir_funil`: lá a lista
+ * de etapas é do pedido. A operação mora em `lib/implantacao/cold-call.ts`; a
+ * leitura do roteiro é `cold_call` em `plataforma_ver_funis`.
  */
 import { z } from "zod";
 
 import { LEAD_STAGES } from "@/lib/agent-engine/agent/lead-state";
+import { roteiroSchema } from "@/lib/cold-call/regras";
+import { garantirColdCall } from "@/lib/implantacao/cold-call";
 import { garantirFunil, TETO_DE_ETAPAS, type PedidoDeFunil } from "@/lib/implantacao/funil";
 import { DIAS_MAXIMO_PARA_REABRIR } from "@/lib/leads/janela-do-perdido";
 import { TETO_DA_DESCRICAO_DA_ETAPA } from "@/lib/leads/stage-editing";
@@ -280,6 +288,44 @@ export const FERRAMENTAS_DE_FUNIL: readonly FerramentaDePlataforma[] = [
       const { c } = await alvo(ctx, args);
       const { organization_id: _org, ...pedido } = args;
       return garantirFunil(c, pedido as unknown as PedidoDeFunil);
+    },
+  },
+
+  {
+    name: "plataforma_garantir_cold_call",
+    description:
+      "Cria o FUNIL DE COLD CALL de um cliente (a fila de ligações da tela Cold Call, /app/cold-call) e troca o ROTEIRO que aparece na ligação. " +
+      "O funil é um funil comum, com etapas FIXAS (Na fila, Não atendeu, Caixa postal, Follow-up, Reunião pedida, Ganho, Perdido) e os motivos de perda " +
+      "que os resultados da ligação gravam: é por elas que a fila e os botões de resultado andam, então não se montam com plataforma_garantir_funil. " +
+      "Cada empresa tem UM: pedir de novo responde `ja_estava` e não duplica. Nasce com o nome «Cold Call» (ou «Cold Call (ligações)», se o nome já está em uso). " +
+      "ROTEIRO: o texto é da equipe do cliente, e a ferramenta grava SÓ o que vier em `roteiro`, nunca escreve nem sugere roteiro. Sem `roteiro`, o funil novo nasce " +
+      "com o roteiro padrão do sistema (o mesmo da tela: neutro, com lacunas entre colchetes) e o funil que já existe fica com o que tem. Roteiro igual ao gravado " +
+      "responde `ja_estava` e não escreve. Formato: \"# Abertura\" vira título; \"- [Sem tempo] Qual o melhor horário?\" vira fala com a marca entre colchetes; " +
+      "[nome do lead], [seu nome] e [sua empresa] são preenchidos na hora da ligação. " +
+      "MÓDULO: o Cold Call nasce desligado. Desligado na instalação, recusa (quem liga é o dono do servidor, em /admin/sistema); desligado só para a empresa, " +
+      "recusa e aponta plataforma_definir_modulo_da_empresa. " +
+      "LEITURA: o roteiro e o funil estão em `cold_call` de plataforma_ver_funis. " +
+      "O QUE NÃO FAZ: não liga para ninguém, não envia nada a contato, não põe lead na fila (a fila sai dos negócios abertos do funil: importe ou crie negócios nele), " +
+      "não apaga nem arquiva o funil e não registra resultado de ligação (isso é do dia a dia, na tela).",
+    inputSchema: {
+      organization_id: ORGANIZACAO,
+      // A régua da rota (`roteiroSchema`, 1 a 10.000 caracteres), não uma cópia dela.
+      roteiro: roteiroSchema.shape.roteiro
+        .optional()
+        .describe(
+          "O roteiro da ligação, escrito pela equipe do cliente (até 10.000 caracteres). Linha com # é título; linha com - é fala, e [marca] no começo diz quando usar. " +
+            "Sem isto, o roteiro não muda (e o funil novo nasce com o padrão do sistema).",
+        ),
+    },
+    exemplo: {
+      organization_id: ORG_DE_EXEMPLO,
+      roteiro: "# Abertura\n- Olá, falo com alguém da [nome do lead]?\n- [Sem tempo] Sem problema. Qual o melhor horário para eu ligar de novo?",
+    },
+    operacao: "implantar_configuracao",
+    handler: async (ctx, args) => {
+      const { c, org } = await alvo(ctx, args);
+      const r = await garantirColdCall(c, org, typeof args.roteiro === "string" ? { roteiro: args.roteiro } : {});
+      return { empresa: org.display_name, ...r, onde: "/app/cold-call" };
     },
   },
 ];

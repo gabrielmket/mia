@@ -49,6 +49,8 @@ import { cobrancasParaATime } from "@/lib/area-de-cobranca/para-a-time";
 import { estadoDoAvisoDaQueda } from "@/lib/avisos/aviso-da-queda";
 // FORK MIA (MIA-19): o link de pagamento na conversa (upstream 9312), só leitura.
 import { linkDePagamentoParaATime } from "@/lib/pagamentos/para-a-time";
+// FORK MIA (MIA-546): os incidentes sem baixa, na saúde.
+import { lerIncidentesAbertos } from "./incidentes";
 
 /**
  * A chave do CPF está semeada? Só sim ou não, e o VALOR nunca sai.
@@ -283,11 +285,14 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
       "O estado da INSTALAÇÃO numa resposta: o schema veio junto com o código " +
       "no último deploy, quais números estão fora do ar, quanto resta de " +
       "crédito de IA e se a chave que cifra o CPF dos contatos está semeada no banco " +
-      "(só sim ou não: o valor nunca sai). É a primeira pergunta depois de implantar.",
+      "(só sim ou não: o valor nunca sai). É a primeira pergunta depois de implantar. " +
+      // FORK MIA (MIA-546)
+      "Traz também os INCIDENTES sem baixa de Admin › Incidentes (`incidentes_abertos`, até 50, dos mais novos: id, empresa, tipo, gravidade, situação e quando abriu; " +
+      "null = a leitura falhou). A baixa é com plataforma_resolver_incidente.",
     inputSchema: {},
     operacao: null,
     handler: async ({ admin }) => {
-      const [carimbo, caidos, saldo, chaveDoCpf] = await Promise.all([
+      const [carimbo, caidos, saldo, chaveDoCpf, incidentes] = await Promise.all([
         admin
           .from(TABELA_DO_CARIMBO)
           .select("migration_mais_nova, aplicado_em, erros_inesperados, erros_amostra")
@@ -301,6 +306,7 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
           .limit(50),
         saldoDaPlataforma(admin),
         chaveDoCpfSemeada(admin),
+        lerIncidentesAbertos(admin),
       ]);
 
       const linha = carimbo.data as {
@@ -349,6 +355,7 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
         // Sem a chave, todo contato com CPF é salvo SEM o CPF (upstream 1.78, 0597):
         // a atualização a semeia do .env, e o bootstrap do fork também (.76).
         chave_do_cpf: chaveDoCpf,
+        incidentes_abertos: incidentes,
         credito_de_ia: {
           saldo_usd: saldo.saldoUsd,
           dias_restantes: saldo.diasRestantes,
