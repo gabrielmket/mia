@@ -1537,12 +1537,18 @@ tocados passam pelo checker).
 **Pontos de encaixe** (do upstream): o `package.json` (`typecheck:tocados` e a linha no `test:shell`). Lê
 o `tsconfig.typecheck.json` sem mexer nele.
 
+**Testes afetados** (MIA-581): `pnpm testes:afetados` roda as cercas inteiras e só os testes de unidade que
+importam, por qualquer cadeia (e por `vi.mock`), um arquivo que a branch mudou. **Mora em**
+`scripts/testes-afetados.sh`. **Pontos de encaixe:** o `package.json` (`testes:afetados` e a linha no
+`test:shell`). **Protege:** `tests/shell/testes-afetados.test.sh` (base inexistente sai 2; sem mudança
+escolhe 0; cadeia, `@/` e `vi.mock` entram, o resto não; teto e códigos 0/1/2 com um vitest falso).
+
 **Protege.** `tests/shell/typecheck-tocados.test.sh` (sai 0 sem `.ts` tocado, 1 com erro no tocado, 2
 com base inexistente; erro de arquivo não tocado não conta; mudança não commitada, arquivo novo, lotes e
 o `.d.ts` global).
 
 **Conferir.**
-1. `bash tests/shell/typecheck-tocados.test.sh`.
+1. `bash tests/shell/typecheck-tocados.test.sh` e `bash tests/shell/testes-afetados.test.sh`.
 2. Depois de fusão que mexa em `tsconfig.json`, `tsconfig.typecheck.json` ou na versão do `typescript`:
    rodar `pnpm typecheck:tocados` sobre uma branch de MCP e comparar com o passo Typecheck da CI.
 
@@ -1588,7 +1594,7 @@ o `.d.ts` global).
 | 32 | As fatias dos invariantes na CI | `fatias-dos-invariantes.md` | nenhuma | `fatia-por-peso.test.ts`, `invariants-majors-em-fatias.test.ts` |
 | 33 | A marca padrão desenha a MIA | `marca-padrao.md` | nenhuma | `marca-padrao-e-a-da-mia.test.ts`, `marca-do-produto.test.tsx`, `branding-icone-da-aba.test.ts` |
 | 34 | Aviso no grupo (fronteira com o aviso de caso do upstream) | `aviso-no-grupo.md` | nenhuma | `aviso-no-grupo-as-regras-de-hoje-seguem-iguais.test.ts`, `notify-group.test.ts`, `mcp-de-implantacao-aviso-no-grupo.test.ts` |
-| 35 | A CI do fork: typecheck dos tocados e fluxos desligados | `ci-do-fork.md` | nenhuma | `tests/shell/typecheck-tocados.test.sh` |
+| 35 | A CI do fork: typecheck dos tocados, testes afetados e fluxos desligados | `ci-do-fork.md` | nenhuma | `tests/shell/typecheck-tocados.test.sh`, `tests/shell/testes-afetados.test.sh` |
 
 Função nova do fork: crie `docs/fork/<nome>.md`, e **no mesmo PR** acrescente aqui a sua seção e a sua
 linha na tabela. A cerca acima reprova o PR que esquecer.
