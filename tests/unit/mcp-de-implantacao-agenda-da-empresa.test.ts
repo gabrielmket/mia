@@ -66,7 +66,7 @@ async function recusa(c: Cenario, nome: string, args: Record<string, unknown>) {
 const settings = (c: Cenario) => c.tabela("organizations").find((o) => o.id === ORG)!.settings as Linha;
 const lerAgenda = async (c: Cenario) => (await ok(c, "plataforma_ver_configuracao", { secoes: ["agenda"] })).dados.agenda as Linha;
 const trilhas = (acao: string) =>
-  vi.mocked(audit).mock.calls.map(([l]) => l as Linha).filter((l) => l.action === acao);
+  vi.mocked(audit).mock.calls.map(([l]) => l as unknown as Linha).filter((l) => l.action === acao);
 
 beforeEach(() => vi.clearAllMocks());
 
