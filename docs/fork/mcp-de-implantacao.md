@@ -1846,6 +1846,36 @@ Falta no MCP: nada do e-mail marketing que seja montagem. Ficam de fora, com a c
 (confirmar, pausar, retomar, cancelar), o que se faz com quem clicou, a imagem do bloco, a supressão à
 mão e arquivar remetente ou segmento.
 
+### A catraca do financeiro e dos honorários (MIA-613)
+
+A catraca das rotas congelou em 01/12 as 13 rotas de escrita da comanda, dos lançamentos, da
+fidelidade e dos honorários sem classe. A MIA-613 leu cada uma e deu `dia_a_dia` às 13: todas mexem no
+dinheiro ou no ponto do cliente, de uma pessoa da empresa (as funções do banco que finalizam, estornam e
+pagam parcela recusam sem a sessão dela). Nenhuma é configuração de implantação, então não houve
+ferramenta nova. O que a implantação monta no financeiro já é ferramenta desde a MIA-539 (contas,
+formas de pagamento e plano de contas, `plataforma_garantir_catalogo_financeiro`).
+
+| rota | classe |
+|---|---|
+| `financeiro/comandas`, `.../comandas/[id]`, `.../[id]/itens`, `.../[id]/itens/[itemId]` | dia a dia: abrir a comanda, dar desconto, cancelar, pôr e tirar item, no balcão |
+| `financeiro/comandas/[id]/finalizar` | dia a dia: lança a entrada, gera comissão e ponto e conclui o agendamento |
+| `financeiro/comandas/[id]/estornar` | dia a dia: desfazer dinheiro que já entrou, com papel de gestor |
+| `financeiro/comandas/faturar-lote` | dia a dia: transformar em dinheiro os atendimentos sem comanda |
+| `financeiro/lancamentos`, `financeiro/lancamentos/[id]` | dia a dia: lançar à mão, marcar como pago, apagar pendente |
+| `financeiro/fidelidade` | dia a dia: dar ou resgatar pontos de um cliente. Não há regra de programa para configurar: o ponto da comanda vem de cada finalização |
+| `honorarios/contratos`, `honorarios/contratos/[id]/parcelas` | dia a dia: o contrato de um caso e o calendário de pagamento dele |
+| `honorarios/parcelas/[id]/pagar` | dia a dia: a parcela paga cria a entrada no caixa |
+
+A cerca `tests/unit/mcp-nao-mexe-no-dinheiro-do-cliente.test.ts` segura a decisão: nenhum arquivo de
+`lib/mcp-plataforma` chama `fn_finalizar_comanda`, `fn_estornar_comanda` ou
+`fn_honorarios_parcela_pagar`, nem escreve em `financial_entries`, `loyalty_ledger`, `sales`,
+`sale_items` ou nas tabelas dos honorários, e nenhuma ferramenta tem nome de comanda, estorno,
+faturamento, parcela, fidelidade ou honorário.
+
+Falta no MCP: nada do financeiro que seja montagem. Ficam de fora, com a classe acima, abrir,
+finalizar, estornar e faturar comanda, lançar e pagar, dar ponto e os contratos e parcelas de
+honorários.
+
 ---
 
 ## Migração de outro CRM
