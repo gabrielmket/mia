@@ -1006,6 +1006,69 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_catalogo_financeiro", "plataforma_ver_catalogo_financeiro"],
   },
+  // MIA-613: as rotas da comanda, dos lançamentos, da fidelidade e dos honorários, que estavam em
+  // AINDA_SEM_CLASSE desde 01/12. Todas são dinheiro e ponto do cliente, no dia a dia: o MCP NÃO
+  // ABRE, NÃO FINALIZA, NÃO ESTORNA, NÃO FATURA, NÃO LANÇA E NÃO PAGA (a cerca está em
+  // tests/unit/mcp-nao-mexe-no-dinheiro-do-cliente.test.ts). O que a implantação monta no
+  // financeiro (contas, formas de pagamento, plano de contas) já é ferramenta, na rota acima.
+  "financeiro/comandas": {
+    classe: "dia_a_dia",
+    motivo: "abrir a comanda de um atendimento no balcão: operação do caixa do cliente",
+  },
+  "financeiro/comandas/[id]": {
+    classe: "dia_a_dia",
+    motivo: "dar desconto ou cancelar uma comanda aberta: decisão de quem opera o caixa",
+  },
+  "financeiro/comandas/[id]/estornar": {
+    classe: "dia_a_dia",
+    motivo:
+      "desfazer dinheiro que já entrou (contra-lançamento, comissão revertida, ponto tirado), com papel de gestor exigido pela função no banco: decisão de quem responde pelo caixa, nunca do MCP",
+  },
+  "financeiro/comandas/[id]/finalizar": {
+    classe: "dia_a_dia",
+    motivo:
+      "fechar a comanda: lança a entrada, gera a comissão e o ponto de fidelidade e conclui o agendamento. É dinheiro de verdade, com a sessão de uma pessoa (a função recusa sem auth.uid())",
+  },
+  "financeiro/comandas/[id]/itens": {
+    classe: "dia_a_dia",
+    motivo: "pôr um serviço ou produto na comanda aberta, com a comissão resolvida na hora",
+  },
+  "financeiro/comandas/[id]/itens/[itemId]": {
+    classe: "dia_a_dia",
+    motivo: "tirar um item digitado errado da comanda aberta, antes de fechar",
+  },
+  "financeiro/comandas/faturar-lote": {
+    classe: "dia_a_dia",
+    motivo:
+      "faturar os atendimentos que ficaram sem comanda, com a forma de pagamento do lote: transforma atendimento em dinheiro, conferido por uma pessoa na lista de pendentes",
+  },
+  "financeiro/fidelidade": {
+    classe: "dia_a_dia",
+    motivo:
+      "dar ou resgatar pontos de um cliente, com motivo. Não há regra de programa para configurar: o ponto da comanda vem de cada finalização",
+  },
+  "financeiro/lancamentos": {
+    classe: "dia_a_dia",
+    motivo: "lançar uma entrada ou saída à mão (aluguel, material, salário): o caixa do cliente",
+  },
+  "financeiro/lancamentos/[id]": {
+    classe: "dia_a_dia",
+    motivo: "marcar um lançamento como pago, ou apagar um ainda pendente: o caixa do cliente",
+  },
+  "honorarios/contratos": {
+    classe: "dia_a_dia",
+    motivo:
+      "o contrato de honorários de um caso (fixo, êxito ou misto, ligado ao negócio): operação do escritório, caso a caso",
+  },
+  "honorarios/contratos/[id]/parcelas": {
+    classe: "dia_a_dia",
+    motivo: "o calendário de pagamento de um contrato de honorários: operação do escritório",
+  },
+  "honorarios/parcelas/[id]/pagar": {
+    classe: "dia_a_dia",
+    motivo:
+      "marcar a parcela como paga, o que cria a entrada no caixa: dinheiro de verdade, de uma pessoa do escritório",
+  },
   leads: { classe: "ferramenta", ferramentas: ["plataforma_importar_negocios"] },
   // MIA-553: a planilha da tela Importações, em CSV.
   imports: { classe: "ferramenta", ferramentas: ["plataforma_importar_planilha"] },
@@ -1578,19 +1641,6 @@ export const AINDA_SEM_CLASSE: readonly string[] = [
   "extensions/install", // pede decisão (mcp-de-implantacao.md, módulo conectado)
   "extensions/operations/[id]/cancel", // pede decisão (mcp-de-implantacao.md, módulo conectado)
   "external-db/connections/[id]/recipes/preview", // lacuna (não grava: a prévia lê o banco do cliente)
-  "financeiro/comandas", // pede decisão
-  "financeiro/comandas/[id]", // pede decisão
-  "financeiro/comandas/[id]/estornar", // pede decisão
-  "financeiro/comandas/[id]/finalizar", // pede decisão
-  "financeiro/comandas/[id]/itens", // pede decisão
-  "financeiro/comandas/[id]/itens/[itemId]", // pede decisão
-  "financeiro/comandas/faturar-lote", // pede decisão
-  "financeiro/fidelidade", // pede decisão
-  "financeiro/lancamentos", // pede decisão
-  "financeiro/lancamentos/[id]", // pede decisão
-  "honorarios/contratos", // pede decisão
-  "honorarios/contratos/[id]/parcelas", // pede decisão
-  "honorarios/parcelas/[id]/pagar", // pede decisão
   "leads-da-meta", // lacuna (MIA-481)
   "leads-da-meta/formularios", // lacuna (MIA-481)
   "leads/bulk", // pede decisão
