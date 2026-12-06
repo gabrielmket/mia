@@ -17,6 +17,11 @@
 #      cadeia de imports, um arquivo que a branch mudou (e os testes que a
 #      própria branch mudou), em lotes, um processo do vitest por lote.
 #
+# Os dois rodam sem isolamento (MIA-631), com a config
+# scripts/vitest.testes-afetados.config.ts. O arquivo que fica vermelho assim
+# roda de novo sozinho e isolado, com a vitest.config.ts da CI, e só reprova o
+# que falhar também isolado. Explicação em `rodar_sem_isolamento`, abaixo.
+#
 # Por que não `vitest related --run`: para escolher, o `related` transforma pelo
 # Vite o grafo inteiro de cada um dos ~4.500 arquivos de teste. Medido em
 # 04/12/2026 com um arquivo só do MCP: passou de 10 min e de 2,9 GB só na
@@ -33,6 +38,7 @@
 #   TESTES_AFETADOS_WORKERS=1 ...     # processos de teste em paralelo (padrão 2)
 #   TESTES_AFETADOS_TETO=0 ...        # roda mesmo acima do teto de arquivos (padrão 150)
 #   TESTES_AFETADOS_TEMPO_MS=60000 ... # teto de cada teste e hook (padrão 180000)
+#   TESTES_AFETADOS_ISOLADO=1 ...     # roda tudo isolado, como antes da MIA-631 (mais lento)
 #
 # Entra no conjunto de mudados: o que mudou nos commits da branch, o que mudou e
 # não foi commitado, e arquivo novo ainda não adicionado. Arquivo apagado fica
@@ -52,6 +58,7 @@ workers="${TESTES_AFETADOS_WORKERS:-2}"
 teto="${TESTES_AFETADOS_TETO:-150}"
 tempo_ms="${TESTES_AFETADOS_TEMPO_MS:-180000}"
 so_listar="${TESTES_AFETADOS_LISTAR:-}"
+isolado="${TESTES_AFETADOS_ISOLADO:-}"
 
 falhou_o_comando() {
   echo "testes-afetados: $1" >&2
@@ -97,9 +104,10 @@ inicio=$SECONDS
 # vitest.config.ts exclui. Quem é cerca o próprio vitest separa: a lista vai
 # para `--project produto`, que ignora as cercas (já rodadas inteiras no passo 2).
 selecionados=()
+temporario="$(mktemp -d)"
+trap 'rm -rf "$temporario"' EXIT
 if [[ ${#mudados[@]} -gt 0 ]]; then
-  lista_mudados="$(mktemp)"
-  trap 'rm -f "$lista_mudados"' EXIT
+  lista_mudados="$temporario/mudados"
   printf '%s\n' "${mudados[@]}" >"$lista_mudados"
   saida_escolha="$(
     node - "$lista_mudados" <<'JS'
@@ -215,6 +223,65 @@ rodar() {
   fi
 }
 
+# Sem isolamento, e o que falhar roda de novo sozinho e isolado (MIA-631).
+#
+# Isolado, o vitest abre um processo novo para cada arquivo de teste e importa
+# tudo de novo: num lote de MCP medido em 04/12, 1.969 s importando contra 385 s
+# testando. Aqui os arquivos de um processo compartilham o que o Node já
+# carregou, e o scripts/testes-afetados.setup.ts desfaz, antes de cada arquivo,
+# os mocks e os módulos do anterior (o mesmo que o vitest faz no modo isolado).
+#
+# O que sobra de diferença (estado global, process.env, pacote com estado) pode
+# deixar um arquivo vermelho aqui e verde na CI. Por isso o vermelho daqui não
+# reprova sozinho: cada arquivo que falhou roda de novo, sozinho, com a
+# vitest.config.ts da CI (isolado), e só reprova o que falhar também assim. O
+# contrário (verde aqui, vermelho isolado) não acontece pela limpeza: o arquivo
+# começa com o registro de módulos e de mocks vazio, como no processo novo.
+# Na dúvida (vermelho sem arquivo que o explique, como erro fora de teste),
+# reprova.
+config_rapida="$raiz/scripts/vitest.testes-afetados.config.ts"
+rodar_sem_isolamento() {
+  local nome="$1" projeto="$2"
+  shift 2
+  if [[ -n "$isolado" ]]; then
+    rodar "$nome" "${ambiente_limpo[@]}" "$vitest_bin" run --project "$projeto" "${vitest_comum[@]}" "$@"
+    return
+  fi
+  local relatorio t0=$SECONDS codigo
+  relatorio="$(mktemp "$temporario/relatorio.XXXXXX")"
+  set +e
+  "${ambiente_limpo[@]}" "$vitest_bin" run --config "$config_rapida" --project "$projeto" "${vitest_comum[@]}" \
+    --reporter=default --reporter=json --outputFile.json="$relatorio" "$@"
+  codigo=$?
+  set -e
+  echo "testes-afetados: $nome (sem isolamento) terminou com código $codigo em $((SECONDS - t0))s."
+  [[ $codigo -eq 0 ]] && return
+  if [[ $codigo -gt 1 ]]; then
+    falhou_o_comando "$nome falhou com código $codigo, não é teste vermelho. Tente TESTES_AFETADOS_WORKERS=1, um lote menor ou TESTES_AFETADOS_ISOLADO=1."
+  fi
+  local falhos=()
+  while IFS= read -r f; do
+    [[ -n "$f" ]] && falhos+=("$f")
+  done < <(
+    node -e '
+      const r = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+      const falhos = (r.testResults ?? []).filter((t) => t.status !== "passed").map((t) => t.name);
+      if (r.success === false && !falhos.length) process.exit(3);
+      for (const f of falhos) process.stdout.write(f + "\n");
+    ' "$relatorio" 2>/dev/null || echo "?"
+  )
+  if [[ ${#falhos[@]} -eq 0 || " ${falhos[*]} " == *" ? "* ]]; then
+    echo "testes-afetados: $nome ficou vermelho sem um arquivo que o explique (erro fora de teste?). Conta como vermelho." >&2
+    pior=1
+    vermelhos+=("$nome")
+    return
+  fi
+  echo "testes-afetados: ${#falhos[@]} arquivo(s) vermelho(s) sem isolamento em $nome; cada um roda de novo, sozinho e isolado."
+  for f in "${falhos[@]}"; do
+    rodar "${f#"$raiz"/} (isolado)" "${ambiente_limpo[@]}" "$vitest_bin" run --project "$projeto" "${vitest_comum[@]}" "$f"
+  done
+}
+
 # O teto de 30 s por teste do vitest.config.ts é o da CI, numa máquina só dela.
 # No contêiner do time os 4 núcleos são divididos com o servidor e as outras
 # sessões, e as cercas que abrem processo (sabotagem com código real, varredura
@@ -236,7 +303,7 @@ vitest_comum=(--maxWorkers="$workers" --testTimeout="$tempo_ms" --hookTimeout="$
 ambiente_limpo=(env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-C.UTF-8}" TZ=UTC NODE_ENV=test)
 vitest_bin="$raiz/node_modules/.bin/vitest"
 
-rodar "as cercas (pnpm cercas)" "${ambiente_limpo[@]}" "$vitest_bin" run --project cercas "${vitest_comum[@]}"
+rodar_sem_isolamento "as cercas (pnpm cercas)" cercas
 
 # ── 3. Os testes do produto que importam o que mudou, em lotes ──────────────
 #
@@ -263,8 +330,7 @@ if [[ $total -gt 0 ]]; then
     n=$((i / lote + 1))
     pedaco=()
     for t in "${selecionados[@]:i:lote}"; do pedaco+=("$raiz/$t"); done
-    rodar "o lote $n de $lotes (${#pedaco[@]} arquivo(s))" \
-      "${ambiente_limpo[@]}" "$vitest_bin" run --project produto "${vitest_comum[@]}" --passWithNoTests "${pedaco[@]}"
+    rodar_sem_isolamento "o lote $n de $lotes (${#pedaco[@]} arquivo(s))" produto --passWithNoTests "${pedaco[@]}"
   done
 fi
 
