@@ -10,8 +10,7 @@
  * `app/api/v1/products/[id]/ai-presentation/route.ts` (PATCH, do upstream):
  *  - a capacidade `apresentacao_do_catalogo` ligada na empresa
  *    (`apresentacaoDoCatalogoLigada`); desligada, recusa. LIGAR a capacidade é
- *    `settings/catalogo`, que a catraca marca como "pede decisão" (a IA passa a
- *    apresentar o catálogo): fica na tela;
+ *    `settings/catalogo`, desde a MIA-605 pela plataforma_configurar_catalogo;
  *  - o contrato `catalogProductPresentationPatchSchema` (o mesmo da rota),
  *    com o `expected_updated_at` lido aqui: o comparar-e-trocar da rota;
  *  - ligar com `audio` sem o áudio subido, ou com as fotos do catálogo sem foto
@@ -69,9 +68,10 @@ const ROTULO: Record<string, string> = {
   show_price: "mostrar_preco",
 };
 
+// FORK MIA (MIA-605): ligar ganhou ferramenta, plataforma_configurar_catalogo.
 export const FRASE_DA_CAPACIDADE_DESLIGADA =
-  "a apresentação de produtos pela IA está desligada nesta empresa, e a tela também recusa. Ligar é decisão de uma pessoa da empresa, " +
-  "na tela (configurações da empresa, quadro Catálogo, «Usar a apresentação de produtos pela IA»): a IA passa a apresentar o catálogo nas conversas. " +
+  "a apresentação de produtos pela IA está desligada nesta empresa, e a tela também recusa. Ligar é decisão da empresa: com o ok dela, " +
+  "ligue com plataforma_configurar_catalogo (`apresentacao_pela_ia: true`) e chame de novo; a IA passa a apresentar o catálogo nas conversas. " +
   "O produto foi gravado; a apresentação, não.";
 
 /** A capacidade, lida uma vez por chamada por quem chama. */

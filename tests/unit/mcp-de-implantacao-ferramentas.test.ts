@@ -182,7 +182,9 @@ describe("as operações do token", () => {
 
   it("convidar tem chave própria: quem só monta não manda e-mail nem dá acesso", () => {
     expect(FERRAMENTAS.find((f) => f.name === "plataforma_convidar_pessoas")?.operacao).toBe("convidar_equipe");
-    expect(FERRAMENTAS.filter((f) => f.operacao === "convidar_equipe").map((f) => f.name)).toEqual([
+    // FORK MIA (MIA-605): ajustar a equipe (papel, cancelar convite, revogar, reativar) também dá e tira acesso.
+    expect(FERRAMENTAS.filter((f) => f.operacao === "convidar_equipe").map((f) => f.name).sort()).toEqual([
+      "plataforma_ajustar_equipe",
       "plataforma_convidar_pessoas",
     ]);
   });
