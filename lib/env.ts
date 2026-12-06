@@ -864,4 +864,3 @@ if (!env.IMPERSONATE_COOKIE_SECRET || env.IMPERSONATE_COOKIE_SECRET.length < 32)
 }
 
 export type Env = typeof env;
-// FORK MIA: prova da catraca das marcas (MIA-636, PR #269); o commit seguinte tira esta linha.
