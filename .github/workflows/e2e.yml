@@ -938,6 +938,34 @@ jobs:
     #
     # NÃO MEDIDO: se as três passam na vizinhança nova. Se uma reprovar por
     # vizinhança, volte só aquela e meça de novo.
+    #
+    # MEDIDO no e2e do PR (47581442215, d3d5440682): as três passaram onde
+    # entraram. Jobs, parte 1 a 8: 889 917 879 259 1009 1058 916 990 s. A
+    # previsão errou para baixo nas partes 5, 6 e 8 (+20 a +79 s): a 6 pagou
+    # 237 s de fixo (o maior das 5 rodadas) e a 8, 257 s.
+    #
+    # ── 2026-12-05, segunda volta: mais duas specs, das partes 5 e 6 ──────────
+    #
+    # Mesma régua, agora com 5 rodadas (as 4 acima e a 47581442215). Pelas
+    # medianas, as listas do primeiro movimento davam 922 941 908 250 989 984
+    # 940 911 s: a 5 e a 6 ficavam juntas no topo, e nenhum movimento único
+    # baixava a mais lenta. Dois movimentos, um de cada:
+    #
+    #   `i18n-espanhol-na-tela` (37 s)  PARTE_5 → PARTE_3. Morou na 3 até
+    #       2026-09-19; troca o idioma do `e2e-admin` e devolve no `afterAll`.
+    #   `agenda-google-meet` (28 s)     PARTE_6 → PARTE_1. Sobe o próprio dublê
+    #       na porta do `WAHA_API_BASE_URL` (127.0.0.1:3999 fora das partes 2, 4
+    #       e 8); nenhuma spec nem passo da parte 1 usa essa porta.
+    #
+    #   estimativa (mediana) │  1   2   3   4   5   6   7   8
+    #   depois               │ 950 941 945 250 952 956 940 911
+    #
+    # ⚠️ O PISO DA MÉDIA DAS 8: as 7 comuns somam ~6595 s e a 4, ~250 s. Mesmo
+    # com as 7 iguais, cada uma ficaria em ~942 s e a média das 8 em ~856 s:
+    # 86 s de distância só pela parte 4, que é lista fechada. E o ruído entre
+    # rodadas com as mesmas specs é de 1 a 2 min por parte (a 5 foi de 844 a
+    # 1105 s). Medir contra a média das 8 deixa de 34 s de folga para o ruído;
+    # contra a das 7 comuns, a 47581442215 já ficava 107 s acima.
     env:
       # Provider controlado; preview/assistência executam core, ferramentas e gates reais.
       INTERNAL_AGENT_RUN_STUB: "true"
@@ -994,6 +1022,7 @@ jobs:
         qa-l12-agente-ia.spec.ts
         prospeccao-auditoria-do-site.spec.ts
         prospeccao-por-planilha.spec.ts
+        agenda-google-meet.spec.ts
       # ⚠️ A ORDEM DESTA LISTA NÃO DECIDE A ORDEM DE EXECUÇÃO. O Playwright
       # ordena os arquivos por CAMINHO, não pela ordem em que são passados na
       # linha de comando. Medido no run 31838253496: `marca-logo.spec.ts` estava
@@ -1388,6 +1417,7 @@ jobs:
         aparencia-templates.spec.ts
         publico-por-origem-do-agente.spec.ts
         recursos-opcionais.spec.ts
+        i18n-espanhol-na-tela.spec.ts
 
       # ─── PARTE 4 — a spec de VPS fresca, e quem pode entrar ao lado dela ───
       #
@@ -1544,7 +1574,6 @@ jobs:
         followup-queue.spec.ts
         fluxo-de-atendimento.spec.ts
         qa-l12-funil.spec.ts
-        i18n-espanhol-na-tela.spec.ts
         extensoes-declarativas.spec.ts
         marca-logo.spec.ts
         suporte-temporario.spec.ts
@@ -1640,7 +1669,6 @@ jobs:
       # dois contatos pelo service role e os apaga no fim; não depende de WAHA
       # nem de vizinha. PREVISÃO, não medida: ~1 min de caso.
       SPECS_PARTE_6: >-
-        agenda-google-meet.spec.ts
         agenda-presenca-recuperacao.spec.ts
         app-no-celular.spec.ts
         broadcast-unificado.spec.ts
