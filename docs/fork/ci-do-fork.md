@@ -268,3 +268,16 @@ arquivo a arquivo contra o mesmo upstream. `--de <ref>` mede outra cabeça (a de
 de branch, e `--upstream <ref>` e `--base <ref>` repetem uma medição antiga. Medido na
 `ab651fe569` (a .126) com o upstream em `ed002e822e`: 476 arquivos e 1.371 marcas, 148 e 552 na
 faixa até o upstream, 95 e 409 até a `v1.133.0`. Leva uns 5 s, e uns 10 s com a ref anterior (medido em 06/12: 9 s).
+
+**A catraca das marcas** (MIA-636, dívida 1): `bash scripts/catraca-das-marcas.sh` diz se a branch
+põe marca `FORK MIA` nova em arquivo que existe no upstream, contando do merge-base com a
+`origin/main` até o `HEAD` e com a mesma conta das réguas (linhas, sem as quatro pastas). Rode
+antes do push, junto com o `faixa-das-fusoes.sh`. Sai 1 com a lista "antes → depois  arquivo"
+quando algum arquivo ganhou marca, 0 quando nenhum ganhou e 2 quando não pôde rodar; `--base`,
+`--de` e `--upstream` trocam as refs, como acima. O job `catraca-das-marcas`
+(`.github/workflows/catraca-das-marcas.yml`) roda o mesmo comando em todo PR, contra a base dele,
+e fica vermelho quando acusa. Quando acusa, leve o trecho para um arquivo nosso e deixe no do
+upstream só um ponto de ligação curto, ou explique no PR por que não dá. A exceção é o rótulo
+`marca-fork-aceita`: com ele, o job imprime a mesma lista e passa. **Quem põe o rótulo é o
+Revisor**, com o motivo num comentário do PR, **nunca o autor**. O check não é obrigatório na
+proteção da `main`; tornar obrigatório é decisão do Gabriel.

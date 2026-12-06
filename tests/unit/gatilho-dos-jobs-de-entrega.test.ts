@@ -309,6 +309,16 @@ const GATILHO_ESPERADO: Record<string, { condicao: string | null; efeito: string
       "lugar nenhum: a divergência volta a acumular calada e a próxima fusão chega grande — " +
       "a de 23/09 juntou nove dias e deu 66 arquivos em conflito.",
   },
+  // FORK: o upstream não tem este workflow (MIA-636). Gatilho: `pull_request`
+  // (inclusive `labeled`/`unlabeled`), sem `if:` de job — a aceitação do Revisor
+  // pelo rótulo `marca-fork-aceita` mora dentro do passo, de propósito.
+  "catraca-das-marcas.yml::catraca-das-marcas": {
+    condicao: null,
+    efeito:
+      "Este job acusa, em todo PR, o arquivo do upstream que ganha marca `FORK MIA` (um " +
+      "encaixe a mais para a Fusão preservar à mão). Desligá-lo não fica vermelho em lugar " +
+      "nenhum: as marcas voltam a crescer caladas, como de 853 para 1.371 entre a .107 e a .126.",
+  },
   // FORK: o upstream não tem este workflow (MIA-462). Gatilho: `schedule`
   // (segunda, 09:00 UTC), `workflow_dispatch` e `pull_request` só quando o PR
   // mexe nas três peças do relógio adiantado.
