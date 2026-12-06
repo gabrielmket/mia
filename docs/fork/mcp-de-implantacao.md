@@ -611,9 +611,9 @@ Falta no MCP (cada item com o motivo):
   "pede decisão";
 - a mídia do disparo (`broadcasts/midia`) e o áudio da apresentação
   (`products/[id]/ai-presentation/audio`): os dois são arquivo binário de até 16 MB (a mídia sobe
-  para a Meta; o áudio vira nota de voz), que não cabe no JSON de uma chamada de ferramenta. Seguem
-  na lista da catraca, com o motivo, e sobem pela tela. O DELETE do áudio também fica: a rota é uma
-  só, e a classe vale para ela inteira;
+  para a Meta; o áudio vira nota de voz), que não cabe no JSON de uma chamada de ferramenta. Ficam
+  na tela (desde a MIA-616 com a classe `fica_na_tela` na catraca) e sobem pela tela. O DELETE do
+  áudio também fica: a rota é uma só, e a classe vale para ela inteira;
 - o preço do Broadcast e a franquia: estão no protótipo da MIA-484, com o Gabriel;
 - a área no checklist `plataforma_ver_implantacao`: disparo não é passo obrigatório da implantação.
 
@@ -1329,7 +1329,8 @@ Falta no MCP (cada item com o motivo):
   token de módulo (`lib/auth/portas-de-token/areas.ts`, trechos `FORK MIA`) para o dia em
   que alguém ligar um módulo;
 - os agentes de voz pela aba Telefone (#5066): a voz não tem fiação no fork
-  (docs/FORK-MIA.md, "A voz precisa de fiação").
+  (docs/FORK-MIA.md, "A voz precisa de fiação"). Desde a MIA-616 os números de voz
+  (`phone-numbers`, `phone-numbers/[id]`) ficam na tela na catraca, pelo mesmo motivo.
 
 Nada a configurar pela implantação: a importação com "Conferir arquivo" (#4899), a borda
 arrastável do card da Agenda (#4450), os modelos Gemini aposentados escondidos do seletor e
@@ -2017,6 +2018,33 @@ faturamento, parcela, fidelidade ou honorário.
 Falta no MCP: nada do financeiro que seja montagem. Ficam de fora, com a classe acima, abrir,
 finalizar, estornar e faturar comanda, lançar e pagar, dar ponto e os contratos e parcelas de
 honorários.
+
+### As 13 que sobravam sem decisão (MIA-616)
+
+Depois da MIA-613, sobravam em `AINDA_SEM_CLASSE` 13 rotas que não pediam decisão de ninguém nem
+esperavam outro PR. Três delas chegaram classificadas pela .126 e ficam com a classe que receberam lá
+(tabelas da MIA-602 e da MIA-605, acima): `ai/knowledge/busca` é dia a dia e `ai/voz/preview` fica na
+tela (#258, fatia IA); `settings/sons` fica na tela (#259, configuração). A MIA-616 leu as outras 10 e
+deu a classe. Nenhuma ferramenta nova: 8 ficam na tela, com o motivo, e as duas das cadências ficam
+`pendente` da MIA-20.
+
+| rota | classe |
+|---|---|
+| `external-db/connections/[id]/recipes/preview` | fica na tela: roda a consulta no banco do cliente, com a credencial dele, e devolve linhas. Linha do banco do cliente não passa pelo MCP de plataforma |
+| `relatorios/valores` | fica na tela: só lê os valores de um filtro do editor de relatórios. O relatório é `plataforma_garantir_relatorios` |
+| `metrics/atrito` | fica na tela: o PATCH troca a régua do abandono do Índice de Atrito (padrão 72 h) e muda a leitura de todos os períodos. É decisão do gestor, e a implantação não precisa mexer |
+| `contacts/import/agenda` | fica na tela: lê a agenda do celular pareado por QR Code, em passadas com cursor, e depende da opção do acervo no número. A base da implantação entra por `plataforma_importar_contatos` e `plataforma_importar_planilha` |
+| `broadcasts/midia`, `products/[id]/ai-presentation/audio` | fica na tela: arquivo binário de até 16 MB, que não cabe no JSON do MCP (MIA-552) |
+| `phone-numbers`, `phone-numbers/[id]` | fica na tela: sem fiação no fork (docs/FORK-MIA.md, "A voz precisa de fiação") |
+| `cadencias`, `cadencias/configuracao` | `pendente` da MIA-20: as cadências de e-mail encostam no e-mail marketing e na marca travada, e esperam a decisão do Gabriel. `cadencias/[id]` e `cadencias/[id]/inscricoes` seguem "pede decisão" |
+
+`contacts/import/agenda` não é passo da implantação de um cliente novo: a agenda do celular é
+importação feita pela pessoa, com o número dela (o mesmo vale para `settings/sons`, que tem o bipe do
+produto como padrão). Por isso não houve tarefa nova de ferramenta.
+
+A prova está em `tests/unit/mcp-cobertura-das-rotas-sem-decisao.test.ts`.
+
+Falta no MCP: nada destas 10 que seja montagem. As cadências entram quando a MIA-20 decidir.
 
 ---
 
