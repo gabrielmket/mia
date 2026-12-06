@@ -43,7 +43,10 @@ describe("formatarValor", () => {
 
   it("\"r\" curto passa a compacto a partir de 1.000.000 de centavos (R$ 10 mil)", () => {
     expect(txt(formatarValor("r", 999_999, F, true))).toBe("R$ 10.000");
-    expect(txt(formatarValor("r", 1_000_000, F, true))).toBe("R$ 10 mil");
+    // O ICU muda de versão para versão: o Node 22 (CI e imagem `node:22-alpine`)
+    // dá "R$ 10,0 mil" e o Node 24 dá "R$ 10 mil". O que importa aqui é o corte
+    // para o compacto; a casa decimal fica com o Node da imagem.
+    expect(txt(formatarValor("r", 1_000_000, F, true))).toMatch(/^R\$ 10(,0)? mil$/);
     expect(txt(formatarValor("r", 12_345_678, F, true))).toBe("R$ 123,5 mil");
     // Fora do eixo, o mesmo valor sai inteiro.
     expect(txt(formatarValor("r", 12_345_678, F))).toBe("R$ 123.457");
