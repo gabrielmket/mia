@@ -96,7 +96,8 @@ TAB=$(printf '\t')
 # Sem renome: o caminho velho e o novo entram, cada um com a sua conta.
 g ls-tree -r --name-only "$UP_SHA" | sort -u >"$TMP/upstream"
 g diff --no-renames --name-only "$MB" "$DE_SHA" | sort -u >"$TMP/mudaram"
-awk -v re="$PASTAS_FORA" 'NR == FNR { u[$0] = 1; next } ($0 in u) && $0 !~ re' \
+# A expressão vai pelo ambiente: com -v o awk trata a barra de \. como escape e o ponto vira coringa.
+RE="$PASTAS_FORA" awk 'FILENAME == ARGV[1] { u[$0] = 1; next } ($0 in u) && $0 !~ ENVIRON["RE"]' \
   "$TMP/upstream" "$TMP/mudaram" >"$TMP/candidatos"
 
 marcas() { # <sha> -> "caminho<TAB>linhas com a marca", só dos candidatos que têm marca
@@ -110,9 +111,10 @@ marcas() { # <sha> -> "caminho<TAB>linhas com a marca", só dos candidatos que t
 marcas "$MB" >"$TMP/antes"
 marcas "$DE_SHA" >"$TMP/depois"
 
-# "antes<TAB>depois<TAB>caminho" de cada arquivo cuja conta mudou.
+# "antes<TAB>depois<TAB>caminho" de cada arquivo cuja conta mudou. FILENAME e não NR == FNR:
+# com "antes" vazio (nenhum candidato tinha marca), NR == FNR valeria também para "depois".
 awk -F '\t' '
-  NR == FNR { a[$1] = $2; next } { d[$1] = $2 }
+  FILENAME == ARGV[1] { a[$1] = $2; next } { d[$1] = $2 }
   END {
     for (f in a) if (!(f in d)) d[f] = 0
     for (f in d) { x = (f in a) ? a[f] : 0; if (x != d[f]) printf "%d\t%d\t%s\n", x, d[f], f }

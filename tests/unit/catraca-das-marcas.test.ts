@@ -132,6 +132,15 @@ describe("catraca-das-marcas.sh", () => {
     expect(r.saida).toContain("marca-fork-aceita");
   });
 
+  it("b2. a primeira marca, sem nenhum outro arquivo da branch com marca antes, sai 1", () => {
+    const dir = novoRepo();
+    anexar(dir, "lib/limpo.ts", `${M}: o primeiro`);
+    commitar(dir, "só a primeira marca");
+    const r = rodar(dir, ...MEDIR);
+    expect(r.saida).toMatch(/ 0 → 1 +lib\/limpo\.ts\n/);
+    expect(r.rc).toBe(1);
+  });
+
   it("c. marca em arquivo só nosso ou em tests/ não conta", () => {
     const dir = novoRepo();
     anexar(dir, "lib/nosso.ts", `${M}: aqui pode`);
@@ -141,6 +150,22 @@ describe("catraca-das-marcas.sh", () => {
     const r = rodar(dir, ...MEDIR);
     expect(r.saida).toContain("0 arquivos do upstream mudaram");
     expect(r.rc).toBe(0);
+  });
+
+  it("c2. o ponto de .github/ é literal: xgithub/ é do upstream e conta", () => {
+    const dir = novoRepo();
+    git(dir, "checkout", "-q", "up");
+    escrever(dir, "xgithub/a.ts", ["export const e = 5;"]);
+    commitar(dir, "upstream com xgithub");
+    git(dir, "checkout", "-q", "principal");
+    git(dir, "merge", "-q", "--no-edit", "up");
+    git(dir, "checkout", "-q", "trabalho");
+    git(dir, "merge", "-q", "--no-edit", "principal");
+    anexar(dir, "xgithub/a.ts", `${M}: conta`);
+    commitar(dir, "marca em xgithub");
+    const r = rodar(dir, ...MEDIR);
+    expect(r.saida).toMatch(/ 0 → 1 +xgithub\/a\.ts\n/);
+    expect(r.rc).toBe(1);
   });
 
   it("d. arquivo que perdeu marca aparece e sozinho sai 0", () => {
