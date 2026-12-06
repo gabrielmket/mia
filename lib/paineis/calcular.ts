@@ -25,6 +25,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { rotuloDoMotivoDePerda } from "@/lib/schemas/leads";
+import { fusoUtilizavel } from "@/lib/tempo/fusos";
 
 import {
   PAINEIS_PRONTOS,
@@ -201,7 +202,9 @@ async function lerEmpresaEFunis(
     empresa: {
       nome: o.display_name,
       demonstracao: o.demonstracao === true,
-      fuso: o.timezone || "America/Sao_Paulo",
+      // O nome torto (`America/Sao_Pualo`) também recua: o link do dono passa este fuso
+      // direto ao `Intl`, que lança com nome que não conhece (MIA-645).
+      fuso: fusoUtilizavel(o.timezone),
       moeda: o.currency || "BRL",
     },
     funis: (funis.data ?? []) as FunilLido[],
