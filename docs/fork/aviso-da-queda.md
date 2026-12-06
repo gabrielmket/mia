@@ -52,7 +52,9 @@ Número sem nome aparece como `final 0002`. O telefone inteiro não vai para o g
   - a queda precisa durar **10 minutos** (`ESPERA_ANTES_DE_AVISAR_MIN`). O reinício do contêiner deixa a sessão
     `STOPPED` por um minuto até o vigia do worker religá-la, e sem a espera cada deploy viraria um "caiu" e um
     "voltou" no grupo de todos os clientes. O relógio é nosso (`numero_do_cliente_fora:<sessão>`), porque a
-    ingestão regrava `last_status_change_at` a cada evento.
+    ingestão regravava `last_status_change_at` a cada evento (até a MIA-440), e porque esse carimbo é a idade
+    do status atual, não da queda. A saúde tem outro relógio, por coluna (`mia_fora_desde`, 9181,
+    [`whatsapp-por-qr.md`](whatsapp-por-qr.md)).
 - **Trava anti-ruído:** `jaAvisou` do report, chave por sessão (`numero_do_cliente_caiu:<sessão>`), janela de
   24 horas. Um aviso por queda por dia, por mais que o cron rode. A queda que dura mais de um dia é lembrada
   uma vez por dia, como no report interno.

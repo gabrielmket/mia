@@ -1570,6 +1570,35 @@ o `.d.ts` global).
 
 ---
 
+### 36. O WhatsApp por QR: imagem fixada, versão viva e aviso da queda em massa · [`whatsapp-por-qr.md`](whatsapp-por-qr.md)
+**O que faz.** O WAHA da produção é fixado por tag e digest e busca a versão do WhatsApp Web a cada início
+(`auto-web`); o gatilho da 9181 guarda desde quando cada número está fora do `WORKING`; a `/api/v1/health`
+responde `canais` (só contagens) com `alerta` quando vários números caem juntos ou um fica em laço
+`STARTING`/`FAILED` sem QR, sem mudar o `status` (MIA-440). **Migrations** 9181. **Mora em**
+`lib/channels/numeros-por-qr-na-saude.ts`.
+
+**Pontos de encaixe:** `docker-compose.easypanel.yml` (serviços `waha` e `raio-x-leitor`: `image` e
+`WAHA_NOWEB_WA_VERSION`), `.github/workflows/e2e.yml` (o passo "Subir WAHA e o par Redis da VPS fresca"),
+`app/api/v1/health/route.ts` (`lerNumerosPorQr` e o bloco `canais`, `FORK MIA (MIA-440)`) e, do upstream,
+`lib/waha/ingest.ts` (`handleSessionStatus`: o carimbo só quando o status muda, linhas iguais às do #5528).
+
+**Protege.** `numeros-por-qr-na-saude.test.ts`, `health-diz-se-os-numeros-por-qr-cairam.test.ts`,
+`tests/invariants/relogio-do-numero-fora.test.ts`, `waha-da-producao-fixado-e-com-versao-viva.test.ts` e
+`carimbo-do-status-so-muda-quando-muda.test.ts`.
+
+**Conferir.**
+1. Se a fusão trouxe o #5510 ou o #5549 do upstream: o `docker-compose.prod.yml` passa a ter a imagem nova, e o
+   e2e pode voltar a seguir ele. A referência do `docker-compose.easypanel.yml` continua a nossa até alguém trocá-la.
+2. `git grep -n "mudouDeStatus" lib/waha/ingest.ts` (o conserto do #5522; se o upstream juntou o #5528, as linhas são as mesmas).
+3. `git grep -n "canais: avaliarNumerosPorQr" app/api/v1/health/route.ts`.
+4. `npx vitest run lib/channels/numeros-por-qr-na-saude.test.ts app/api/v1/health/health-diz-se-os-numeros-por-qr-cairam.test.ts tests/unit/waha-da-producao-fixado-e-com-versao-viva.test.ts`.
+
+**Riscos.** A busca da versão é uma por início do contêiner: se o WhatsApp subir a mínima com o WAHA de pé, só
+reiniciar o `waha` resolve (o `alerta` é o que avisa). Um `WAHA_IMAGE` no Environment vence a referência da compose,
+e um `WAHA_NOWEB_WA_VERSION` no Environment fixa a versão no lugar do `auto-web`.
+
+---
+
 ## Tabela final: por função, o documento, as migrations e os testes principais
 
 | # | função | documento | migrations | testes principais |
@@ -1609,6 +1638,7 @@ o `.d.ts` global).
 | 33 | A marca padrão desenha a MIA | `marca-padrao.md` | nenhuma | `marca-padrao-e-a-da-mia.test.ts`, `marca-do-produto.test.tsx`, `branding-icone-da-aba.test.ts` |
 | 34 | Aviso no grupo (fronteira com o aviso de caso do upstream) | `aviso-no-grupo.md` | nenhuma | `aviso-no-grupo-as-regras-de-hoje-seguem-iguais.test.ts`, `notify-group.test.ts`, `mcp-de-implantacao-aviso-no-grupo.test.ts` |
 | 35 | A CI do fork: typecheck dos tocados, testes afetados e fluxos desligados | `ci-do-fork.md` | nenhuma | `tests/shell/typecheck-tocados.test.sh`, `tests/shell/testes-afetados.test.sh` |
+| 36 | WhatsApp por QR: imagem, versão viva e queda em massa | `whatsapp-por-qr.md` | 9181 | `numeros-por-qr-na-saude.test.ts`, `health-diz-se-os-numeros-por-qr-cairam.test.ts`, `tests/invariants/relogio-do-numero-fora.test.ts`, `waha-da-producao-fixado-e-com-versao-viva.test.ts`, `carimbo-do-status-so-muda-quando-muda.test.ts` |
 
 Função nova do fork: crie `docs/fork/<nome>.md`, e **no mesmo PR** acrescente aqui a sua seção e a sua
 linha na tabela. A cerca acima reprova o PR que esquecer.
