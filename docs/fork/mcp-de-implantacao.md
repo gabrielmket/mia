@@ -2006,6 +2006,16 @@ A prova está em `tests/unit/mcp-cobertura-das-rotas-sem-decisao.test.ts`.
 
 Falta no MCP: nada destas 10 que seja montagem. As cadências entram quando a MIA-20 decidir.
 
+### As duas do cadastro incorporado (MIA-642)
+
+`admin/cadastro-incorporado` e `admin/cadastro-incorporado/numeros` estavam em `AINDA_SEM_CLASSE`
+esperando a MIA-402, que fechou em 02/12. As duas viram `credencial`: o POST da primeira amarra uma
+conta da Meta que chegou pelo cadastro incorporado a um cliente e cria o canal oficial (o PUT grava o
+link do login da Meta), e a `/numeros` só pergunta à Meta os números daquela conta para escolher qual
+amarrar. É conectar número, que fica de fora (seção 4). A amarração continua em Admin › Cadastro
+incorporado até a MIA-481 tirar a tela do caminho. Nenhuma ferramenta nova. A prova está em
+`tests/unit/mcp-cobertura-cadastro-incorporado.test.ts`.
+
 ---
 
 ## Migração de outro CRM
