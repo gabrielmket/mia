@@ -189,3 +189,35 @@ que só o `next build` acusa. Esses ficam com a CI.
 
 Fluxos do upstream desligados neste fork pela aba Actions: `release` e `acolhida` (este em 04/12,
 MIA-574: `startup_failure` em todo PR; a guarda dele só roda no repositório do upstream).
+
+## 4. A faixa das fusões e as réguas do fork (MIA-629)
+
+```bash
+bash scripts/faixa-das-fusoes.sh                    # a branch contra a faixa até upstream/main
+bash scripts/faixa-das-fusoes.sh --ate v1.133.0     # até outro alvo (a pilha de fusões do dia)
+bash scripts/faixa-das-fusoes.sh --regua [<ref>]    # as réguas das marcas; com <ref>, o que mudou desde ela
+```
+
+**Quando rodar:** antes de começar a tarefa (para saber se o arquivo que você vai mexer está na
+faixa) e de novo antes do push, depois de `git fetch origin` e `git fetch upstream --tags`. O
+comando não faz fetch: com o upstream velho, a faixa sai menor do que é.
+
+**O que confere:** a faixa é o que o upstream mudou entre a última tag dele que já está na
+`origin/main` (as `v1.21.0-mia.*` não contam) e o alvo. O comando lista os arquivos da branch
+(`origin/main...HEAD`, o que está commitado) que caem nela, cada um com os commits do upstream na
+faixa e as marcas `FORK MIA` que tem. Cada arquivo desses vira conflito na pilha da Fusão, e cada
+marca é um encaixe nosso que pode sumir calado na resolução. Em 05/12, 6 dos 8 PRs abertos sobre a
+`main` estavam na faixa.
+
+**Quando acusa** (sai 1): avise o Diretor de Desenvolvimento na tarefa, com a saída do comando,
+antes de seguir. Ele decide se a mudança espera a fusão, se sai de outro jeito (arquivo nosso,
+ponto de ligação curto) ou se segue assim e entra no aviso para a Fusão. Sai 0 quando nada cai na
+faixa e 2 quando o comando não pôde rodar (sem o remoto `upstream`, ref que não existe).
+
+**As réguas** (`--regua`, sai sempre 0) são as do documento `divida` da MIA-137: as marcas em
+arquivo que também existe no upstream (com tudo e sem `tests/`, `docs/`, `.github/` e `supabase/`),
+os 10 arquivos com mais marcas, quanto disso cai na faixa e, com a ref anterior, a diferença
+arquivo a arquivo contra o mesmo upstream. `--de <ref>` mede outra cabeça (a de um PR) sem trocar
+de branch, e `--upstream <ref>` e `--base <ref>` repetem uma medição antiga. Medido na
+`ab651fe569` (a .126) com o upstream em `ed002e822e`: 476 arquivos e 1.371 marcas, 148 e 552 na
+faixa até o upstream, 95 e 409 até a `v1.133.0`. Leva uns 5 s.
