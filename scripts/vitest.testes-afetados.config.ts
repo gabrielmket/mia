@@ -20,6 +20,12 @@ export default defineConfig({
   test: {
     ...base.test,
     isolate: false,
+    // Sem isolamento, o worker que carrega o MCP fica com uns 350 MB de heap
+    // depois do primeiro arquivo e retém uns 20 MB a mais por arquivo; sem
+    // limite, o V8 também adia a coleta e a soma da árvore passava de 2,8 GB.
+    // Com 1024 MB o lote de 40 do #241 fica em 2,4 GB e no mesmo tempo; com
+    // 640 MB os arquivos do MCP estouravam o heap (medido em 06/12).
+    execArgv: ["--max-old-space-size=1024"],
     // A limpeza vem antes do setup da base, para ele rodar de novo sobre o registro limpo.
     setupFiles: [limpeza, ...setupsDaBase],
   },
