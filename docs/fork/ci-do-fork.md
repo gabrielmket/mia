@@ -88,9 +88,9 @@ TESTES_AFETADOS_LISTAR=1 pnpm testes:afetados   # só mostra o que rodaria
 typecheck, foi teste de unidade ou cerca que o autor podia ter rodado. A suíte inteira passa de uma
 hora e não cabe no contêiner de 3 GB; este cabe.
 
-**Leva tempo** (tabela 2.2): num PR de MCP, uns 85 min neste contêiner, quase tudo relógio de CPU
-dividido com o time. Ainda é menos do que uma rodada vermelha da CI mais a correção mais a rodada de
-novo. Com pressa, `TESTES_AFETADOS_LISTAR=1` mostra a lista e você roda à mão (`npx vitest run
+**Leva tempo** (tabela 2.2): num PR de MCP, uns 40 min neste contêiner com a máquina carregada
+(eram 87 min antes da MIA-631), quase tudo relógio de CPU dividido com o time. Ainda é menos do que
+uma rodada vermelha da CI mais a correção mais a rodada de novo. Com pressa, `TESTES_AFETADOS_LISTAR=1` mostra a lista e você roda à mão (`npx vitest run
 <arquivos>`, com `NODE_ENV=test`) os que conversam com o que mudou.
 
 **O que roda, nesta ordem:**
@@ -100,6 +100,18 @@ novo. Com pressa, `TESTES_AFETADOS_LISTAR=1` mostra a lista e você roda à mão
 2. Os testes do projeto `produto` que importam, direto ou por qualquer cadeia, um arquivo que a branch
    mudou, mais os testes que a própria branch mudou. Rodam em lotes de 40 arquivos, um processo do
    vitest por lote, com 2 processos de teste em paralelo.
+
+**Sem isolamento, com repetição isolada do vermelho (MIA-631).** Os dois passos rodam com a
+`scripts/vitest.testes-afetados.config.ts`: a `vitest.config.ts` com `isolate: false`, um teto de
+1024 MB de heap por processo de teste e o `scripts/testes-afetados.setup.ts`, que antes de cada arquivo
+desfaz os mocks e os módulos do anterior (no vitest 4.1, sem isolamento, o laço por arquivo não faz
+isso, e o servidor do MCP de um arquivo ficava preso ao `audit` falso do anterior). Assim os pacotes de
+`node_modules` carregam uma vez por processo, não uma vez por arquivo. O que sobra de diferença (estado
+global, `process.env`) pode deixar um arquivo vermelho aqui e verde na CI, então **o vermelho daqui não
+reprova sozinho**: cada arquivo que falhou roda de novo, sozinho e isolado, com a `vitest.config.ts` da
+CI, e só reprova o que falhar também assim. Vermelho sem um arquivo que o explique (erro fora de teste)
+reprova. `TESTES_AFETADOS_ISOLADO=1` volta ao modo antigo, tudo isolado. A `vitest.config.ts` e a CI
+ficam como estão.
 
 Os mudados são os mesmos da seção 1 (commits da branch, mudança não commitada e arquivo novo não
 adicionado), de qualquer extensão.
@@ -111,8 +123,8 @@ os testes do produto não rodaram (as cercas rodam mesmo assim e, se uma ficar v
 Variáveis: `TESTES_AFETADOS_LOTE` (arquivos de teste por processo, padrão 40),
 `TESTES_AFETADOS_WORKERS` (processos de teste em paralelo, padrão 2), `TESTES_AFETADOS_TETO` (acima
 deste número de arquivos de teste o produto fica para a CI, padrão 150; 0 desliga),
-`TESTES_AFETADOS_TEMPO_MS` (teto de cada teste e hook, padrão 180000) e `TESTES_AFETADOS_LISTAR=1`
-(só escolhe e lista).
+`TESTES_AFETADOS_TEMPO_MS` (teto de cada teste e hook, padrão 180000), `TESTES_AFETADOS_ISOLADO=1`
+(tudo isolado, como antes da MIA-631) e `TESTES_AFETADOS_LISTAR=1` (só escolhe e lista).
 
 **O vitest roda com o ambiente limpo** (`env -i`, só `PATH`, `HOME`, `TMPDIR`, `LANG`, `TZ=UTC` e
 `NODE_ENV=test`), como na CI, que não tem segredo nenhum. O contêiner do time exporta credenciais de
@@ -149,6 +161,12 @@ comando. A CI reprovou cada um por teste de unidade ou cerca (não só pelo type
 | MIA-539 (#241) | `8913b8b5db` | `mcp-de-implantacao-novidades-do-upstream-188` (Unit tests parte 2/8, run 47013809704; o Typecheck também, que é da seção 1) | sai 1: o mesmo teste e só ele. Cercas 421 de 421 verdes, 91 de 92 arquivos do produto verdes |
 | MIA-479 (#242) | `829b3d5880` | cerca `documentacao-aponta-para-o-que-existe` (Cercas estruturais, run 47014638554) | sai 1: a mesma cerca. Com 3.620 testes escolhidos (795 mudados, a branch é grande), passou do teto e os testes do produto ficaram para a CI. Mais 2 cercas vermelhas por tempo, que a CI não acusou (ver abaixo) |
 
+Repetido em 06/12/2026 com o modo sem isolamento (MIA-631), nas mesmas duas cabeças: as duas
+continuam reprovadas pelo mesmo motivo. No #241, `mcp-de-implantacao-novidades-do-upstream-188` ficou
+vermelho sem isolamento (73 ferramentas, esperava 69) e de novo na repetição isolada, e foi o único;
+no #242, `documentacao-aponta-para-o-que-existe` ficou vermelha sem isolamento e de novo isolada, e as
+outras 420 cercas passaram.
+
 ### 2.2 Limites medidos (04/12/2026)
 
 No contêiner do time (4 núcleos divididos com o servidor e as outras sessões, carga entre 5 e 10),
@@ -168,12 +186,41 @@ Seleção estimada em outros PRs recentes (sobre a árvore da MIA-546): de 63 a 
 `lib/implantacao/agente.ts`, que o motor do agente importa) e mais de 3.300 nos que mexem em arquivo
 que o produto inteiro importa (MIA-242, MIA-372, MIA-424, MIA-479). Por isso o teto padrão é 150.
 
-**Onde está o tempo.** Na memória o comando cabe com folga; o caro é o relógio. As cercas inteiras
+**Onde está o tempo** (o retrato de 04/12, antes da MIA-631). Na memória o comando cabe com folga; o caro é o relógio. As cercas inteiras
 levam 2,5 min na CI e de 29 a 35 min aqui. Nos testes do produto, cada arquivo do MCP importa uns 6.900
 módulos e o vitest isola arquivo por arquivo, então o import se repete em cada um: no primeiro lote da
 MIA-539, 1.969 s de import contra 385 s de teste. Cada processo do vitest ainda gasta uns 50 s carregando
 o `vitest.config.ts` (a seleção das cercas). Medido também: `--pool=threads` foi uns 30% mais rápido nas
 cercas, mas a CI roda em `forks` e o comando fica igual à CI.
+
+**Depois da MIA-631 (06/12/2026).** Mesma régua, com o modo sem isolamento e o teto de 1024 MB de
+heap. O contêiner não tem `/usr/bin/time` (nem root para instalar): o tempo e o maior processo (o
+"Maximum resident set size" do `time -v`) vêm do `getrusage` dos filhos, e a soma da árvore, da
+amostra do `/proc` a cada 0,5 s. Cada comando rodou em blocos de até 10 min (as cercas em
+`--shard=1/3` a `3/3`, o lote 1 do #241 em duas metades de 20), então cada bloco paga de novo uns 50 s
+de carregamento da config; num processo só o tempo fica um pouco abaixo. A carga da máquina ficou entre
+4,5 e 6,8, e o lote 3 do #241 rodado isolado, para calibrar, levou 6 min 41 s contra 4 min 24 s em
+04/12: a máquina estava cerca de 1,5 vez mais lenta.
+
+| Caso | Antes (04/12) | Depois (06/12) | Maior processo | Soma da árvore |
+|---|---|---|---|---|
+| #241, cercas (421) | 35 min 15 s | 19 min 8 s, todas verdes (medido antes do teto de heap) | 0,96 GB | 2,03 GB |
+| #241, lote 1 (40) | 23 min 57 s | 10 min 53 s (3 min 27 s, com teto de 640 MB, e 7 min 26 s), 40 de 40 verdes | 0,84 GB | 2,09 GB |
+| #241, lote 2 (40) | 22 min 49 s | 4 min 28 s, mais 2 min 19 s da repetição isolada do vermelho | 1,05 GB | 2,38 GB |
+| #241, lote 3 (12) | 4 min 24 s | 4 min 7 s, 12 de 12 verdes (2 min 38 s numa hora menos carregada) | 0,73 GB | 2,01 GB |
+| **#241, total** (com a escolha, 23 s) | **86 min 49 s** | **uns 41 min**; descontada a carga pela calibração, uns 27 min | 1,05 GB | **2,38 GB** |
+| #242, cercas (421), acima do teto | 27 min 18 s | 19 min 9 s (5 min 56 s, 3 min 45 s e 9 min 28 s), mais 40 s da repetição isolada da cerca vermelha | 0,74 GB | 1,76 GB |
+
+O ganho vem quase todo do import: sem isolamento, os ~6.900 módulos de um arquivo do MCP carregam uma
+vez por processo. O preço é memória por processo: o processo que carrega o MCP fica com uns 350 MB de
+heap depois do primeiro arquivo e retém uns 20 MB a mais por arquivo, e sem teto o V8 adia a coleta e a
+soma passava de 2,8 GB. Com 640 MB de teto os arquivos do MCP estouravam o heap; com 1024 MB o lote de
+40 cabe em 2,38 GB, no mesmo tempo que sem teto.
+
+A meta da MIA-631 era até 30 min e até 2,5 GB num PR típico de MCP. A memória cabe. O tempo medido
+com a máquina carregada foi uns 41 min, e cai para uns 27 min só pela calibração, que é uma estimativa,
+não uma medição na mesma carga de 04/12. **A CI continua sendo o juiz:** este comando adianta o
+vermelho, e verde aqui não dispensa o `ci`, o `e2e` e o `perf` verdes.
 
 **Vermelho por lentidão.** Teste que declara o próprio teto ignora o `--testTimeout` do comando, e
 com a máquina carregada ainda pode estourar: na prova da MIA-479, `sem-nome-de-cliente-no-repositorio`
