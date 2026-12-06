@@ -94,6 +94,16 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "ferramenta",
     ferramentas: ["plataforma_anotar_melhoria_do_produto"],
   },
+  // MIA-642: esperavam a MIA-402 (fechada em 02/12) em AINDA_SEM_CLASSE desde 01/12.
+  "admin/cadastro-incorporado": {
+    classe: "credencial",
+    motivo:
+      "amarra uma conta da Meta que chegou pelo cadastro incorporado a um cliente e cria o canal oficial (o PUT grava o link do login da Meta): conectar número",
+  },
+  "admin/cadastro-incorporado/numeros": {
+    classe: "credencial",
+    motivo: "pergunta à Meta os números da conta que chegou, só para escolher qual amarrar: conectar número",
+  },
   "admin/carteira": {
     classe: "ferramenta",
     ferramentas: ["plataforma_lancar_credito", "plataforma_definir_preco"],
@@ -1752,8 +1762,6 @@ export function julgarCoberturaDasRotas(entrada: {
 export const AINDA_SEM_CLASSE: readonly string[] = [
   "admin/ai-saldo", // pede decisão (dinheiro: o livro do saldo de IA e a cotação do dólar da instalação)
   "admin/ai-saldo/[id]", // pede decisão (dinheiro: apaga um lançamento do livro do saldo de IA)
-  "admin/cadastro-incorporado", // espera a MIA-402
-  "admin/cadastro-incorporado/numeros", // espera a MIA-402
   "admin/cobranca/comissao", // pede decisão (dinheiro: a alíquota e o calendário do repasse aos parceiros)
   "admin/cobranca/nota-fiscal", // pede decisão
   "admin/cobranca/regua", // pede decisão (quantos dias de atraso até suspender o cliente)
