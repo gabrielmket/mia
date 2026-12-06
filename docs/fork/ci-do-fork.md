@@ -220,4 +220,4 @@ os 10 arquivos com mais marcas, quanto disso cai na faixa e, com a ref anterior,
 arquivo a arquivo contra o mesmo upstream. `--de <ref>` mede outra cabeça (a de um PR) sem trocar
 de branch, e `--upstream <ref>` e `--base <ref>` repetem uma medição antiga. Medido na
 `ab651fe569` (a .126) com o upstream em `ed002e822e`: 476 arquivos e 1.371 marcas, 148 e 552 na
-faixa até o upstream, 95 e 409 até a `v1.133.0`. Leva uns 5 s.
+faixa até o upstream, 95 e 409 até a `v1.133.0`. Leva uns 5 s, e uns 10 s com a ref anterior (medido em 06/12: 9 s).

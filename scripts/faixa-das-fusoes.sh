@@ -81,6 +81,10 @@ g merge-base --is-ancestor "$TAG" "$ALVO_SHA" \
 plural() { if [ "$1" -eq 1 ]; then echo "1 $2"; else echo "$1 $3"; fi; }
 curto() { g rev-parse --short "$1"; }
 quando() { g log -1 --format=%cd --date=format:%d/%m/%Y "$1"; }
+# A ref e o sha curto; quando a ref já é o próprio sha (`--de ab651fe569`), só o sha.
+rotulo() { # <ref> <sha>
+  case "$2" in "$1"*) curto "$2" ;; *) printf '%s (%s)' "$1" "$(curto "$2")" ;; esac
+}
 milhar() { awk -v n="$1" 'BEGIN { s = sprintf("%d", n); r = ""
   while (length(s) > 3) { r = "." substr(s, length(s) - 2) r; s = substr(s, 1, length(s) - 3) }
   print s r }'; }
@@ -143,7 +147,7 @@ regua "$DE_SHA" "$TMP/tudo" "$TMP/nucleo"
 na_faixa "$TMP/tudo" >"$TMP/tudo.faixa"
 na_faixa "$TMP/nucleo" >"$TMP/nucleo.faixa"
 
-echo "Réguas do fork em $DE ($(curto "$DE_SHA")), upstream $UPSTREAM ($(curto "$UP_SHA"), $(quando "$UP_SHA"))"
+echo "Réguas do fork em $(rotulo "$DE" "$DE_SHA"), upstream $(rotulo "$UPSTREAM" "$UP_SHA"), de $(quando "$UP_SHA")"
 echo
 echo "Marcas $MARCA em arquivo que existe no upstream:"
 linha "sem tests/, docs/, .github/, supabase/:" "$TMP/nucleo"
@@ -160,7 +164,7 @@ if [ -n "$ANTERIOR" ]; then
   ANT_SHA=$(resolver "$ANTERIOR" "")
   regua "$ANT_SHA" "$TMP/ant.tudo" "$TMP/ant.nucleo"
   echo
-  echo "Diferença desde $ANTERIOR ($(curto "$ANT_SHA")), contra o mesmo upstream, sem as quatro pastas:"
+  echo "Diferença desde $(rotulo "$ANTERIOR" "$ANT_SHA"), contra o mesmo upstream, sem as quatro pastas:"
   set -- $(soma "$TMP/ant.nucleo") $(soma "$TMP/nucleo")
   printf '  antes %s arquivos, %s marcas; agora %s arquivos, %s marcas (%+d marcas)\n' \
     "$(milhar "$1")" "$(milhar "$2")" "$(milhar "$3")" "$(milhar "$4")" "$(($4 - $2))"
