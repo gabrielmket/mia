@@ -34,10 +34,8 @@ writeFileSync(GITCONFIG_VAZIO, "");
 const LOCAIS = execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf-8" })
   .split("\n")
   .filter(Boolean);
-const ENV: NodeJS.ProcessEnv = Object.fromEntries(
-  Object.entries(process.env).filter(([k]) => !LOCAIS.includes(k)),
-);
-Object.assign(ENV, {
+const ENV: NodeJS.ProcessEnv = {
+  ...process.env,
   GIT_CONFIG_GLOBAL: GITCONFIG_VAZIO,
   GIT_CONFIG_SYSTEM: GITCONFIG_VAZIO,
   GIT_CEILING_DIRECTORIES: PASTA,
@@ -46,7 +44,8 @@ Object.assign(ENV, {
   GIT_AUTHOR_EMAIL: "teste@exemplo.invalid",
   GIT_COMMITTER_NAME: "Teste",
   GIT_COMMITTER_EMAIL: "teste@exemplo.invalid",
-});
+};
+for (const k of LOCAIS) delete ENV[k];
 
 afterAll(() => rmSync(PASTA, { recursive: true, force: true }));
 
