@@ -18,6 +18,9 @@
 #      1 com cerca vermelha.
 #   g. códigos: tudo verde sai 0 (um processo por lote); teste vermelho sai 1;
 #      vitest que morre (137, memória) sai 2.
+#   h. sem isolamento (MIA-631): lote e cercas rodam com a config rápida; o
+#      arquivo vermelho assim roda de novo sozinho e isolado, e só reprova se
+#      falhar também isolado; com TESTES_AFETADOS_ISOLADO=1 roda como antes.
 set -uo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -65,9 +68,28 @@ novo_repo() {
   : >"$TMP/$1.chamadas"
   printf '0\n' >"$TMP/$1.codigo-cercas"
   printf '0\n' >"$TMP/$1.codigo-produto"
+  # Sem isolamento (com --config), grava no relatório JSON os arquivos de
+  # "$TMP/$1.vermelhos". Isolado (sem --config), quando o caso criou
+  # "$TMP/$1.vermelhos-isolado", é a repetição: reprova só o arquivo listado lá.
   cat >"$r/node_modules/.bin/vitest" <<SH
 #!/usr/bin/env bash
 echo "\$*" >>"$TMP/$1.chamadas"
+case " \$* " in
+  *" --config "*)
+    for a in "\$@"; do
+      case "\$a" in --outputFile.json=*) rel="\${a#--outputFile.json=}" ;; esac
+    done
+    if [ -n "\${rel:-}" ] && [ -s "$TMP/$1.vermelhos" ]; then
+      node -e 'const fs = require("fs"); const n = fs.readFileSync(process.argv[1], "utf8").split("\\n").filter(Boolean);
+        fs.writeFileSync(process.argv[2], JSON.stringify({ success: false, testResults: n.map((name) => ({ name, status: "failed" })) }));' \\
+        "$TMP/$1.vermelhos" "\$rel"
+    fi ;;
+  *)
+    if [ -e "$TMP/$1.vermelhos-isolado" ]; then
+      for a in "\$@"; do grep -qxF -- "\$a" "$TMP/$1.vermelhos-isolado" && exit 1; done
+      exit 0
+    fi ;;
+esac
 case " \$* " in
   *" --project cercas "*) exit "\$(cat "$TMP/$1.codigo-cercas")" ;;
   *) exit "\$(cat "$TMP/$1.codigo-produto")" ;;
@@ -157,6 +179,34 @@ r="$(novo_repo g3)"; mexer_em_a "$r"; printf '137\n' >"$TMP/g3.codigo-produto"
 rodar "$r" principal
 assert_exit "$codigo" 2 "g. vitest morto por memória (137) sai 2" "$saida"
 assert_contains "$saida" "não é teste vermelho" "g. e não chama de teste vermelho"
+
+# h. sem isolamento, e a repetição isolada do que falhou
+r="$(novo_repo h1)"; mexer_em_a "$r"; printf '1\n' >"$TMP/h1.codigo-produto"
+printf '%s\n' "$r/tests/a.test.ts" >"$TMP/h1.vermelhos"; : >"$TMP/h1.vermelhos-isolado"
+rodar "$r" principal
+assert_exit "$codigo" 0 "h. vermelho só sem isolamento, verde isolado: sai 0" "$saida"
+assert_contains "$(grep -- '--project produto' "$TMP/h1.chamadas" | head -1)" "--config $r/scripts/vitest.testes-afetados.config.ts" "h. o lote roda com a config sem isolamento"
+assert_contains "$(grep -v -- '--config' "$TMP/h1.chamadas" | grep -- '--project produto')" "$r/tests/a.test.ts" "h. o arquivo vermelho roda de novo sem a config rápida"
+assert_exit "$(grep -v -- '--config' "$TMP/h1.chamadas" | grep -c -- '--project produto')" 1 "h. só o arquivo vermelho é repetido"
+assert_contains "$saida" "sozinho e isolado" "h. e diz que repetiu isolado"
+
+r="$(novo_repo h2)"; mexer_em_a "$r"; printf '1\n' >"$TMP/h2.codigo-produto"
+printf '%s\n' "$r/tests/a.test.ts" >"$TMP/h2.vermelhos"; printf '%s\n' "$r/tests/a.test.ts" >"$TMP/h2.vermelhos-isolado"
+rodar "$r" principal
+assert_exit "$codigo" 1 "h. vermelho também isolado: sai 1" "$saida"
+assert_contains "$saida" "VERMELHO em" "h. e diz vermelho"
+assert_contains "$saida" "tests/a.test.ts (isolado)" "h. e diz qual arquivo"
+
+r="$(novo_repo h3)"; mexer_em_a "$r"; printf '1\n' >"$TMP/h3.codigo-cercas"
+printf '%s\n' "$r/tests/cerca.test.ts" >"$TMP/h3.vermelhos"; : >"$TMP/h3.vermelhos-isolado"
+rodar "$r" principal
+assert_exit "$codigo" 0 "h. cerca vermelha só sem isolamento, verde isolada: sai 0" "$saida"
+assert_contains "$(grep -v -- '--config' "$TMP/h3.chamadas")" "--project cercas" "h. a cerca roda de novo isolada"
+
+r="$(novo_repo h4)"; mexer_em_a "$r"
+TESTES_AFETADOS_ISOLADO=1 rodar "$r" principal
+assert_exit "$codigo" 0 "h. ISOLADO=1 verde sai 0" "$saida"
+assert_not_contains "$(cat "$TMP/h4.chamadas")" "--config" "h. ISOLADO=1 não usa a config rápida"
 
 echo
 if [ "$falhas" -ne 0 ]; then

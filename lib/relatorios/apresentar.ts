@@ -148,7 +148,8 @@ export interface Formato {
 
 /** Segundos em "12 s", "7 min", "1 h 20 min", "3 dias". */
 export function tempoDeEspera(segundos: number, t: (s: string) => string): string {
-  if (segundos < 60) return `${Math.round(segundos)} s`;
+  // Arredonda ANTES de comparar: 59,6 s é "1 min", não "60 s" (MIA-645).
+  if (Math.round(segundos) < 60) return `${Math.round(segundos)} s`;
   const minutos = Math.round(segundos / 60);
   if (minutos < 60) return `${minutos} min`;
   const horas = Math.floor(minutos / 60);
@@ -347,7 +348,11 @@ export function variacao(
   if (atual === null || anterior === null) return null;
   if (formato === "%") {
     const d = atual - anterior;
-    const n = new Intl.NumberFormat(f.tag, { maximumFractionDigits: 1 }).format(d);
+    const numero = new Intl.NumberFormat(f.tag, { maximumFractionDigits: 1 });
+    // A diferença que arredonda para zero (−0,03) é "+0 pontos", não "-0" com
+    // seta para baixo, como o ramo de porcentagem já faz com "+0%" (MIA-645).
+    if (numero.format(Math.abs(d)) === numero.format(0)) return { texto: `+${numero.format(0)} ${f.t("pontos")}`, sobe: true };
+    const n = numero.format(d);
     return { texto: `${d >= 0 ? "+" : ""}${n} ${f.t("pontos")}`, sobe: d >= 0 };
   }
   if (anterior === 0) return atual ? { texto: f.t("sem base anterior"), sobe: true } : { texto: f.t("igual"), sobe: true };
