@@ -80,7 +80,9 @@ describe("(a) a empresa que os painéis e o link do dono leem", () => {
 
 // ─── (b) A catraca: nenhum fuso com recuo literal nas telas do fork ─────────
 
-const PASTAS = ["app/app/relatorios", "app/app/paineis", "app/painel", "lib/paineis", "lib/relatorios"];
+// MIA-650: o MCP de plataforma e a implantação também (a meta do mês recuava
+// com `org.timezone ?? "America/Sao_Paulo"` e o `Intl` lançava no nome torto).
+const PASTAS = ["app/app/relatorios", "app/app/paineis", "app/painel", "lib/paineis", "lib/relatorios", "lib/mcp-plataforma", "lib/implantacao"];
 
 /** `timezone` seguido de `||` ou `??` e de um texto literal: só recua no vazio, não no nome torto. */
 const RECUO_LITERAL = /timezone\s*(\|\||\?\?)\s*["'`]/;

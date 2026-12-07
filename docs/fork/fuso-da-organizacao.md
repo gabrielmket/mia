@@ -20,6 +20,7 @@ padrão da própria coluna, e vale igual em todos os relatórios:
 | Motor dos relatórios montados e dos painéis prontos (`fn_mia_relatorio`, `fn_mia_relatorio_lista`) | `fn_mia_relatorio_preparar` (9166): o nome tem de estar em `pg_timezone_names` |
 | Lista de relatórios e painel do montador (`/app/relatorios`, `/app/relatorios/paineis/[id]`), na data que mostram | `fusoUtilizavel` (MIA-645) |
 | Painéis prontos e link do dono (`/app/paineis`, `/painel/<token>`), pela empresa que `lib/paineis/calcular.ts` lê | `fusoUtilizavel` (MIA-645): a página do dono passa o fuso direto ao `Intl`, que lança com nome torto |
+| Meta do mês sem `mes` no MCP de plataforma (`plataforma_garantir_relatorios`, a seção `metas` de `plataforma_ver_configuracao` e o mês das `metas_por_vendedor` em `plataforma_configurar_empresa`) | `fusoUtilizavel` (MIA-650): `mesCorrenteNoFuso` passa o fuso ao `Intl`, que lança com nome torto. Em `configurar_empresa` o fuso torto continua recusado pela gravação, agora com a frase que pede `fuso`, e não com o erro do `Intl` |
 
 O fuso válido de outro lugar continua valendo (Tóquio é Tóquio). Só recua o que não
 existe.
@@ -85,7 +86,12 @@ válido (no MCP, a dica pede `fuso` junto no pedido).
 - `tests/unit/fuso-torto-nas-telas-do-fork.test.ts` (MIA-645): a empresa que os
   painéis e o link do dono leem recua com nome torto e mantém o válido, e a catraca de
   que nenhum arquivo de `app/app/relatorios/`, `app/app/paineis/`, `app/painel/`,
-  `lib/paineis/` e `lib/relatorios/` volta a ter `timezone || "..."` ou `?? "..."`.
+  `lib/paineis/`, `lib/relatorios/`, `lib/mcp-plataforma/` e `lib/implantacao/` (as
+  duas últimas desde a MIA-650) volta a ter `timezone || "..."` ou `?? "..."`.
+- `tests/unit/mcp-de-implantacao-relatorios.test.ts` e
+  `tests/unit/mcp-de-implantacao-meta-por-vendedor-e-cor-por-canal.test.ts` (MIA-650):
+  a meta do mês sem `mes`, às 23h30 de 31/10 em Brasília, com o fuso da Academia Alfa
+  torto, vazio ou nulo, cai em outubro; com Tóquio, em novembro.
 - `tests/invariants/fuso-invalido-nos-relatorios.test.ts`: o motor no Postgres de
   verdade com fuso inválido, vazio e só espaços; Tóquio como controle positivo; pela
   sessão de um gestor (`security invoker`); o fuso gravado intacto.

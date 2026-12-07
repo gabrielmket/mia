@@ -32,6 +32,7 @@ import { configsDoPainel } from "@/lib/relatorios/link";
 import { RELATORIOS_PRONTOS } from "@/lib/relatorios/prontos";
 import { RECEITAS, SEGMENTOS_DE_RELATORIO, type SegmentoDeRelatorio } from "@/lib/relatorios/segmentos";
 import { calcularRelatorio, funisDosRelatorios, listarPaineis, listarRelatorios } from "@/lib/relatorios/servidor";
+import { fusoUtilizavel } from "@/lib/tempo/fusos";
 
 import type { FerramentaDePlataforma } from "../tipos";
 import { alvo, ORGANIZACAO, ORG_DE_EXEMPLO } from "./comum";
@@ -90,7 +91,10 @@ export const FERRAMENTAS_DE_RELATORIOS: readonly FerramentaDePlataforma[] = [
       const { c, org } = await alvo(ctx, args);
       let meta: { mes: string; valor_cents: number; desfecho: "criou" | "ja_estava" } | null = null;
       if (args.meta_do_mes) {
-        const r = await garantirMetaDoMes(c, org.timezone ?? "America/Sao_Paulo", args.meta_do_mes as { valor_cents: number; mes?: string });
+        // MIA-650: sem `mes`, o mês corrente sai do `Intl` no fuso da empresa, e o
+        // `Intl` LANÇA com nome que não existe. A régua da MIA-102: torto ou vazio
+        // vale Brasília, como no resto dos relatórios.
+        const r = await garantirMetaDoMes(c, fusoUtilizavel(org.timezone), args.meta_do_mes as { valor_cents: number; mes?: string });
         meta = { mes: r.mes, valor_cents: r.valor_cents, desfecho: r.mudou ? "criou" : "ja_estava" };
       }
       try {

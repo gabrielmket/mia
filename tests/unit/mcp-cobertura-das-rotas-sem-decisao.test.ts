@@ -48,12 +48,10 @@ describe("MIA-616: as 10 rotas saíram de AINDA_SEM_CLASSE", () => {
     expect(CLASSE_DA_ROTA[rota]).toEqual({ classe: "pendente", tarefa: "MIA-20" });
   });
 
+  // `broadcasts/[id]/disparar` saiu desta lista na MIA-665 (dia a dia, regra escrita na MIA-552):
+  // a prova dela está em `mcp-cobertura-das-rotas-com-regra-escrita.test.ts`.
   it("as irmãs que pedem decisão continuam na lista, sem classe", () => {
-    for (const rota of [
-      "cadencias/[id]",
-      "cadencias/[id]/inscricoes",
-      "broadcasts/[id]/disparar",
-    ]) {
+    for (const rota of ["cadencias/[id]", "cadencias/[id]/inscricoes"]) {
       expect(AINDA_SEM_CLASSE).toContain(rota);
       expect(CLASSE_DA_ROTA[rota]).toBeUndefined();
     }
