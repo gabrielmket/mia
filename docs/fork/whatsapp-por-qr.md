@@ -1,6 +1,6 @@
 # O WhatsApp por QR: a imagem fixada, a versão viva e o aviso da queda em massa
 
-**Tarefa:** MIA-440 (saída da MIA-438). **Migration:** 9181.
+**Tarefa:** MIA-440 (saída da MIA-438); a troca para a 2026.11.1 é da MIA-674. **Migration:** 9181.
 
 ## O que aconteceu
 
@@ -12,19 +12,33 @@ seguiu verde, com `waha: ok`: o contêiner respondia, só nenhuma sessão subia.
 A emergência foi resolvida pondo uma versão fixa (`WAHA_NOWEB_WA_VERSION`) no Environment. Este é o
 definitivo, em três partes.
 
+**Por que a 2026.11.1 e não a 2026.10.1 (MIA-674, 07/12).** O NOWEB até a 2026.10.1 (Baileys
+7.0.0-rc14 do fork do WAHA) não responde ao `<status>` que o WhatsApp passou a mandar a algumas contas
+desde novembro. A sessão segue `WORKING`, mas não recebe mensagem nem `message.ack`, e cai a cada
+~50 min com `Stream Errored (ack)`; reiniciar não resolve, porque o WhatsApp reentrega o mesmo
+`<status>`. É o devlikeapro/waha#2346, corrigido na 2026.11.1 (publicada em 02/12; o commit
+"[WAHA] fix(groups): handle <status> stanza" no fork do Baileys). O upstream foi para a mesma versão
+no #5796. O sintoma bate com o da MIA-647 (reconexão a cada ~3.000 s e entrada com horas de atraso)
+na 2026.7.2 da produção, cujo Baileys também não tem a correção.
+
 ## 1. A imagem fixada por tag e digest
 
 `docker-compose.easypanel.yml`, serviços `waha` e `raio-x-leitor`, com a mesma referência:
 
 ```
-${WAHA_IMAGE:-devlikeapro/waha:latest-2026.10.1@sha256:2fc1787ddbd343ed2e7d59482846d1b22aa5ca134e29aa8d42d0e88c54e24779}
+${WAHA_IMAGE:-devlikeapro/waha:latest-2026.11.1@sha256:10269d02a020472ca6ed6d58a3a7c3a67cae6a551bb45ebdfe3492077121feaf}
 ```
 
 - O digest é o do índice OCI publicado da variante x86 (`latest-*` só traz linux/amd64), conferido em
-  01/12/2026 no Docker Hub (`/v2/repositories/devlikeapro/waha/tags/latest-2026.10.1`) e no registro
-  (`docker-content-digest` do manifesto). É a ideia do upstream #5510, que ainda está em rascunho lá.
-- Tamanho (lido no registro em 01/12): 1,07 GB para baixar (nenhuma camada em comum com a 2026.7.2)
-  e 2,87 GB extraída. A 2026.7.2 continua no disco até alguém apagar, e é ela a volta.
+  07/12/2026 no Docker Hub (`/v2/repositories/devlikeapro/waha/tags/latest-2026.11.1`) e no registro
+  (`docker-content-digest` do manifesto). Bate com o anotado no upstream #5796. A ideia de fixar por
+  digest é do upstream #5510.
+- **Só amd64.** A produção é amd64: ela já roda a `latest-2026.7.2`, que também só publica
+  linux/amd64 (sem variante para outra arquitetura, o `docker pull` falharia). Nunca usar a
+  `noweb-arm-*` aqui.
+- Tamanho (lido no registro em 07/12): 1,07 GB para baixar (só uma camada pequena em comum com a
+  2026.10.1, e a produção não tem a 2026.10.1). Extraída, não medida (a 2026.10.1 dava 2,87 GB). A
+  2026.7.2 continua no disco até alguém apagar, e é ela a volta.
 - O `${WAHA_IMAGE:-…}` fica: um `WAHA_IMAGE` no Environment vence este padrão.
 - O job de QR do e2e (`.github/workflows/e2e.yml`, parte 4) sobe a mesma referência. É ele que prova,
   na CI, que a imagem da produção mostra QR. `tests/unit/waha-da-producao-fixado-e-com-versao-viva.test.ts`
@@ -36,7 +50,9 @@ ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.10.1@sha256:2fc1787ddbd343ed2e7d59482
 
 `WAHA_NOWEB_WA_VERSION: ${WAHA_NOWEB_WA_VERSION:-auto-web}` no `environment` dos dois serviços, na
 forma do upstream #5549. O job de QR do e2e usa `auto-web` direto. Lido na doc da NOWEB e no código
-do WAHA (`src/core/config/NowebEngineConfigService.ts`, tag 2026.10.1):
+do WAHA (`src/core/config/NowebEngineConfigService.ts`, tag 2026.10.1; o arquivo é o mesmo na
+2026.11.1, que não está entre os 101 arquivos que mudaram de uma tag para a outra, e as notas da
+2026.11.1 não falam do `auto-web`):
 
 - `auto-web` existe desde a 2026.8.1. A 2026.7.2 não o conhece: ela registra "invalid format" e
   segue com a embutida.
@@ -121,10 +137,10 @@ disparavam. Trazido do upstream #5528 (aberto lá) com as **mesmas linhas**, par
 conflito: o carimbo só muda quando o status muda. Teste: `tests/unit/carimbo-do-status-so-muda-quando-muda.test.ts`
 (do #5528).
 
-## O que o código dizia ter medido na 2026.7.2
+## O que o código dizia ter medido na 2026.7.2 (e o que a 2026.11.1 muda)
 
 Comparado na fonte do WAHA entre as tags 2026.7.2 e 2026.10.1 (não medido num WAHA rodando: o
-contêiner do time não tem Docker, e não há número de teste pareado). O e2e da CI sobe a 2026.10.1 e
+contêiner do time não tem Docker, e não há número de teste pareado). O e2e da CI sobe a imagem fixada e
 prova o QR.
 
 | onde | o que diz | na 2026.10.1 |
@@ -137,6 +153,25 @@ prova o QR.
 | `lib/channels/publicacao-de-status.ts` | `prepareJidsForStatus`: com lista, vira JID direto | com lista, cada contato passa pelo resolvedor de id do motor (antes era conversão direta) e continua sem consultar o acervo; sem lista, igual (lê os contatos do acervo) |
 | `lib/channels/waha-server.ts` | `multipleSessions: "supported"` só na 2026.7.2 | não estendido: na 2026.10.1 fica `"unknown"`. Nada consome o campo (só o `engine` é lido) |
 
+### Da 2026.10.1 para a 2026.11.1 (MIA-674)
+
+Comparado na fonte (`compare/2026.10.1...2026.11.1` do WAHA, 47 commits, e o fork do Baileys de
+`f6bf3cf` para `1b20924`, 7 commits), também **sem WAHA rodando**. O e2e da CI sobe a 2026.11.1 e
+prova o QR.
+
+| onde | na 2026.11.1 |
+|---|---|
+| webhook e assinatura (`webhook-auth.ts`, `env.ts`) | nenhum arquivo de webhook mudou |
+| `auto-web` (`NowebEngineConfigService.ts`) | não mudou |
+| mídia (`mediaUrlOf`, `baixarMidiaDaMensagem`) | o `WAMedia` só trocou o exemplo da doc; no Baileys, a mídia deixa de montar o endereço de download no host provisório `a.whatsapp.net` (#2900). Nada que o CRM leia mudou de forma |
+| `sendSeen` (`client.ts`) | campo novo `type` (`read` ou `played`), com padrão `read`: o corpo que mandamos dá o mesmo resultado |
+| `listarConversas`, `listarMensagens` | sem mudança nas rotas; o `ack` de mensagem de grupo passa a subir pelo maior recibo dos participantes (#2357) |
+| ids de mensagem (`message-id.ts`) | o WAHA passou a ler ids com `_` no meio (`__part__` dos status em lote, só em `status@broadcast`, que o ingest já descarta com rastro) |
+| `message.reaction` (`ingest.ts`) | ganhou `_data`; os campos que lemos ficam iguais |
+| **status de grupo** (`ingest.ts`, `lib/grupos/ingest.ts`) | **novo:** o status postado num grupo chega como `message` do grupo, com `isGroupStatus: true` (#2350). Nos grupos que a empresa ligou na caixa de entrada, ele aparece como mensagem do grupo. O ingest não olha o campo. Não medido: depende de alguém postar status num grupo |
+| `markOnline: false` (#2390) | o NOWEB deixa de ficar "online" quando não deve; não mexemos nisso |
+| armazenamento e credenciais | nenhum arquivo de store nem de autenticação do NOWEB mudou no WAHA, e nenhum de autenticação nem do Signal no Baileys (ver o plano de volta) |
+
 ## Plano de volta
 
 Imagem 2026.7.2 e a versão fixa de novo no Environment do EasyPanel, sem mexer no resto da compose:
@@ -148,10 +183,17 @@ WAHA_NOWEB_WA_VERSION=2.3000.<a versão aceita no dia>
 
 (A 2026.7.2 não conhece o `auto-web`; com ele, ela anunciaria a embutida, que leva 405.)
 
-**Não confirmado por nós** se as sessões gravadas pela 2026.10.1 abrem na 2026.7.2: o contêiner do
-time não tem Docker e não há número de teste pareado. O que existe é de terceiros e lido na fonte: o
-upstream #5510 diz ter testado ida e volta no mesmo volume com sessões **não pareadas** (`SCAN_QR_CODE`)
-e lido que o fork do Baileys é o mesmo nas duas, com o mesmo formato de escrita das credenciais e só
+**A volta traz o defeito do `<status>` de volta:** a 2026.7.2 também não tem a correção do #2346, então
+os números voltam a ficar sem receber e a cair a cada ~50 min. É volta de emergência, não lugar para ficar.
+
+**Não confirmado por nós** se as sessões gravadas pela 2026.11.1 abrem na 2026.7.2: o contêiner do
+time não tem Docker e não há número de teste pareado. O que dá para ler na fonte: da 2026.10.1 para a
+2026.11.1 nenhum arquivo de store nem de autenticação do NOWEB mudou no WAHA, e do Baileys da 2026.7.2
+(`0124c8f`) para o da 2026.11.1 (`1b20924`), 30 commits, nenhum arquivo de autenticação nem do Signal
+mudou. Então a volta da 2026.11.1 tem o mesmo risco que a da 2026.10.1, descrito a seguir.
+
+O que existe é de terceiros e lido na fonte (sobre a 2026.10.1): o upstream #5510 diz ter testado ida e
+volta no mesmo volume com sessões **não pareadas** (`SCAN_QR_CODE`) e lido que o fork do Baileys é o mesmo nas duas, com o mesmo formato de escrita das credenciais e só
 tabelas novas no store (`CREATE TABLE IF NOT EXISTS`). Sessão pareada (`WORKING`) não foi provada por
 ninguém. Se a volta não reabrir as sessões, é QR de novo nos números.
 

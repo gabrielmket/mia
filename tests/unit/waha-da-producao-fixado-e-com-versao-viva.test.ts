@@ -11,6 +11,8 @@
  *    no `environment`, na forma do upstream #5549 (o WAHA busca a versão viva a
  *    cada início; existe desde a 2026.8.1). Uma linha no Environment fixa a
  *    versão; sem ela, vale o `auto-web`;
+ *  - a versão é a 2026.11.1 ou mais nova: até a 2026.10.1 o NOWEB para de
+ *    receber (devlikeapro/waha#2346, MIA-674);
  *  - o job de QR do e2e sobe a MESMA referência e repassa a variável. É ele que
  *    prova, na CI, que a imagem da produção mostra QR.
  *
@@ -54,6 +56,18 @@ describe("o WAHA da produção (docker-compose.easypanel.yml)", () => {
     expect(ano * 10_000 + mes * 100 + rev, "a 2026.7.2 não conhece o auto-web e leva 405 desde 01/12/2026").toBeGreaterThanOrEqual(
       2026_08_01,
     );
+  });
+
+  // MIA-674: até a 2026.10.1, o NOWEB não responde ao `<status>` que o WhatsApp
+  // passou a mandar. A sessão fica `WORKING` sem receber nada e cai a cada
+  // ~50 min com `Stream Errored (ack)` (devlikeapro/waha#2346, corrigido na
+  // 2026.11.1).
+  it("⭐ a versão fixada responde ao <status> do WhatsApp (2026.11.1 em diante)", () => {
+    const [ano, mes, rev] = referenciaDe("waha").versao;
+    expect(
+      ano * 10_000 + mes * 100 + rev,
+      "até a 2026.10.1 o NOWEB para de receber e cai a cada ~50 min (devlikeapro/waha#2346)",
+    ).toBeGreaterThanOrEqual(2026_11_01);
   });
 
   it("⭐ os dois buscam a versão do WhatsApp Web a cada início, salvo versão fixada no Environment", () => {
