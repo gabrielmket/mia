@@ -105,8 +105,8 @@ beforeEach(() => {
   entrar(ANA, "admin");
 });
 
-async function corpoDe(r: Response): Promise<{ data?: Record<string, unknown>; error?: { code: string } }> {
-  return (await r.json()) as { data?: Record<string, unknown>; error?: { code: string } };
+async function corpoDe(r: Response): Promise<{ data?: Record<string, unknown>; error?: { code: string; message?: string } }> {
+  return (await r.json()) as { data?: Record<string, unknown>; error?: { code: string; message?: string } };
 }
 
 function nadaGravado() {
@@ -443,5 +443,23 @@ describe("o que é de outra pessoa da mesma empresa: a RLS esvazia, a rota respo
     const r = await removerItem(pedido("DELETE"), comItem(PAINEL_ALFA, ITEM_ALFA));
     expect(r.status).toBe(403);
     expect(banco.linha("mia_paineis_usuario_itens", ITEM_ALFA)).toBeDefined();
+  });
+});
+
+// ─── Os dois defeitos que estes testes acharam ──────────────────────────────
+
+describe("a recusa chega inteira: nem 500, nem sobra gravada", () => {
+  it("POST /relatorios copiando um relatório que não existe mais: 404 'Relatório não encontrado.', não 500", async () => {
+    // O dono apagou o original no meio-tempo (ou o id é de outra empresa): a FK
+    // composta (empresa, copiado_de) da 9040 recusa com 23503.
+    banco.recusar("mia_relatorios", "insert", {
+      code: "23503",
+      message: 'insert or update on table "mia_relatorios" violates foreign key constraint "mia_relatorios_copiado_de_da_empresa"',
+    });
+    const r = await criarRelatorio(pedido("POST", { nome: "Cópia", config: CONFIG_VALIDA, copiado_de: REL_BETA }));
+    expect(r.status).toBe(404);
+    expect((await corpoDe(r)).error).toEqual(expect.objectContaining({ code: "not_found", message: "Relatório não encontrado." }));
+    expect(banco.escritas).toEqual([]);
+    expect(mocks.audit).not.toHaveBeenCalled();
   });
 });
