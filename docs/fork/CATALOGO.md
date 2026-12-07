@@ -1600,8 +1600,8 @@ responde `canais` (só contagens) com `alerta` quando vários números caem junt
 **Pontos de encaixe:** `docker-compose.easypanel.yml` (serviços `waha` e `raio-x-leitor`: `image` e
 `WAHA_NOWEB_WA_VERSION`), `.github/workflows/e2e.yml` (o passo "Subir WAHA e o par Redis da VPS fresca"),
 `app/api/v1/health/route.ts` (só o ponto de ligação do bloco `canais`, uma marca `FORK MIA (MIA-440)`; a leitura
-mora em `lib/channels/canais-na-saude.ts`) e, do upstream,
-`lib/waha/ingest.ts` (`handleSessionStatus`: o carimbo só quando o status muda, linhas iguais às do #5528).
+mora em `lib/channels/canais-na-saude.ts`). O carimbo só na mudança de status, em `lib/waha/ingest.ts`, é do
+MIA-648 (vigia dos canais); esta entrega não mexe no `ingest.ts`.
 
 **Protege.** `numeros-por-qr-na-saude.test.ts`, `health-diz-se-os-numeros-por-qr-cairam.test.ts`,
 `tests/invariants/relogio-do-numero-fora.test.ts`, `waha-da-producao-fixado-e-com-versao-viva.test.ts` e
@@ -1610,7 +1610,7 @@ mora em `lib/channels/canais-na-saude.ts`) e, do upstream,
 **Conferir.**
 1. Se a fusão trouxe o #5510 ou o #5549 do upstream: o `docker-compose.prod.yml` passa a ter a imagem nova, e o
    e2e pode voltar a seguir ele. A referência do `docker-compose.easypanel.yml` continua a nossa até alguém trocá-la.
-2. `git grep -n "mudouDeStatus" lib/waha/ingest.ts` (o conserto do #5522; se o upstream juntou o #5528, as linhas são as mesmas).
+2. `npx vitest run tests/unit/carimbo-do-status-so-muda-quando-muda.test.ts` (o #5522; o código é o do MIA-648).
 3. `git grep -n "canais: avaliarNumerosPorQr" app/api/v1/health/route.ts`.
 4. `npx vitest run lib/channels/numeros-por-qr-na-saude.test.ts app/api/v1/health/health-diz-se-os-numeros-por-qr-cairam.test.ts tests/unit/waha-da-producao-fixado-e-com-versao-viva.test.ts`.
 

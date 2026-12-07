@@ -135,9 +135,10 @@ nova. Se não voltar, é outra causa.
 Estava no nosso código: `lib/waha/ingest.ts` regravava `last_status_change_at` em todo
 `session.status`, mesmo com o status igual. Num laço de reconexão a idade do status nunca passava do
 prazo de 5 min, e nem o aviso de `STARTING` preso nem o restart automático do reconciliador
-disparavam. Trazido do upstream #5528 (aberto lá) com as **mesmas linhas**, para a fusão juntar sem
-conflito: o carimbo só muda quando o status muda. Teste: `tests/unit/carimbo-do-status-so-muda-quando-muda.test.ts`
-(do #5528).
+disparavam. O conserto entrou na .128 pelo MIA-648 (#272): o carimbo só muda quando o status muda,
+comparado com o status lido do banco (`docs/fork/vigia-dos-canais.md`). Esta entrega não mexe mais no
+`ingest.ts`; o teste que veio do #5528 do upstream, `tests/unit/carimbo-do-status-so-muda-quando-muda.test.ts`,
+ficou e passa em cima do conserto do MIA-648.
 
 ## O que o código dizia ter medido na 2026.7.2 (e o que a 2026.11.1 muda)
 
