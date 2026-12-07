@@ -139,7 +139,20 @@ services:
   # string vazia no contêiner. Quem precisa de segredo lê pelo `env_file`.
   waha:
     mem_limit: 1280m
-    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.7.2}
+    # FORK MIA (MIA-440, MIA-674). WAHA 2026.11.1 fixado por tag E digest (a
+    # ideia do upstream #5510): a tag sozinha é móvel, o digest não. É o índice
+    # OCI da variante x86 (`latest-*` só publica linux/amd64), conferido no
+    # Docker Hub e no registro em 07/12/2026. O mesmo valor no `raio-x-leitor` e
+    # no job de QR do `.github/workflows/e2e.yml`; trocar é nos três juntos.
+    # Por que saiu da 2026.7.2: em 01/12/2026 o WhatsApp passou a recusar (405)
+    # a versão do WhatsApp Web que ela anuncia, e ela não conhece o `auto-web`
+    # abaixo. A 2026.7.2 também roda o Node 24.11.1 (CVE-2026-111497).
+    # Por que a 2026.11.1 e não a 2026.10.1: o NOWEB até a 2026.10.1 não
+    # responde ao `<status>` que o WhatsApp passou a mandar; a sessão segue
+    # `WORKING`, para de receber e cai a cada ~50 min com `Stream Errored (ack)`
+    # (devlikeapro/waha#2346, corrigido na 2026.11.1; upstream #5796).
+    # O `${WAHA_IMAGE:-…}` fica: um WAHA_IMAGE no Environment vence este padrão.
+    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.11.1@sha256:10269d02a020472ca6ed6d58a3a7c3a67cae6a551bb45ebdfe3492077121feaf}
     restart: unless-stopped
     # Traz WAHA_API_KEY em texto puro, o mesmo valor que o app manda no
     # X-Api-Key: o WAHA compara literal e confere. (O prod usa o hash com o
@@ -161,6 +174,15 @@ services:
       WHATSAPP_DEFAULT_ENGINE: NOWEB
       WAHA_DASHBOARD_ENABLED: "false"
       WHATSAPP_RESTART_ALL_SESSIONS: "True"
+      # FORK MIA (MIA-440). A versão do WhatsApp Web que a NOWEB anuncia é
+      # buscada no web.whatsapp.com a cada início do contêiner (doc da NOWEB,
+      # desde a 2026.8.1). Busca que falha (15 s) ou que traz versão menor que a
+      # embutida: vale a embutida. A busca é UMA por início do contêiner; se o
+      # WhatsApp subir a mínima com ele de pé, reiniciar o `waha` resolve.
+      # Na forma do upstream #5549: uma linha WAHA_NOWEB_WA_VERSION no
+      # Environment do EasyPanel (ex.: `2.3000.x`) fixa a versão e vence o
+      # `auto-web`; vazia ou ausente, vale o `auto-web`.
+      WAHA_NOWEB_WA_VERSION: ${WAHA_NOWEB_WA_VERSION:-auto-web}
     volumes:
       - waha-data:/app/.sessions
       - waha-media:/app/.media
@@ -185,7 +207,8 @@ services:
   #  - o nome no celular do dono: "Raio-X Time Company" (também por sessão).
   raio-x-leitor:
     mem_limit: 1024m
-    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.7.2}
+    # A mesma imagem do `waha` (MIA-440): tag e digest, ver lá.
+    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.11.1@sha256:10269d02a020472ca6ed6d58a3a7c3a67cae6a551bb45ebdfe3492077121feaf}
     restart: unless-stopped
     env_file: .env
     environment:
@@ -199,6 +222,8 @@ services:
       WAHA_CLIENT_BROWSER_NAME: Chrome
       # O áudio baixado para a transcrição sai do disco em 3 minutos (o padrão).
       WHATSAPP_FILES_LIFETIME: "180"
+      # A versão do WhatsApp Web buscada a cada início, como no `waha` (MIA-440).
+      WAHA_NOWEB_WA_VERSION: ${WAHA_NOWEB_WA_VERSION:-auto-web}
     volumes:
       - raio-x-data:/app/.sessions
       - raio-x-media:/app/.media

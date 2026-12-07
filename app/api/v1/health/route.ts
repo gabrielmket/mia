@@ -85,6 +85,8 @@ import {
   lerLinhasDoNumeroDeAvisos,
   type LeituraDoNumeroDeAvisos,
 } from "@/lib/avisos/numero-de-avisos-na-saude";
+// FORK MIA (MIA-440): bloco `canais` (números por QR caídos); ligação em `canaisNaSaude(withTimeout)` e `canais,`.
+import { canaisNaSaude } from "@/lib/channels/canais-na-saude";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -722,7 +724,7 @@ async function lerNumeroDeAvisos(): Promise<LeituraDoNumeroDeAvisos> {
 }
 
 export async function GET(req: NextRequest) {
-  const [supabase, redis, waha, carimbo, backup, batimentoDoVigia, iaDasEmpresasNaSaude, numeroDeAvisos] =
+  const [supabase, redis, waha, carimbo, backup, batimentoDoVigia, iaDasEmpresasNaSaude, numeroDeAvisos, canais] =
     await Promise.all([
       checkSupabase(),
       checkRedis(),
@@ -732,6 +734,7 @@ export async function GET(req: NextRequest) {
       lerBatimentoDoVigia(),
       lerIaDasEmpresas(),
       lerNumeroDeAvisos(),
+      canaisNaSaude(withTimeout),
     ]);
 
   const verboso = req.nextUrl.searchParams.get("verbose") === "1" && segredoInternoConfere(req);
@@ -791,6 +794,7 @@ export async function GET(req: NextRequest) {
         // FORK MIA (MIA-406). Igual com e sem o segredo: dois booleanos e uma
         // data. `conectado: null` = desconhecido. Não entra no `status`.
         numero_de_avisos: avaliarNumeroDeAvisos(numeroDeAvisos),
+        canais,
         timestamp: new Date().toISOString(),
         checks,
       },

@@ -264,7 +264,7 @@ cmd_avisar() {
       echo "Vermelho quer dizer que o WAHA dessa imagem não mostrou o QR em 3 min (ou a sessão foi a \`FAILED\`): número novo não conecta por QR com ela. Foi o que o WhatsApp fez com a 2026.7.2 em 01/12/2026 (MIA-448)."
       echo
       echo "- **e2e.yml**: a parte 4 do e2e fica vermelha em todo PR. A troca é no passo \"$PASSO_DO_E2E\" do \`e2e.yml\`."
-      echo "- **compose**: é o padrão de \`WAHA_IMAGE\` no \`docker-compose.easypanel.yml\`, o que a produção usa se o EasyPanel não o sobrescrever. A troca é na compose (em 02/12/2026, a da 2026.7.2 para a 2026.10.1 está no PR #211)."
+      echo "- **compose**: é o padrão de \`WAHA_IMAGE\` no \`docker-compose.easypanel.yml\`, o que a produção usa se o EasyPanel não o sobrescrever. A troca é na compose (em 07/12/2026, a da 2026.7.2 para a 2026.11.1 está no PR #211)."
     fi
     echo
     echo "Ensaiar uma tag antes de trocar: Actions › canario-do-qr › Run workflow, com a imagem."
