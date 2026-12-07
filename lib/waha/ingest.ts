@@ -51,6 +51,12 @@ import { ackToStatus } from "@/lib/types/messaging";
 import { fraseDaFalhaDeCanal } from "@/lib/channels/frases-de-falha";
 import { emitirFalhaDeEntrega, telefoneDoEmbed, type EmbedDoContato } from "@/lib/messaging/falha-de-entrega";
 import type { WahaEnvelope, WahaPayload } from "@/lib/waha/envelope";
+// FORK MIA (MIA-648): a ordem dos eventos de status.
+import {
+  COLUNA_DA_HORA_DO_STATUS,
+  eventoMaisVelhoQueOAplicado,
+  horaDoEventoDeStatus,
+} from "@/lib/waha/ordem-do-status";
 import { bareWaMessageId, chatIdFromWaMessageId, wahaEchoExternalIds } from "@/lib/waha/message-id";
 import { logger } from "@/lib/logger";
 import { numeroJaAquecido } from "@/lib/ai/pacing-knobs";
@@ -2083,6 +2089,13 @@ async function aquecimentoTerminou(admin: Admin, session: Session): Promise<bool
 }
 
 interface SessionStatusRow extends Session {
+  /**
+   * FORK MIA (MIA-648): o status que a rota leu (as rotas de webhook e o replay
+   * o incluem no select). É só o reserva do termo de comparação do carimbo: o
+   * principal é a leitura do banco em `handleSessionStatus`. Opcional porque as
+   * linhas falsas dos testes vizinhos não o trazem.
+   */
+  status?: string | null;
   is_warmup_complete: boolean | null;
   warmup_started_at: string | null;
 }
@@ -2091,6 +2104,8 @@ async function handleSessionStatus(
   admin: Admin,
   session: SessionStatusRow,
   p: WahaPayload,
+  /** FORK MIA (MIA-648): a hora em que o WAHA emitiu o evento (`lib/waha/ordem-do-status.ts`). */
+  horaDoEvento: string | null = null,
 ): Promise<void> {
   const status = (p.status ?? "").toUpperCase() || null;
   if (!status) return;
@@ -2109,12 +2124,35 @@ async function handleSessionStatus(
   // `null` SÓ quando a leitura veio e a coluna estava vazia. Leitura falhada ou
   // coluna fora do select → `undefined` → nada muda aqui: sem descarte, e o
   // aviso de sempre (quem não sabe o número não silencia conexão nenhuma).
+  //
+  // FORK MIA (MIA-648): a mesma leitura traz o status, o motivo e a hora do
+  // último evento aplicado. É a linha do BANCO agora, e não a que a rota guarda
+  // por 30 s (`lib/waha/sessao-do-webhook.ts`): é com ela que se decide se o
+  // evento é velho e se o status mudou.
   const { data: linha, error: erroDaLeitura } = await admin
     .from("channel_sessions")
-    .select("display_name, phone_number")
+    .select(`display_name, phone_number, status, status_reason, ${COLUNA_DA_HORA_DO_STATUS}`)
     .eq("organization_id", session.organization_id)
     .eq("id", session.id)
     .maybeSingle();
+
+  // ─── FORK MIA (MIA-648): evento mais velho que o último aplicado ──────────
+  //
+  // O WAHA reenvia fora de ordem quando o app reinicia (04/12: o `STARTING`
+  // velho chegou depois do `WORKING` novo e ficou gravado). Ignorado inteiro:
+  // nem status, nem carimbo, nem aviso. Regra em `lib/waha/ordem-do-status.ts`.
+  const ultimaAplicada = (linha as Record<string, unknown> | null)?.[COLUNA_DA_HORA_DO_STATUS] as
+    | string
+    | null
+    | undefined;
+  if (eventoMaisVelhoQueOAplicado(horaDoEvento, ultimaAplicada)) {
+    logger.info("waha.ingest: session.status mais velho que o último aplicado, ignorado", {
+      channel_session_id: session.id,
+      organization_id: session.organization_id,
+      status,
+    });
+    return;
+  }
   const numero =
     erroDaLeitura || !linha || !("phone_number" in linha)
       ? undefined
@@ -2149,7 +2187,18 @@ async function handleSessionStatus(
     // sempre, que ainda assim não abre aviso — sessão sem número não avisa.
   }
 
-  const update: Record<string, unknown> = { status, last_status_change_at: now };
+  // FORK MIA (MIA-648): o carimbo é da MUDANÇA de status, não do evento. O
+  // WAHA reconecta sozinho a cada 50 min (MIA-647) e manda o mesmo `WORKING`;
+  // regravar `last_status_change_at` a cada um zerava o "conectado desde" e a
+  // idade do status. O status de referência é o do banco (a leitura acima);
+  // sem ela, o da rota. Sem nenhum dos dois, é o primeiro carimbo. O `status`
+  // segue gravado sempre: o espelho nunca congela. (O upstream fez o mesmo na
+  // v1.136, #5522; ao fundir, fica uma versão só.)
+  const statusAtual =
+    linha && "status" in linha ? ((linha.status as string | null) ?? null) : (session.status ?? null);
+  const mudouDeStatus = statusAtual == null || status !== statusAtual;
+  const update: Record<string, unknown> = mudouDeStatus ? { status, last_status_change_at: now } : { status };
+  if (horaDoEvento) update[COLUNA_DA_HORA_DO_STATUS] = horaDoEvento;
   if (status === "WORKING" && !session.is_warmup_complete) {
     if (!session.warmup_started_at) {
       // O escritor que a spec 03 descreveu e nunca foi implementado (#2432): a
@@ -2175,14 +2224,26 @@ async function handleSessionStatus(
     // decide envio calcula na leitura com a mesma função.
     if (await aquecimentoTerminou(admin, session)) update.warmup_completed_at = now;
   }
-  const atualizar = admin.from("channel_sessions").update(update)
+  let atualizar = admin.from("channel_sessions").update(update)
     .eq("organization_id", session.organization_id).eq("id", session.id);
+  // FORK MIA (MIA-648): a mesma regra no UPDATE, para dois eventos processados
+  // ao mesmo tempo (os dois leram a linha antes de qualquer um gravar). Só
+  // grava se a hora aplicada é vazia ou não é mais nova que a deste evento.
+  if (horaDoEvento) {
+    atualizar = atualizar.or(
+      `${COLUNA_DA_HORA_DO_STATUS}.is.null,${COLUNA_DA_HORA_DO_STATUS}.lte.${horaDoEvento}`,
+    );
+  }
   if (numero === null && status === "FAILED") {
     // O descarte pode ter perdido a corrida para o pareamento. O fallback
     // também não pode sobrescrever WORKING/número novo com o FAILED antigo.
     const { data: atualizadas, error } = await atualizar
       .is("phone_number", null).is("archived_at", null).neq("status", "WORKING").select("id");
     if (error || !atualizadas || atualizadas.length !== 1) return;
+  } else if (horaDoEvento) {
+    // Nenhuma linha: um evento mais novo gravou primeiro. Este não avisa nada.
+    const { data: atualizadas, error } = await atualizar.select("id");
+    if (!error && Array.isArray(atualizadas) && atualizadas.length === 0) return;
   } else {
     await atualizar;
   }
@@ -2199,9 +2260,22 @@ async function handleSessionStatus(
   // porque é a leitura que decide o ramo do descarte logo acima.
   await sincronizarSaudeDaConexao(
     admin,
-    { id: session.id, organization_id: session.organization_id, status, phone_number: numero },
+    {
+      id: session.id,
+      organization_id: session.organization_id,
+      status,
+      phone_number: numero,
+      // FORK MIA (MIA-648): o motivo gravado vai junto, para o "não recebe"
+      // aberto pela varredura não ser fechado aqui (abaixo).
+      status_reason: (linha as { status_reason?: string | null } | null)?.status_reason,
+    },
     // Veio do próprio transporte: se ele conseguiu nos contar, está alcançável.
-    { reachable: true, status, detail: null },
+    //
+    // FORK MIA (MIA-648): o evento de status não mede se o número RECEBE (quem
+    // mede é a varredura, `lib/channels/entrada-atrasada.ts`). Sem isto, cada
+    // reconexão de 50 min (`WORKING` de novo) fechava o aviso "não recebe", e a
+    // varredura seguinte abria outro: um aviso novo na Central a cada ciclo.
+    { reachable: true, status, detail: null, defeitosSemMedida: ["nao_recebe"] },
     apelido,
   );
 }
@@ -2554,6 +2628,6 @@ export async function dispatchWahaEvent(
   } else if (eventType === "call.received") {
     await handleCallReceived(admin, session, payload);
   } else if (eventType === "session.status" || eventType === "state.change") {
-    await handleSessionStatus(admin, session, payload);
+    await handleSessionStatus(admin, session, payload, horaDoEventoDeStatus(envelope));
   }
 }

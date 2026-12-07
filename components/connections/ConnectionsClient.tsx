@@ -686,7 +686,7 @@ export function ConnectionsClient({
                   )}
                   {pausado && <Badge variant="neutral">{t("Pausado")}</Badge>}
                 </div>
-                <DefeitoDoNumero status={c.status} motivo={c.status_reason} />
+                <DefeitoDoNumero status={c.status} motivo={c.status_reason} oficial={ehCanalOficial(c)} />
                 <p className="text-[11px] text-muted-foreground">
                   {c.last_health_check_at
                     ? `${t("Verificado")} ${new Date(c.last_health_check_at).toLocaleString(tagDoIdioma)}`
