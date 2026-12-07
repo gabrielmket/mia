@@ -53,9 +53,26 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { traduzir } from "@/lib/i18n/dicionario";
+import type { Idioma } from "@/lib/i18n/idiomas";
+
 import { CHANNEL_PROVIDER_WAHA } from "./capabilities";
 import { DETALHE_NAO_RECEBE, defeitoDoNumero } from "./defeito-do-numero";
+import type { AvisoDeConexao } from "./health";
 import type { ChannelHealth } from "./types";
+
+declare module "./health" {
+  interface SaudeObservada {
+    /**
+     * O `detail` "não recebe" veio do atraso das entradas medido no banco
+     * (`completarComAEntrada`), e não da plataforma. Só muda o texto do aviso
+     * (`textoDaEntradaAtrasada`); motivo e episódio são os mesmos. Declarado
+     * aqui, e não na interface do upstream, para o encaixe em `./health.ts`
+     * ficar só nas chamadas.
+     */
+    entradaAtrasada?: boolean;
+  }
+}
 
 /** A janela olhada: as entradas que CHEGARAM (`created_at`) nas últimas 48 h. */
 export const JANELA_MS = 48 * 60 * 60 * 1000;
@@ -161,4 +178,42 @@ export async function completarComAEntrada(
   const jaAcusado = defeitoDoNumero(sessao.status_reason)?.tipo === "nao_recebe";
   const veredicto = julgarEntradas((data ?? []) as EntradaMedida[], jaAcusado);
   return veredicto === "atrasada" ? { ...saude, detail: DETALHE_NAO_RECEBE, entradaAtrasada: true } : saude;
+}
+
+// ─── O que muda no aviso e no fechamento (`./health.ts`) ────────────────────
+
+/**
+ * O texto do aviso "não recebe" quando quem mediu foi o atraso das entradas.
+ *
+ * `avisoDaConexao` monta o aviso do upstream, que fala da Meta; aqui só o
+ * `body` troca, e só no episódio `NAO_RECEBE` com `saude.entradaAtrasada`.
+ * Título, gravidade e episódio ficam: o defeito é o mesmo, muda quem o viu.
+ */
+export function textoDaEntradaAtrasada(
+  aviso: AvisoDeConexao,
+  saude: { entradaAtrasada?: boolean },
+  idioma: Idioma,
+): AvisoDeConexao {
+  if (saude.entradaAtrasada !== true || aviso.episodio !== "NAO_RECEBE") return aviso;
+  const t = (texto: string) => traduzir(texto, idioma);
+  return {
+    ...aviso,
+    body: t(
+      "As mensagens dos clientes para este número estão chegando ao CRM com mais de 30 minutos de atraso, embora a conexão apareça como conectada. Use Reconectar em Conexões. Se continuar assim, desconecte e leia o QR de novo.",
+    ),
+  };
+}
+
+/**
+ * O episódio aberto é uma QUEDA (`STOPPED`, `FAILED`, QR, `STARTING` preso) e a
+ * observação diz `WORKING`? Então a queda foi medida e acabou: fecha, mesmo com
+ * o defeito sem medida (`defeitosSemMedida`). Se o defeito seguir, a próxima
+ * varredura o reabre. Sem isto, o webhook de status do número por QR (que nunca
+ * mede o "não recebe", `lib/waha/ordem-do-status.ts`) deixaria a queda aberta.
+ *
+ * `statusQueAvisam` é o `STATUS_QUE_AVISAM` de `./health.ts`, passado por quem
+ * chama: importar de lá daria um ciclo entre os dois módulos.
+ */
+export function quedaDesmentida(jaEscalado: string, statusQueAvisam: readonly string[]): boolean {
+  return statusQueAvisam.includes(jaEscalado) || jaEscalado.startsWith("STARTING_PRESO");
 }
