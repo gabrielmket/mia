@@ -66,6 +66,9 @@ export function BlocoDeItens({
   const idDaBusca = `${base}-busca`;
   const idDaLista = `${base}-lista`;
   const entrada = useRef<HTMLInputElement>(null);
+  // Os fechamentos da lista agendados no blur: limpos ao desmontar, para não
+  // mexer no estado de um componente que já saiu da tela.
+  const fechamentos = useRef(new Set<ReturnType<typeof setTimeout>>());
   const [texto, setTexto] = useState("");
   const [aberta, setAberta] = useState(false);
   const [achados, setAchados] = useState<ProdutoDaBusca[]>([]);
@@ -74,6 +77,14 @@ export function BlocoDeItens({
   // O texto de cada campo de desconto: "15," é digitação, não um valor.
   const [descontos, setDescontos] = useState<Record<string, string>>({});
   const [erros, setErros] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    const pendentes = fechamentos.current;
+    return () => {
+      pendentes.forEach(clearTimeout);
+      pendentes.clear();
+    };
+  }, []);
 
   useEffect(() => {
     if (!aberta) return;
@@ -173,7 +184,13 @@ export function BlocoDeItens({
           }}
           onFocus={() => setAberta(true)}
           onClick={() => setAberta(true)}
-          onBlur={() => setTimeout(() => setAberta(false), 150)}
+          onBlur={() => {
+            const fechamento = setTimeout(() => {
+              fechamentos.current.delete(fechamento);
+              setAberta(false);
+            }, 150);
+            fechamentos.current.add(fechamento);
+          }}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") {
               e.preventDefault();
