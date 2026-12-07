@@ -6,6 +6,7 @@ import {
   irParaOMesDoPainel,
   mesDaChave,
 } from "./agenda-mes-com-vaga";
+import { diasLongeDeHoje } from "./dia-longe-de-hoje";
 
 /**
  * A SEMANA ÍNTEGRA — o único lugar destas specs onde "que dia é hoje" entra na
@@ -260,6 +261,29 @@ export async function diasDesenhados(page: Page): Promise<string[]> {
         els.map((el) => el.getAttribute("data-testid")!.replace("coluna-dia-", "")),
       )
   ).sort();
+}
+
+/**
+ * `diasLongeDeHoje` com o instante e o fuso lidos do NAVEGADOR, mais UTC e os
+ * `fusosExtras` (o fuso da organização). Exige que sobre ao menos um dia.
+ */
+export async function diasLongeDeHojeNoNavegador(
+  page: Page,
+  dias: readonly string[],
+  fusosExtras: readonly string[],
+): Promise<string[]> {
+  const relogio = await page.evaluate(() => ({
+    agora: Date.now(),
+    fuso: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  }));
+  const fusos = [relogio.fuso, "UTC", ...fusosExtras];
+  const longe = diasLongeDeHoje(dias, relogio.agora, fusos);
+  expect(
+    longe.length,
+    `nenhum dia da semana desenhada (${dias.join(", ")}) cai depois de amanhã em ` +
+      `${fusos.join(", ")} — a semana seguinte deixou de estar longe de hoje`,
+  ).toBeGreaterThan(0);
+  return longe;
 }
 
 /**

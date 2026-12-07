@@ -52,6 +52,7 @@ import { verBroadcastsOficiais } from "@/lib/implantacao/broadcasts-oficiais";
 import { lerRegrasDosNumeros, retratoDaDistribuicao } from "@/lib/implantacao/distribuicao-do-numero";
 import { iaDecideLigadaNa, mesCorrenteNoFuso } from "@/lib/implantacao/empresa";
 import { lerMetasDoMes } from "@/lib/implantacao/metas-por-vendedor";
+import { fusoUtilizavel } from "@/lib/tempo/fusos";
 // FORK MIA (MIA-48): a chave do aviso da queda do número.
 import { avisoDaQuedaLigado } from "@/lib/avisos/chave-do-aviso-da-queda";
 import { lerFontes, retratoDaFonte } from "@/lib/implantacao/fonte-de-formulario";
@@ -1143,7 +1144,8 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
       if (pedidas.has("metas")) {
         // Upstream 1.119 (9410, MIA-442): as metas de `crm_metas` (tela Metas), e
         // a do painel "Meta do mês" do fork (`sales_targets`, `meta_do_mes`).
-        const mes = (args.mes as string | undefined) ?? mesCorrenteNoFuso(org.timezone);
+        // MIA-650: fuso torto ou vazio vale Brasília (a régua da MIA-102), em vez de o `Intl` lançar.
+        const mes = (args.mes as string | undefined) ?? mesCorrenteNoFuso(fusoUtilizavel(org.timezone));
         const { data: doPainel, error: erroDoPainel } = await c.admin
           .from("sales_targets")
           .select("alvo_cents")

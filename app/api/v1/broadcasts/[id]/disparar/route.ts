@@ -145,7 +145,7 @@ export async function POST(
 
   const agora = new Date().toISOString();
   const admin = createAdminClient();
-  await admin
+  const { data: gravadas, error: erroAoGravar } = await admin
     .from("broadcasts")
     .update({
       status: quando ? "agendada" : "enviando",
@@ -166,7 +166,22 @@ export async function POST(
       motivo_da_parada: null,
       updated_at: agora,
     })
-    .eq("id", id);
+    .eq("id", id)
+    // FORK MIA (D1, MIA-663): a mesma régua de estado da leitura, agora na escrita. Entre ler
+    // `rascunho` e gravar, outro clique (ou o cron) pode ter posto a campanha para enviar.
+    .in("status", ["rascunho", "pausada"])
+    .select("id");
+
+  // FORK MIA (D1, MIA-663): sem ler o `error`, a escrita que falhava gravava a auditoria e
+  // respondia "enviando" com a campanha ainda em rascunho: a tela dizia que saiu e não saiu.
+  if (erroAoGravar) {
+    return fail("db_error", "Falha ao disparar a campanha.", 500, { requestId });
+  }
+  if (!gravadas || gravadas.length === 0) {
+    return fail("state_conflict", "A campanha mudou de estado. Recarregue e confira.", 409, {
+      requestId,
+    });
+  }
 
   void audit({
     action: "broadcast.disparado",
