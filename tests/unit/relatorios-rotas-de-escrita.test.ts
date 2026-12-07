@@ -462,4 +462,32 @@ describe("a recusa chega inteira: nem 500, nem sobra gravada", () => {
     expect(banco.escritas).toEqual([]);
     expect(mocks.audit).not.toHaveBeenCalled();
   });
+
+  it("POST /relatorios/paineis com um relatório que a pessoa não enxerga: 403 e nenhum painel novo na Alfa", async () => {
+    // No banco de verdade, a política `mia_paineis_usuario_itens_escrita` só
+    // deixa entrar no painel o relatório que a pessoa enxerga (42501).
+    banco.recusar("mia_paineis_usuario_itens", "insert", { code: "42501", message: "row-level security" });
+    const paineisDaAlfa = () => (banco.db.mia_paineis_usuario ?? []).filter((p) => p.organization_id === ALFA);
+    const antes = paineisDaAlfa().length;
+    const r = await criarPainel(pedido("POST", { nome: "Painel novo", relatorio_id: REL_BETA }));
+    expect(r.status).toBe(403);
+    expect((await corpoDe(r)).error).toEqual(expect.objectContaining({ code: "forbidden", message: "Você não pode mexer neste item." }));
+    expect(paineisDaAlfa()).toHaveLength(antes);
+    expect(banco.tentativas.filter((t) => t.op === "insert")).toEqual([]);
+    expect(mocks.audit).not.toHaveBeenCalled();
+  });
+
+  it("POST /relatorios/paineis com um relatório que não existe: 403 e nenhum painel novo", async () => {
+    const r = await criarPainel(pedido("POST", { nome: "Painel novo", relatorio_id: "11111111-aaaa-4aaa-8aaa-0000000000ff" }));
+    expect(r.status).toBe(403);
+    expect(banco.tentativas).toEqual([]);
+  });
+
+  it("POST /relatorios/paineis com um relatório que a pessoa enxerga continua criando painel e item (201)", async () => {
+    const r = await criarPainel(pedido("POST", { nome: "Painel novo", relatorio_id: REL_ALFA }));
+    expect(r.status).toBe(201);
+    const painel = (await corpoDe(r)).data?.painel as { itens: Array<{ relatorioId: string }> };
+    expect(painel.itens).toEqual([expect.objectContaining({ relatorioId: REL_ALFA })]);
+    soNaAlfa();
+  });
 });
