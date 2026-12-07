@@ -120,7 +120,9 @@ e `motivo` (`banco_nao_configurado` ou `falha_de_leitura`). Desconhecido não é
 - **A rota é pública:** só contagens e booleanos. Telefone, nome, ids e o status de cada número nem
   saem do banco (o "tem telefone" é filtro do PostgREST; a coluna não vem).
 - Mora em `lib/channels/numeros-por-qr-na-saude.ts` (a régua, pura; o nome do provedor fica em
-  `lib/channels/`) e em `app/api/v1/health/route.ts` (`lerNumerosPorQr`).
+  `lib/channels/`) e em `lib/channels/canais-na-saude.ts` (a leitura no PostgREST). Na
+  `app/api/v1/health/route.ts` fica só o ponto de ligação, com uma marca: o `import`,
+  `canaisNaSaude(withTimeout)` no `Promise.all` e o campo `canais,`.
 
 ### Quem age
 

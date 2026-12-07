@@ -1583,7 +1583,8 @@ responde `canais` (só contagens) com `alerta` quando vários números caem junt
 
 **Pontos de encaixe:** `docker-compose.easypanel.yml` (serviços `waha` e `raio-x-leitor`: `image` e
 `WAHA_NOWEB_WA_VERSION`), `.github/workflows/e2e.yml` (o passo "Subir WAHA e o par Redis da VPS fresca"),
-`app/api/v1/health/route.ts` (`lerNumerosPorQr` e o bloco `canais`, `FORK MIA (MIA-440)`) e, do upstream,
+`app/api/v1/health/route.ts` (só o ponto de ligação do bloco `canais`, uma marca `FORK MIA (MIA-440)`; a leitura
+mora em `lib/channels/canais-na-saude.ts`) e, do upstream,
 `lib/waha/ingest.ts` (`handleSessionStatus`: o carimbo só quando o status muda, linhas iguais às do #5528).
 
 **Protege.** `numeros-por-qr-na-saude.test.ts`, `health-diz-se-os-numeros-por-qr-cairam.test.ts`,
