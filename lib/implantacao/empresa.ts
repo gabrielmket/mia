@@ -77,6 +77,7 @@ import { configuracaoSchema, lerConfiguracao, type ConfiguracaoDaOperacao } from
 import { normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { DEFAULT_VISIBILITY_MODE } from "@/lib/auth/types";
 import { fusoGravavel } from "@/lib/tempo/fuso-gravavel";
+import { fusoUtilizavel } from "@/lib/tempo/fusos";
 
 import {
   mesmoConteudo,
@@ -209,7 +210,10 @@ export async function configurarEmpresa(
       ? await conferirMetasPorVendedor(
           c,
           pedido.metas_por_vendedor,
-          mesCorrenteNoFuso(pedido.fuso ?? fusoDoPais ?? org.timezone),
+          // MIA-650: o gravado pode ser torto (de antes da régua) e o `Intl`
+          // lança; aqui ele vale Brasília e a recusa que ensina sai logo abaixo,
+          // no `tenantSchema`, antes de qualquer escrita.
+          mesCorrenteNoFuso(fusoUtilizavel(pedido.fuso, fusoDoPais, org.timezone)),
         )
       : null;
 
