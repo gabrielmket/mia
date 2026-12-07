@@ -1323,10 +1323,12 @@ do canal oficial, e o `session.status` ignora evento mais velho que o último ap
 `lib/channels/entrada-atrasada.ts` e `lib/waha/ordem-do-status.ts`.
 
 **Pontos de encaixe da MIA-648** (todos `FORK MIA (MIA-648)`): do upstream, `app/api/v1/cron/channel-health/route.ts`
-(`completarComAEntrada` em volta do `checkHealth`), `lib/channels/health.ts` (`entradaAtrasada` no aviso e a queda
-desmentida em `sincronizarSaudeDaConexao`), `lib/waha/ingest.ts` (`handleSessionStatus`: a leitura com status,
-motivo e hora; o descarte do evento velho; o carimbo só na mudança; o `or` do UPDATE; o `defeitosSemMedida` do
-aviso), `components/connections/DefeitoDoNumero.tsx` e `ConnectionsClient.tsx` (a frase do número por QR). Ao
+(`completarComAEntrada` em volta do `checkHealth`), `lib/channels/health.ts` (uma marca, no import: as chamadas
+`textoDaEntradaAtrasada` em `avisoDaConexao` e `quedaDesmentida` em `sincronizarSaudeDaConexao`; o campo
+`entradaAtrasada` de `SaudeObservada` é declarado em `entrada-atrasada.ts`, MIA-686), `lib/waha/ingest.ts` (uma
+marca, no import: em `handleSessionStatus`, o parâmetro `horaDoEvento`, `COLUNAS_DA_ORDEM_DO_STATUS` no select e as
+chamadas `eventoDeStatusVelhoIgnorado`, `camposDoStatus`, `soSeAHoraNaoForMaisVelha`, `gravouNaOrdem`,
+`motivoGravado` e `defeitosQueOStatusNaoMede`, MIA-686), `components/connections/DefeitoDoNumero.tsx` e `ConnectionsClient.tsx` (a frase do número por QR). Ao
 fundir a v1.136 do upstream (#5522, o mesmo carimbo só na mudança), fica uma versão só do carimbo.
 
 **Pontos de encaixe** (todos `FORK MIA (MIA-154)`): do upstream, `app/api/v1/cron/channel-health/route.ts` (o
