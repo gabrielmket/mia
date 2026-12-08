@@ -65,7 +65,7 @@ export function NovaEmpresa({ aoFechar }: { aoFechar: () => void }) {
       // 14 posições com o dígito errado: a mesma recusa que a rota daria.
       setAviso({
         tipo: "erro",
-        mensagem: forma.length === 14 ? MENSAGEM_DE_CNPJ_INVALIDO : t("Informe os 14 números do CNPJ."),
+        mensagem: forma.length === 14 ? t(MENSAGEM_DE_CNPJ_INVALIDO) : t("Informe os 14 números do CNPJ."),
       });
       return;
     }
@@ -80,7 +80,7 @@ export function NovaEmpresa({ aoFechar }: { aoFechar: () => void }) {
       onError: (e) => {
         setReceita(null);
         if (e instanceof ApiError && e.code === "cnpj_ja_cadastrado") setAviso({ tipo: "cnpj", existente: existenteDe(e) });
-        else setAviso({ tipo: "erro", mensagem: e instanceof Error ? e.message : t("Não consegui consultar a Receita agora.") });
+        else setAviso({ tipo: "erro", mensagem: e instanceof Error ? t(e.message) : t("Não consegui consultar a Receita agora.") });
       },
     });
   };
@@ -116,8 +116,8 @@ export function NovaEmpresa({ aoFechar }: { aoFechar: () => void }) {
           else if (e instanceof ApiError && e.code === "nome_parecido") {
             const existente = existenteDe(e);
             if (existente) setAviso({ tipo: "nome", existente });
-            else setAviso({ tipo: "erro", mensagem: e.message });
-          } else setAviso({ tipo: "erro", mensagem: e instanceof Error ? e.message : t("Não consegui salvar a empresa.") });
+            else setAviso({ tipo: "erro", mensagem: t(e.message) });
+          } else setAviso({ tipo: "erro", mensagem: e instanceof Error ? t(e.message) : t("Não consegui salvar a empresa.") });
         },
       },
     );
