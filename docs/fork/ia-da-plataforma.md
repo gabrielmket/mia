@@ -171,6 +171,11 @@ só no componente, como em `lib/ai/custo-e-da-plataforma.ts`.
 chave da versão vale). Ao lado: `estadoDaChaveAoCliente` (conhecimento), `retratoAoCliente`
 (instalação), `avisoDeOrcamentoAoCliente` (a Central reescreve o aviso de orçamento na leitura,
 inclusive o já gravado), `motivoDeIaAoCliente` (Propostas) e `agentesSemIa` (lista de agentes).
+`estadoDaChaveAoCliente`, `retratoAoCliente` e `motivoDeIaAoCliente` copiam tudo e anulam por nome, então
+têm cerca própria (MIA-698): `tests/unit/ia-da-plataforma-fora-da-resposta-ao-cliente.test.ts` traz uma lista
+fechada, `DESTINO_*`, com uma linha por campo de `EstadoDaChave`, de `RetratoDaInstalacao` e de `inteligencia`.
+Se ela reprovar depois de uma fusão (no `pnpm typecheck`, campo sem linha; no vitest, campo que vaza), decida
+por escrito na linha nova se o cliente vê o campo (`passa`) ou não (`some`) e, se for `some`, anule-o na função.
 
 **Tokens também saem.** A regra de 15/09 deixava os tokens visíveis como medidor do pacote. Desde
 a MIA-262 o medidor do cliente é o uso do plano (Configurações › Plano e cobrança), e não tokens.
