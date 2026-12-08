@@ -15,6 +15,18 @@ export function formaDoCnpj(v: string | null | undefined): string {
   return (v ?? "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
 }
 
+/**
+ * O trecho de CNPJ que uma BUSCA traz, na mesma forma: `12.abc.345` vira
+ * `12ABC345`, `11.222.333/0001` vira `112223330001`. Vazio quando a busca não
+ * parece CNPJ (menos de 3 posições, ou nenhum dígito: `Acme` não procura no
+ * CNPJ). Serve à lista de empresas, que casa o trecho dentro do CNPJ guardado
+ * (MIA-715).
+ */
+export function trechoDeCnpjNaBusca(busca: string | null | undefined): string {
+  const forma = formaDoCnpj(busca);
+  return forma.length >= 3 && /[0-9]/.test(forma) ? forma : "";
+}
+
 /** As 14 posições, quando são 14. A mesma régua de `fn_mia_cnpj_normalizado` (9184). */
 export function cnpjNormalizado(v: string | null | undefined): string | null {
   const d = formaDoCnpj(v);

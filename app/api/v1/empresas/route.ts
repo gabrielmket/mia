@@ -38,6 +38,7 @@ import {
   paraEmpresa,
   type CamposDaReceita,
 } from "@/lib/empresas/fonte-unica";
+import { formaDoCnpj } from "@/lib/empresas/formato";
 import { montarListaDeEmpresas } from "@/lib/empresas/lista";
 import { pareceAMesma } from "@/lib/empresas/parecida";
 import { diaNoFuso } from "@/lib/obrigacoes/datas";
@@ -65,7 +66,9 @@ export async function GET(req: NextRequest): Promise<Response> {
       if (lidas.erro) return fail("db_error", lidas.erro, 500, { requestId });
       const todas = lidas.linhas
         .map(paraEmpresa)
-        .filter((e) => !q || e.nome.toLowerCase().includes(q.toLowerCase()) || (e.cnpj ?? "").includes(q.replace(/\D/g, "") || "\u0000"))
+        // O CNPJ casa pela forma da 9184 (letras e dígitos, maiúsculas, sem
+        // máscara): o alfanumérico acha com ou sem pontuação (MIA-715).
+        .filter((e) => !q || e.nome.toLowerCase().includes(q.toLowerCase()) || formaDoCnpj(e.cnpj).includes(formaDoCnpj(q) || "\u0000"))
         .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
       return ok(todas.slice(offset, offset + limit), { requestId, meta: { total: todas.length, limit, offset } });
     }
