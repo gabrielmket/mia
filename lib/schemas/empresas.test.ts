@@ -47,6 +47,25 @@ describe("a ficha da empresa", () => {
     ).toBe(true);
   });
 
+  it("guarda o CNPJ alfanumérico da Receita em MAIÚSCULA e sem máscara (MIA-710)", () => {
+    for (const cnpj of ["12.ABC.345/01DE-35", "12.abc.345/01de-35", "12ABC34501DE35"]) {
+      const r = empresaCreateSchema.safeParse({ nome: "X", cnpj });
+      expect(r.success, `${cnpj}: a Receita emite CNPJ com letras desde julho de 2026`).toBe(true);
+      expect(
+        r.success && r.data.cnpj,
+        "só dígitos cortava as letras e recusava o documento legítimo; caixa baixa daria dois CNPJs no índice único",
+      ).toBe("12ABC34501DE35");
+    }
+  });
+
+  it("RECUSA texto em volta do número: as letras ficam e passam de 14 (MIA-710)", () => {
+    expect(
+      empresaCreateSchema.safeParse({ nome: "X", cnpj: "CNPJ 11.222.333/0001-81" }).success,
+      "a mesma régua de normalizeCnpj e de fn_mia_cnpj_normalizado: texto em volta não vira número por acidente",
+    ).toBe(false);
+    expect(empresaCreateSchema.safeParse({ nome: "X", cnpj: "12ABC34501DE355" }).success).toBe(false);
+  });
+
   it("aceita e-mail em branco — o campo é opcional, não um obstáculo", () => {
     expect(empresaCreateSchema.safeParse({ nome: "X", email: "" }).success).toBe(true);
     expect(empresaCreateSchema.safeParse({ nome: "X", email: "nao-e-email" }).success).toBe(false);

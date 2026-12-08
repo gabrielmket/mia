@@ -36,7 +36,8 @@ da linha. `plataforma_vincular_pessoas_a_empresas` serve à base que traz a pess
 mais de uma empresa, ou vários números da mesma pessoa.
 
 A ordem existe porque cada passo se apoia no anterior: o negócio se liga ao contato
-pelo telefone ou e-mail, o contato se liga à empresa pelo CNPJ ou pelo nome, e o dono
+pelo telefone ou e-mail, o contato se liga à empresa pelo CNPJ ou pelo nome (o CNPJ
+com ou sem pontuação, numérico ou alfanumérico, em qualquer caixa: MIA-715), e o dono
 do negócio é uma pessoa da equipe achada pelo e-mail. O que não é achado **não é
 criado por tabela**: o item entra sem o vínculo, a resposta avisa, e repetir a chamada
 depois de completar a base faz a ligação.
@@ -90,7 +91,7 @@ pedaço por chamada.
 ```
 
 Só `nome` é obrigatório. A empresa é reconhecida pelo **CNPJ** (com e sem pontuação é o
-mesmo) e, sem CNPJ, pelo **nome** (sem diferenciar maiúsculas, acentos nem LTDA, ME,
+mesmo, e o alfanumérico da Receita vale em qualquer caixa) e, sem CNPJ, pelo **nome** (sem diferenciar maiúsculas, acentos nem LTDA, ME,
 S.A.). Nome igual com CNPJ diferente é outra empresa (matriz e filial).
 
 ### Contatos

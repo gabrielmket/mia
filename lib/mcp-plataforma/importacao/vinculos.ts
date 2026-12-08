@@ -31,6 +31,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { escolherContatoCanonico } from "@/lib/channels/contato-por-telefone";
+import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-variants";
+import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 import { normalizePhoneBR } from "@/lib/webhooks/inbound";
 
 import {
@@ -46,7 +49,14 @@ import {
   texto,
 } from "./base";
 import { redigirLote } from "./auditoria";
-import { acharContatoPorEmail, acharContatoPorTelefone, type ContatoNaBase } from "./contatos";
+import {
+  acharContatoPorEmail,
+  acharContatoPorTelefone,
+  BYTES_DE_EMAILS_POR_LEITURA,
+  chaveDoEmail,
+  type ContatoNaBase,
+} from "./contatos";
+import { formaDoCnpj } from "@/lib/empresas/formato";
 import { EmpresasDaBase } from "./empresas";
 import { OPERACAO_IMPORTAR_BASE } from "./operacoes";
 import type { ContextoDaFerramenta, FerramentaDeImportacao, ResultadoDoLote } from "./tipos";
@@ -109,7 +119,8 @@ function lerVinculo(
     };
   }
 
-  const cnpj = (texto(item.empresa_cnpj, 40) ?? "").replace(/\D/g, "");
+  // A forma da 9184 (letras e dígitos, maiúsculas): o alfanumérico acha a empresa (MIA-715).
+  const cnpj = formaDoCnpj(texto(item.empresa_cnpj, 40));
   const empresa =
     pareceUuid(item.empresa_id) || cnpj || texto(item.empresa_nome, 200)
       ? {
@@ -165,11 +176,43 @@ function lerVinculo(
   };
 }
 
-async function acharContato(
-  admin: SupabaseClient,
-  orgId: string,
-  quem: { id: string | null; telefone: string | null; email: string | null },
-): Promise<ContatoNaBase | null> {
+/** Quem o item aponta: o contato da linha, ou o outro número da mesma pessoa. */
+type Quem = VinculoLido["contato"];
+
+/** O que o item usa do contato achado. */
+interface ContatoAchado {
+  id: string;
+  is_anonymized: boolean;
+}
+
+/** O vínculo que a pessoa já tem com a empresa, para "completar" não trocar nada. */
+interface VinculoAtual {
+  job_title: string | null;
+  department: string | null;
+  papel: string | null;
+  is_primary: boolean;
+}
+
+/**
+ * As LEITURAS de um item, separadas do que o item decide e grava. São duas
+ * réguas com a mesma resposta: a busca por item (`buscaPorItem`, o caminho de
+ * sempre) e a leitura do lote (`LeituraDoLote`, MIA-707). O laço não sabe qual
+ * das duas está lendo.
+ */
+interface Leitor {
+  acharContato(quem: Quem): Promise<ContatoAchado | null>;
+  /** A pessoa de cada um dos dois números, antes de juntar. */
+  pessoasDosDois(contatoId: string, outroId: string): Promise<Array<string | null>>;
+  empresaPorId(id: string): Promise<string | null>;
+  /** A pessoa do contato e a empresa do cartão dele. */
+  pessoaECartao(contatoId: string): Promise<{ pessoaId: string | null; doCartao: string | null }>;
+  vinculoAtual(empresaId: string, pessoaId: string | null): Promise<VinculoAtual | null>;
+  /** Avisos de escrita, dados ANTES da escrita: a leitura do lote para de valer para o que ela toca. */
+  vaiJuntar(contatoId: string, outroId: string, pessoas: ReadonlyArray<string | null>): void;
+  vaiVincular(contatoId: string, pessoaId: string | null, empresaId: string, dados: Record<string, unknown>): void;
+}
+
+async function acharContato(admin: SupabaseClient, orgId: string, quem: Quem): Promise<ContatoNaBase | null> {
   if (quem.id) {
     const { data, error } = await admin
       .from("contacts")
@@ -188,9 +231,375 @@ async function acharContato(
   return quem.email ? acharContatoPorEmail(admin, orgId, quem.email) : null;
 }
 
+/** A busca por item: cada leitura vai ao banco na hora. É o caminho de antes da MIA-707. */
+function buscaPorItem(admin: SupabaseClient, orgId: string): Leitor {
+  return {
+    acharContato: (quem) => acharContato(admin, orgId, quem),
+    async pessoasDosDois(contatoId, outroId) {
+      const { data: antes } = await admin
+        .from("contacts")
+        .select("person_id")
+        .eq("organization_id", orgId)
+        .in("id", [contatoId, outroId]);
+      return ((antes ?? []) as Array<{ person_id: string | null }>).map((p) => p.person_id);
+    },
+    async empresaPorId(id) {
+      const { data } = await admin.from("companies").select("id").eq("organization_id", orgId).eq("id", id).maybeSingle();
+      return (data as { id: string } | null)?.id ?? null;
+    },
+    async pessoaECartao(contatoId) {
+      const { data: pessoaAtual } = await admin
+        .from("contacts")
+        .select("person_id, empresa_id")
+        .eq("organization_id", orgId)
+        .eq("id", contatoId)
+        .maybeSingle();
+      return {
+        pessoaId: (pessoaAtual as { person_id: string | null } | null)?.person_id ?? null,
+        doCartao: (pessoaAtual as { empresa_id: string | null } | null)?.empresa_id ?? null,
+      };
+    },
+    async vinculoAtual(empresaId, pessoaId) {
+      if (!pessoaId) return null;
+      const { data: atual } = await admin
+        .from("company_people")
+        .select("job_title, department, papel, is_primary")
+        .eq("organization_id", orgId)
+        .eq("company_id", empresaId)
+        .eq("person_id", pessoaId)
+        .maybeSingle();
+      return (atual as VinculoAtual | null) ?? null;
+    },
+    vaiJuntar: () => {},
+    vaiVincular: () => {},
+  };
+}
+
+const COLUNAS_DO_LOTE = "id, phone_number, email_normalized, created_at, is_anonymized, person_id, empresa_id";
+
+interface ContatoDoLote extends ContatoAchado {
+  phone_number: string | null;
+  email_normalized: string | null;
+  created_at: string | null;
+  person_id: string | null;
+  empresa_id: string | null;
+}
+
+interface VinculoDoLote extends VinculoAtual {
+  person_id: string;
+  company_id: string;
+}
+
+function semRepetir(valores: Iterable<string>): string[] {
+  return [...new Set(valores)];
+}
+
+/**
+ * O LOTE LIDO UMA VEZ por chamada (MIA-707, no padrão da MIA-495 e da MIA-505).
+ *
+ * Sem isto, cada item custava umas 3 idas ao banco só para ler: achar o
+ * contato (uma ou duas, e o e-mail depois), reler o MESMO contato para saber a
+ * pessoa e a empresa do cartão, e o vínculo da pessoa com a empresa. E repetir
+ * a chamada, o que a migração manda fazer, custava quase o mesmo de novo.
+ * Aqui são uma leitura por TIPO para o lote inteiro, em fatias que cabem na URL
+ * (`buscaEmLotes`): os contatos pelo id, pelas grafias do telefone, pelos
+ * números extras e pelo e-mail; as empresas pelo id; e os vínculos das
+ * pessoas desses contatos.
+ *
+ * A escolha do contato é a mesma da busca por item: o principal pela régua de
+ * `escolherContatoCanonico`, o dono do número extra quando o principal não
+ * acha, e o e-mail mais antigo por último (`acharContato`).
+ *
+ * ── A linha do lote vale até a primeira escrita que a toque ────────────────
+ *
+ * É a mesma razão do cabeçalho de `QuemPodeJaEstarNaBase` (contatos.ts): as
+ * portas da 9034 mexem em mais do que o item pediu.
+ *
+ *  - `fn_mia_juntar_numeros` troca a pessoa dos dois números e de todos os
+ *    números da pessoa que sai, e o cartão de todos eles;
+ *  - `fn_mia_vincular_pessoa` pode criar a pessoa e espelha a empresa do
+ *    cartão em todas as fichas da mesma pessoa;
+ *  - marcar o principal de uma empresa tira o principal de quem era (o
+ *    gatilho `fn_mia_vinculo_antes`), que é OUTRA pessoa, e o espelho dela
+ *    roda de novo.
+ *
+ * Por isso cada escrita, antes de ir ao banco, deixa "sujo" o que pode mudar:
+ * os contatos, as pessoas (a de antes; a de depois, quando é nova, nunca foi
+ * lida) e, no principal, a empresa e quem tem vínculo com ela. Item que
+ * encosta em algo sujo faz a busca por item, que é sempre a resposta certa. O
+ * que NÃO envelhece dentro da chamada: qual contato tem cada id, telefone ou
+ * e-mail (nenhuma das duas portas cria, funde ou renumera contato) e quais
+ * empresas existem (a ferramenta não cria empresa).
+ *
+ * Se a leitura do lote falhar, a chamada inteira segue item a item, como antes.
+ * Fatia que volta no teto de linhas do PostgREST conta como falha
+ * (`LINHAS_POR_RESPOSTA_DO_POSTGREST`).
+ *
+ * O que ela não cobre, como a busca por item também não cobria: outro caminho
+ * gravar na mesma pessoa enquanto a chamada roda.
+ */
+/**
+ * O teto de linhas por resposta do PostgREST: `max_rows = 1000` em
+ * `supabase/config.toml`. Passou dele, a resposta vem CORTADA, sem erro e sem
+ * aviso, e `buscaEmLotes` não pagina. Uma fatia que volta com tantas linhas
+ * pode ter perdido algumas, e uma linha perdida aqui é pior que uma leitura que
+ * falha: o vínculo que existe e não veio vira "vínculo novo", e a gravação
+ * passa por cima do cargo, do setor e do papel que "completar" preservaria. O
+ * caso é a pessoa com vínculo em muitas empresas (o contador, o sócio de várias),
+ * numa fatia de 100 pessoas. Por isso a fatia no teto conta como leitura que
+ * falhou, e a chamada segue item a item, que lê uma linha por consulta.
+ */
+const LINHAS_POR_RESPOSTA_DO_POSTGREST = 1000;
+
+type RespostaDaFatia<T> = { data: T[] | null; error: { message: string } | null };
+
+/** A consulta de uma fatia, que devolve erro quando a resposta chega no teto do PostgREST. */
+function semCorte<T>(consulta: (lote: string[]) => PromiseLike<RespostaDaFatia<T>>) {
+  return async (lote: string[]): Promise<RespostaDaFatia<T>> => {
+    const r = await consulta(lote);
+    if (!r.error && (r.data?.length ?? 0) >= LINHAS_POR_RESPOSTA_DO_POSTGREST) {
+      return { data: null, error: { message: `a fatia voltou com ${r.data!.length} linhas, no teto do PostgREST` } };
+    }
+    return r;
+  };
+}
+
+class LeituraDoLote implements Leitor {
+  private readonly contatosSujos = new Set<string>();
+  private readonly pessoasSujas = new Set<string>();
+  private readonly empresasSujas = new Set<string>();
+
+  private constructor(
+    private readonly porItem: Leitor,
+    /** Todo contato vivo da organização que o lote leu, pelo id. */
+    private readonly contatos: ReadonlyMap<string, ContatoDoLote>,
+    /** Os contatos vivos por `phone_number` (o principal da ficha). */
+    private readonly porTelefone: ReadonlyMap<string, ContatoDoLote[]>,
+    /** Número extra (forma canônica) → a ficha viva dona dele. */
+    private readonly donoDoExtra: ReadonlyMap<string, string>,
+    /** E-mail → o contato vivo mais antigo com ele. */
+    private readonly porEmail: ReadonlyMap<string, ContatoDoLote>,
+    private readonly empresas: ReadonlySet<string>,
+    /** As pessoas cujos vínculos foram lidos, e os vínculos de cada uma por empresa. */
+    private readonly vinculos: ReadonlyMap<string, ReadonlyMap<string, VinculoDoLote>>,
+  ) {}
+
+  /** Lê o lote. `null` quando a leitura falha: aí cada item faz a própria busca, como antes. */
+  static async ler(
+    admin: SupabaseClient,
+    orgId: string,
+    lidos: readonly VinculoLido[],
+    porItem: Leitor,
+  ): Promise<LeituraDoLote | null> {
+    const quens = lidos.flatMap((v) => (v.outro ? [v.contato, v.outro] : [v.contato]));
+    // Com id, a busca por item não olha o telefone nem o e-mail: o lote também não.
+    const semId = quens.filter((q) => !q.id);
+    const ids = semRepetir(quens.flatMap((q) => (q.id ? [q.id] : [])));
+    const variantes = semRepetir(semId.flatMap((q) => (q.telefone ? phoneLookupVariants(q.telefone) : [])));
+    const canonicos = semRepetir(variantes.map((v) => canonicalPhoneBR(v)).filter((n) => n !== ""));
+    const emails = semRepetir(semId.flatMap((q) => (q.email ? [chaveDoEmail(q.email)] : [])));
+    const idsDeEmpresa = semRepetir(lidos.flatMap((v) => (v.empresa?.id ? [v.empresa.id] : [])));
+
+    const contatosPor = (coluna: string, valores: readonly string[], opcoes?: { bytesPorLote?: number }) =>
+      buscaEmLotes<ContatoDoLote>(
+        valores,
+        semCorte(
+          (lote) =>
+            admin
+              .from("contacts")
+              .select(COLUNAS_DO_LOTE)
+              .eq("organization_id", orgId)
+              .in(coluna, lote)
+              .is("is_merged_into", null) as unknown as PromiseLike<RespostaDaFatia<ContatoDoLote>>,
+        ),
+        opcoes,
+      );
+    // O extra e a ficha dona, encadeados: a dona só conta se estiver viva.
+    const donasDosExtras = async () => {
+      const extras = await buscaEmLotes<{ phone_number: string; contact_id: string }>(
+        canonicos,
+        semCorte((lote) =>
+          admin.from("contact_phones").select("phone_number, contact_id").eq("organization_id", orgId).in("phone_number", lote),
+        ),
+      );
+      if (extras.error) return { extras: [], donas: { data: [] as ContatoDoLote[], error: extras.error } };
+      return { extras: extras.data, donas: await contatosPor("id", semRepetir(extras.data.map((e) => e.contact_id))) };
+    };
+
+    try {
+      const [porId, principais, comEmail, doExtra, empresas] = await Promise.all([
+        contatosPor("id", ids),
+        contatosPor("phone_number", variantes),
+        contatosPor("email_normalized", emails, { bytesPorLote: BYTES_DE_EMAILS_POR_LEITURA }),
+        donasDosExtras(),
+        buscaEmLotes<{ id: string }>(
+          idsDeEmpresa,
+          semCorte((lote) => admin.from("companies").select("id").eq("organization_id", orgId).in("id", lote)),
+        ),
+      ]);
+      if (porId.error || principais.error || comEmail.error || doExtra.donas.error || empresas.error) return null;
+
+      const contatos = new Map<string, ContatoDoLote>();
+      for (const c of [...porId.data, ...principais.data, ...comEmail.data, ...doExtra.donas.data]) contatos.set(c.id, c);
+
+      const porTelefone = new Map<string, ContatoDoLote[]>();
+      for (const c of principais.data) {
+        if (!c.phone_number) continue;
+        const lista = porTelefone.get(c.phone_number) ?? [];
+        if (!lista.some((x) => x.id === c.id)) lista.push(c);
+        porTelefone.set(c.phone_number, lista);
+      }
+      const donoDoExtra = new Map<string, string>();
+      for (const e of doExtra.extras) if (contatos.has(e.contact_id)) donoDoExtra.set(e.phone_number, e.contact_id);
+      // O mais antigo, como o `order("created_at").limit(1)` da busca por item.
+      const porEmail = new Map<string, ContatoDoLote>();
+      for (const c of comEmail.data) {
+        if (!c.email_normalized) continue;
+        const antes = porEmail.get(c.email_normalized);
+        if (!antes || (c.created_at ?? "") < (antes.created_at ?? "")) porEmail.set(c.email_normalized, c);
+      }
+
+      const pessoas = semRepetir([...contatos.values()].flatMap((c) => (c.person_id ? [c.person_id] : [])));
+      // A leitura que chega no teto de verdade: todos os vínculos de até 100 pessoas.
+      const lidosDoBanco = await buscaEmLotes<VinculoDoLote>(
+        pessoas,
+        semCorte(
+          (lote) =>
+            admin
+              .from("company_people")
+              .select("person_id, company_id, job_title, department, papel, is_primary")
+              .eq("organization_id", orgId)
+              .in("person_id", lote) as unknown as PromiseLike<RespostaDaFatia<VinculoDoLote>>,
+        ),
+      );
+      if (lidosDoBanco.error) return null;
+      const vinculos = new Map<string, Map<string, VinculoDoLote>>(pessoas.map((p) => [p, new Map()]));
+      for (const v of lidosDoBanco.data) vinculos.get(v.person_id)?.set(v.company_id, v);
+
+      return new LeituraDoLote(
+        porItem,
+        contatos,
+        porTelefone,
+        donoDoExtra,
+        porEmail,
+        new Set(empresas.data.map((e) => e.id)),
+        vinculos,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  /** A mesma escolha de `acharContatoPorTelefone`, sobre o que o lote leu. */
+  private peloTelefone(telefone: string): ContatoDoLote | null {
+    const variantes = phoneLookupVariants(telefone);
+    if (variantes.length === 0) return null;
+    const candidatos = semRepetir(variantes).flatMap((v) => this.porTelefone.get(v) ?? []);
+    const principal = escolherContatoCanonico(candidatos, telefone);
+    if (principal) return principal;
+    for (const canonico of semRepetir(variantes.map((v) => canonicalPhoneBR(v)).filter((n) => n !== ""))) {
+      const donoId = this.donoDoExtra.get(canonico);
+      if (donoId) return this.contatos.get(donoId) ?? null;
+    }
+    return null;
+  }
+
+  private achar(quem: Quem): ContatoDoLote | null {
+    if (quem.id) return this.contatos.get(quem.id) ?? null;
+    if (quem.telefone) {
+      const achado = this.peloTelefone(quem.telefone);
+      if (achado) return achado;
+    }
+    return quem.email ? (this.porEmail.get(chaveDoEmail(quem.email)) ?? null) : null;
+  }
+
+  private sujo(c: ContatoDoLote): boolean {
+    return this.contatosSujos.has(c.id) || (c.person_id !== null && this.pessoasSujas.has(c.person_id));
+  }
+
+  /** A linha do lote, só se nenhuma escrita a tocou. */
+  private limpo(contatoId: string): ContatoDoLote | null {
+    const c = this.contatos.get(contatoId);
+    return c && !this.sujo(c) ? c : null;
+  }
+
+  async acharContato(quem: Quem): Promise<ContatoAchado | null> {
+    const achado = this.achar(quem);
+    return achado && this.sujo(achado) ? this.porItem.acharContato(quem) : achado;
+  }
+
+  async pessoasDosDois(contatoId: string, outroId: string): Promise<Array<string | null>> {
+    const [a, b] = [this.limpo(contatoId), this.limpo(outroId)];
+    return a && b ? [a.person_id, b.person_id] : this.porItem.pessoasDosDois(contatoId, outroId);
+  }
+
+  async empresaPorId(id: string): Promise<string | null> {
+    return this.empresas.has(id) ? id : null;
+  }
+
+  async pessoaECartao(contatoId: string): Promise<{ pessoaId: string | null; doCartao: string | null }> {
+    const c = this.limpo(contatoId);
+    return c ? { pessoaId: c.person_id, doCartao: c.empresa_id } : this.porItem.pessoaECartao(contatoId);
+  }
+
+  async vinculoAtual(empresaId: string, pessoaId: string | null): Promise<VinculoAtual | null> {
+    if (!pessoaId) return null;
+    const daPessoa = this.vinculos.get(pessoaId);
+    if (!daPessoa || this.pessoasSujas.has(pessoaId) || this.empresasSujas.has(empresaId)) {
+      return this.porItem.vinculoAtual(empresaId, pessoaId);
+    }
+    const v = daPessoa.get(empresaId);
+    return v ? { job_title: v.job_title, department: v.department, papel: v.papel, is_primary: v.is_primary } : null;
+  }
+
+  vaiJuntar(contatoId: string, outroId: string, pessoas: ReadonlyArray<string | null>): void {
+    this.contatosSujos.add(contatoId);
+    this.contatosSujos.add(outroId);
+    for (const pessoa of pessoas) {
+      if (!pessoa) continue;
+      this.pessoasSujas.add(pessoa);
+      // Os vínculos das duas se somam, e o principal de uma pode passar à outra.
+      for (const empresaId of this.vinculos.get(pessoa)?.keys() ?? []) this.sujarEmpresa(empresaId);
+    }
+  }
+
+  vaiVincular(contatoId: string, pessoaId: string | null, empresaId: string, dados: Record<string, unknown>): void {
+    this.contatosSujos.add(contatoId);
+    if (pessoaId) this.pessoasSujas.add(pessoaId);
+    if (dados.principal === true) this.sujarEmpresa(empresaId);
+  }
+
+  /** O principal da empresa pode ter mudado de pessoa: os vínculos dela e quem os tem voltam ao banco. */
+  private sujarEmpresa(empresaId: string): void {
+    this.empresasSujas.add(empresaId);
+    for (const [pessoa, daPessoa] of this.vinculos) if (daPessoa.has(empresaId)) this.pessoasSujas.add(pessoa);
+  }
+}
+
 export async function vincularPessoasAEmpresas(
   ctx: ContextoDaFerramenta,
   args: Record<string, unknown>,
+): Promise<ResultadoDoLote> {
+  return vincular(ctx, args, { lerOLote: true });
+}
+
+/**
+ * Os mesmos vínculos SEM a leitura do lote: cada item faz as próprias buscas,
+ * como era antes da MIA-707. Não é ferramenta: é a régua da equivalência
+ * (`tests/unit/mcp-de-migracao-vinculos-lote.test.ts`), e é também o que a
+ * ferramenta faz sozinha quando a leitura do lote falha.
+ */
+export async function vincularPessoasAEmpresasItemAItem(
+  ctx: ContextoDaFerramenta,
+  args: Record<string, unknown>,
+): Promise<ResultadoDoLote> {
+  return vincular(ctx, args, { lerOLote: false });
+}
+
+async function vincular(
+  ctx: ContextoDaFerramenta,
+  args: Record<string, unknown>,
+  opcoes: { lerOLote: boolean },
 ): Promise<ResultadoDoLote> {
   const organizacao = await organizacaoDaImportacao(ctx.admin, args.organization_id);
   const itens = listaDeItens(args, "vinculos", TETO_DE_VINCULOS, EXEMPLO_DE_VINCULO);
@@ -202,9 +611,23 @@ export async function vincularPessoasAEmpresas(
   const coletor = new Coletor();
   let empresas: EmpresasDaBase | null = null;
 
+  // `lerVinculo` é puro: ler tudo antes dá os contatos e as empresas do lote
+  // e não muda o que cada item recebe.
+  const leituras = itens.map((item) => lerVinculo(item));
+  const porItem = buscaPorItem(ctx.admin, orgId);
+  const leitor: Leitor =
+    (opcoes.lerOLote
+      ? await LeituraDoLote.ler(
+          ctx.admin,
+          orgId,
+          leituras.flatMap((l) => (l.ok ? [l.vinculo] : [])),
+          porItem,
+        )
+      : null) ?? porItem;
+
   for (let i = 0; i < itens.length; i += 1) {
     const posicao = i + 1;
-    const lido = lerVinculo(itens[i]);
+    const lido = leituras[i]!;
     if (!lido.ok) {
       coletor.recusar(posicao, lido.campo, lido.esperado, lido.exemplo);
       continue;
@@ -213,7 +636,7 @@ export async function vincularPessoasAEmpresas(
     const avisos: string[] = [];
 
     try {
-      const contato = await acharContato(ctx.admin, orgId, v.contato);
+      const contato = await leitor.acharContato(v.contato);
       if (!contato) {
         coletor.recusar(
           posicao,
@@ -231,7 +654,7 @@ export async function vincularPessoasAEmpresas(
 
       // ── o outro número da mesma pessoa ──
       if (v.outro) {
-        const outro = await acharContato(ctx.admin, orgId, v.outro);
+        const outro = await leitor.acharContato(v.outro);
         if (!outro) {
           avisos.push("O outro número não está na base: os dois não foram juntados. Importe o contato e repita.");
         } else if (outro.id === contato.id) {
@@ -239,14 +662,11 @@ export async function vincularPessoasAEmpresas(
         } else if (outro.is_anonymized) {
           avisos.push("O outro número foi anonimizado (LGPD) e não entra numa pessoa.");
         } else {
-          const { data: antes } = await ctx.admin
-            .from("contacts")
-            .select("person_id")
-            .eq("organization_id", orgId)
-            .in("id", [contato.id, outro.id]);
-          const pessoas = new Set(((antes ?? []) as Array<{ person_id: string | null }>).map((p) => p.person_id));
+          const antes = await leitor.pessoasDosDois(contato.id, outro.id);
+          const pessoas = new Set(antes);
           const jaEra = pessoas.size === 1 && !pessoas.has(null);
           if (!jaEra) {
+            leitor.vaiJuntar(contato.id, outro.id, antes);
             const { error } = await ctx.admin.rpc("fn_mia_juntar_numeros", {
               p_organization_id: orgId,
               p_contato_id: contato.id,
@@ -265,13 +685,7 @@ export async function vincularPessoasAEmpresas(
       if (v.empresa) {
         let empresaId: string | null = null;
         if (v.empresa.id) {
-          const { data } = await ctx.admin
-            .from("companies")
-            .select("id")
-            .eq("organization_id", orgId)
-            .eq("id", v.empresa.id)
-            .maybeSingle();
-          empresaId = (data as { id: string } | null)?.id ?? null;
+          empresaId = await leitor.empresaPorId(v.empresa.id);
         } else {
           empresas ??= await EmpresasDaBase.carregar(ctx, orgId);
           empresaId = empresas.achar(v.empresa.nome, v.empresa.cnpj).empresa?.id ?? null;
@@ -286,24 +700,8 @@ export async function vincularPessoasAEmpresas(
         }
 
         // O que o vínculo já tem, para "completar" não trocar nada.
-        const { data: pessoaAtual } = await ctx.admin
-          .from("contacts")
-          .select("person_id, empresa_id")
-          .eq("organization_id", orgId)
-          .eq("id", contato.id)
-          .maybeSingle();
-        const pessoaId = (pessoaAtual as { person_id: string | null } | null)?.person_id ?? null;
-        const doCartao = (pessoaAtual as { empresa_id: string | null } | null)?.empresa_id ?? null;
-        const { data: atual } = pessoaId
-          ? await ctx.admin
-              .from("company_people")
-              .select("job_title, department, papel, is_primary")
-              .eq("organization_id", orgId)
-              .eq("company_id", empresaId)
-              .eq("person_id", pessoaId)
-              .maybeSingle()
-          : { data: null };
-        const vinculo = atual as { job_title: string | null; department: string | null; papel: string | null; is_primary: boolean } | null;
+        const { pessoaId, doCartao } = await leitor.pessoaECartao(contato.id);
+        const vinculo = await leitor.vinculoAtual(empresaId, pessoaId);
 
         const dados: Record<string, unknown> = {};
         const naoAplicados: string[] = [];
@@ -329,6 +727,7 @@ export async function vincularPessoasAEmpresas(
           );
         }
         if (!vinculo || Object.keys(dados).length > 0) {
+          leitor.vaiVincular(contato.id, pessoaId, empresaId, dados);
           const { error } = await ctx.admin.rpc("fn_mia_vincular_pessoa", {
             p_organization_id: orgId,
             p_contato_id: contato.id,

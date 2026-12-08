@@ -20,6 +20,7 @@ import { urgencia } from "@/lib/obrigacoes/situacao";
 import type { Dia } from "@/lib/obrigacoes/datas";
 import type { ItemParaSituacao } from "@/lib/obrigacoes/tipos";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
+import { formaDoCnpj, trechoDeCnpjNaBusca } from "@/lib/empresas/formato";
 import { nomeComparavel } from "@/lib/empresas/nome-comparavel";
 import { duplicadasPossiveis } from "@/lib/empresas/parecida";
 import { lerTodasAsEmpresas, paraEmpresa, type EmpresaUnica } from "@/lib/empresas/fonte-unica";
@@ -49,12 +50,17 @@ const COLUNAS_DA_OBRIGACAO =
   "id, empresa_id, categoria, recorrencia, recorrencia_meses, validade_meses, avisos_dias, dias_sem_resposta, " +
   "pedido_em, prazo_em, cobrado_em, recebido_em, valido_ate, renovado_em, proxima_em, feita_em";
 
-/** A busca: um trecho do nome ou da razão social, ou dos dígitos do CNPJ. */
+/**
+ * A busca: um trecho do nome ou da razão social, ou do CNPJ. O CNPJ casa pela
+ * forma da 9184 (maiúsculas, sem pontuação, letras e dígitos): o alfanumérico
+ * acha com ou sem máscara e em qualquer caixa, e o só de dígitos acha como antes
+ * (MIA-715).
+ */
 export function casaComABusca(e: Pick<EmpresaUnica, "nome" | "razao_social" | "cnpj">, busca: string): boolean {
   const q = busca.trim();
   if (!q) return true;
-  const digitos = q.replace(/\D/g, "");
-  if (digitos.length >= 3 && (e.cnpj ?? "").includes(digitos)) return true;
+  const trecho = trechoDeCnpjNaBusca(q);
+  if (trecho && formaDoCnpj(e.cnpj).includes(trecho)) return true;
   const alvo = nomeComparavel(`${e.nome} ${e.razao_social ?? ""}`);
   const termo = nomeComparavel(q);
   return termo.length > 0 && alvo.includes(termo);

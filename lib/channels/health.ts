@@ -42,6 +42,9 @@ import {
   type DefeitoDoNumero,
 } from "./defeito-do-numero";
 import { ehNomeDeSessaoE2E } from "./sessoes-e2e";
+// FORK MIA (MIA-648): o "não recebe" medido pelo atraso das entradas. Ligação em
+// `textoDaEntradaAtrasada(...)` (avisoDaConexao) e `quedaDesmentida(...)` (sincronizarSaudeDaConexao).
+import { quedaDesmentida, textoDaEntradaAtrasada } from "./entrada-atrasada";
 
 /** Único estado em que mensagem entra e sai. Contrato do CRM (uppercase). */
 export const STATUS_SAUDAVEL = "WORKING";
@@ -129,26 +132,16 @@ export function motivoParaGravar(
   return defeitoDoNumero(motivoAtual) ? null : undefined;
 }
 
-function avisoDoDefeito(
-  defeito: DefeitoDoNumero,
-  apelido: string,
-  idioma: Idioma,
-  /** FORK MIA (MIA-648): o "não recebe" veio do atraso medido no banco (`./entrada-atrasada.ts`), não da Meta. */
-  entradaAtrasada = false,
-): AvisoDeConexao {
+function avisoDoDefeito(defeito: DefeitoDoNumero, apelido: string, idioma: Idioma): AvisoDeConexao {
   const t = (texto: string) => traduzir(texto, idioma);
   if (defeito.tipo === "nao_recebe") {
     return {
       kind: "channel_number_alert",
       severity: "critical",
       title: t('O número "{apelido}" não recebe mensagens').replace("{apelido}", apelido),
-      body: entradaAtrasada
-        ? t(
-            "As mensagens dos clientes para este número estão chegando ao CRM com mais de 30 minutos de atraso, embora a conexão apareça como conectada. Use Reconectar em Conexões. Se continuar assim, desconecte e leia o QR de novo.",
-          )
-        : t(
-            "A Meta informa que as mensagens dos clientes para este número não chegam ao CRM, embora ele ainda consiga enviar. Reconecte o número em Conexões. Se continuar assim, o número pode estar ligado a outra conta do WhatsApp Business (por exemplo, depois de ser vinculado a uma página do Facebook).",
-          ),
+      body: t(
+        "A Meta informa que as mensagens dos clientes para este número não chegam ao CRM, embora ele ainda consiga enviar. Reconecte o número em Conexões. Se continuar assim, o número pode estar ligado a outra conta do WhatsApp Business (por exemplo, depois de ser vinculado a uma página do Facebook).",
+      ),
       episodio: "NAO_RECEBE",
     };
   }
@@ -272,12 +265,6 @@ export interface SaudeObservada {
    * sem tentativas" — o segundo nível do aviso.
    */
   restartsEsgotados?: boolean;
-  /**
-   * FORK MIA (MIA-648): o `detail` "não recebe" veio do atraso das entradas
-   * medido no banco (`./entrada-atrasada.ts`), e não da plataforma. Só muda o
-   * texto do aviso; motivo e episódio são os mesmos.
-   */
-  entradaAtrasada?: boolean;
 }
 
 /**
@@ -342,7 +329,7 @@ export function avisoDaConexao(
   if (status === STATUS_SAUDAVEL) {
     // De pé, mas sem receber ou com o envio restrito: avisa sem derrubar.
     const defeito = defeitoDoNumero(saude.detail);
-    return defeito ? avisoDoDefeito(defeito, apelido, idioma, saude.entradaAtrasada === true) : null;
+    return defeito ? textoDaEntradaAtrasada(avisoDoDefeito(defeito, apelido, idioma), saude, idioma) : null;
   }
   if (!status) return null;
 
@@ -579,14 +566,9 @@ export async function sincronizarSaudeDaConexao(
     if (origem === "varredura" && jaEscalado.startsWith(PREFIXO_EMPURRAO)) {
       return "sem_mudanca";
     }
-    // FORK MIA (MIA-648): o episódio aberto é uma QUEDA (`STOPPED`, `FAILED`,
-    // QR, `STARTING` preso) e a observação diz `WORKING`: a queda foi medida e
-    // acabou, então fecha, mesmo com o defeito sem medida. Se o defeito seguir,
-    // a próxima varredura o reabre. Sem isto, o webhook de status do número por
-    // QR (que nunca mede o "não recebe") deixaria a queda aberta.
-    const quedaDesmentida =
-      (STATUS_QUE_AVISAM as readonly string[]).includes(jaEscalado) || jaEscalado.startsWith("STARTING_PRESO");
-    if (!quedaDesmentida && defeitoSegueSemMedida(saude, sessao.status_reason)) return "sem_mudanca";
+    if (!quedaDesmentida(jaEscalado, STATUS_QUE_AVISAM) && defeitoSegueSemMedida(saude, sessao.status_reason)) {
+      return "sem_mudanca";
+    }
     await admin
       .from("agent_inbox_items")
       .update({ status: "resolved" })

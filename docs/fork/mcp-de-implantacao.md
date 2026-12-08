@@ -261,7 +261,7 @@ os dois sem conflito.
 | `plataforma_listar_clientes` | as organizações da instalação, com busca por nome; desde a .96, `situacao_do_pagamento: "aguardando_primeiro_pagamento"` traz só quem espera o primeiro pagamento, com a forma escolhida, a situação e desde quando | leitura |
 | `plataforma_ver_cliente` | o retrato de um cliente: módulos, números, saldo e, em `configuracao`, a limpeza automática de mídia, o freio do passo "a IA decide", o bloqueio de afirmação clínica e quantos planos de tarefa existem; desde a .96, em `pagamento_inicial`, o passo "Pagamento" do início; desde a 1.118 (MIA-79), em `modulos_opcionais`, cada módulo opcional que se decide por empresa, com o estado escolhido (`herda`, `ligado`, `desligado`), se vale agora (`efetivo`) e se a instalação o tem desligado (`bloqueado_pela_instalacao`); desde a MIA-48, em `aviso_da_queda`, a chave do aviso da queda do número e os últimos avisos de queda e de volta | leitura |
 | `plataforma_listar_modulos` | os módulos que se vendem separado | leitura |
-| `plataforma_ver_saude` | o estado da instalação, e se a chave que cifra o CPF dos contatos está semeada (só sim ou não; o valor nunca sai). Desde a MIA-546, `incidentes_abertos`: os incidentes sem baixa de Admin › Incidentes (até 50, dos mais novos: id, empresa, tipo, gravidade, situação e quando abriu; sem o `payload`; `null` = a leitura falhou). A baixa é com `plataforma_resolver_incidente` | leitura |
+| `plataforma_ver_saude` | o estado da instalação, e se a chave que cifra o CPF dos contatos está semeada (só sim ou não; o valor nunca sai). Desde a MIA-546, `incidentes_abertos`: os incidentes sem baixa de Admin › Incidentes (até 50, dos mais novos: id, empresa, tipo, gravidade, situação e quando abriu; sem o `payload`; `null` = a leitura falhou). A baixa é com `plataforma_resolver_incidente`. Desde a MIA-699, `fila_morta`: a fila morta de Admin › Fila morta, pela mesma leitura da tela (`lerFilaMorta`: `dead`, fora da demonstração), com `total`, `truncado` e até 20 grupos pela causa, dos maiores (assinatura, quantidade, tipos, ids das empresas, o mais antigo e o mais recente; sem id de job, sem o erro inteiro e sem o `payload`; `null` = a leitura falhou). Devolver à fila é na tela. E `numeros_sem_ia`: os números em que a IA não responde a ninguém (conectados, sem arquivar, em `pre_go_live` sem nenhum número nem identidade social de teste, de empresa operante e fora da demonstração; até 50, com `canal_id`, `organization_id`, `nome` e `testadores: 0`; sem a lista de testadores; `null` = a leitura falhou). O `nome` pode ser o número do canal quando ele não tem apelido, a mesma régua de `canais_fora_do_ar`. Abrir a IA do número ou cadastrar testador é na tela do canal | leitura |
 | `plataforma_ver_consumo_de_ia` | o consumo de IA de um cliente num mês do calendário em Brasília ou nos últimos N dias de Brasília (`dias`, a mesma janela das telas; MIA-44 e MIA-78, [`consumo-de-ia.md`](consumo-de-ia.md)): o total, cada agente, a linha "Sistema" (chamadas sem agente) e a quebra por finalidade, cada uma com chamadas, tokens de entrada e saída, quantos vieram do cache, o custo em centavos de dólar (a régua do teto) e em reais (cotação de cada dia). Desde a MIA-99, `mensagens_cobradas`: as mensagens que a Meta cobrou no período, cada uma ao preço que valia no instante dela (o mês fechado não muda com o reajuste; [`consumo-de-ia.md`](consumo-de-ia.md), seção 9). Os mesmos números da aba Uso do cliente. Desde a MIA-136, a soma dos agentes com o Sistema, e a das finalidades, fecha com o total em R$ e em US$ (o total manda; [`consumo-de-ia.md`](consumo-de-ia.md), seção 10). Desde a MIA-309, `teto_de_ia`: o teto mensal da empresa em `ai_budgets` (o freio de emergência, diferente do teto do plano), com `teto_usd_cents` (0 = sem teto), `modo` (`off`, `avisar`, `bloquear`), `limiar_pct`, `parada_vale_desde` e `gravado: false` para quem nunca teve teto; `null` = a leitura falhou. Muda com `plataforma_definir_teto_de_ia` | leitura |
 | `plataforma_ver_ranking_de_consumo_de_ia` | o consumo de IA da PLATAFORMA no mesmo período (`mes` em Brasília ou `dias`; MIA-136, [`consumo-de-ia.md`](consumo-de-ia.md), seção 10): as empresas em ordem de custo, sem as de demonstração, a visão da tela geral de uso (`/admin/usage`) no mesmo período e na mesma ordem por custo (o desempate é por chamadas de IA e nome; na tela geral, por mensagens), cada uma lida por `lerConsumoDoPeriodo` (a conta da aba Uso). Cada empresa com posição, chamadas, tokens, cache, US$, R$ e chamadas sem preço; o `total` da plataforma, com o qual a soma das empresas fecha; `limite` corta a lista, não o total | leitura |
 | `plataforma_ver_ia_das_empresas` | a IA de CADA empresa da instalação (MIA-218, [`ia-da-plataforma.md`](ia-da-plataforma.md)): se segue a IA da plataforma (`origem: "plataforma"`, o par de Admin › Modelo de IA) ou tem escolha própria (`"propria"`), o par em vigor (`provedor`, `provedor_nome`, `modelo`) e de onde sai a chave: `propria` (cadastrada e validada), `instalacao` (a da plataforma) ou `null` (nenhuma: a empresa não responde com IA). `contagem` traz quantas OPERANTES seguem, quantas têm escolha própria e quantas estão sem chave, os mesmos números do cartão do admin, da `/health` e do relatório interno (a suspensa aparece com `operante: false` e não conta). Filtros: `so_sem_chave` e `organization_id`; as sem chave vêm primeiro. A chave em si nunca sai. Desde a MIA-309, por empresa, `agentes_publicados` e `agentes_fora_do_par` (os que respondem num par diferente do em vigor, já com a regra do turno: quem segue a plataforma responde no par dela mesmo com a versão gravada noutro modelo), e `agentes` com a soma das operantes e `fora_do_par_de_quem_segue`, que TEM DE DAR ZERO ([`ia-da-plataforma.md`](ia-da-plataforma.md), seção 3). Não há ferramenta de troca: trocar o modelo é no painel, por uma pessoa, com MFA | leitura |
@@ -2051,10 +2051,11 @@ ferramenta nova.
 | `tenants/provision` | credencial: um sistema de fora cria a organização e recebe a chave `dsk_`, e chave é credencial |
 | `admin/tenants/[id]/impersonate`, `admin/impersonate/end` | credencial: o acompanhamento é acesso à conta do cliente por uma pessoa da Time, com a verificação em duas etapas, e o MCP tem token próprio |
 
-Ficam em `AINDA_SEM_CLASSE` as 26 que pedem decisão de verdade (dinheiro, suspensão ou acesso da
+Ficaram em `AINDA_SEM_CLASSE` as 26 que pediam decisão de verdade (dinheiro, suspensão ou acesso da
 plataforma, ou mudam o envio) e as 5 que esperam PR ou tarefa (`channel-sessions/[id]/negocio-da-conversa`
 no #202, `tabelas-de-valores` e `.../[id]/importar` no #209, `leads-da-meta` e `.../formularios` na
-MIA-481), cada uma com o mesmo comentário de antes.
+MIA-481), cada uma com o mesmo comentário de antes. Das 26, 25 ganharam classe na MIA-692 (seção
+"As 25 decididas pelo Diretor (MIA-692)", abaixo); `channel-sessions/[id]/ai-access` espera o Gabriel.
 
 A prova está em `tests/unit/mcp-cobertura-das-rotas-com-regra-escrita.test.ts`.
 
@@ -2077,7 +2078,7 @@ deu a classe. Nenhuma ferramenta nova: 8 ficam na tela, com o motivo, e as duas 
 | `contacts/import/agenda` | fica na tela: lê a agenda do celular pareado por QR Code, em passadas com cursor, e depende da opção do acervo no número. A base da implantação entra por `plataforma_importar_contatos` e `plataforma_importar_planilha` |
 | `broadcasts/midia`, `products/[id]/ai-presentation/audio` | fica na tela: arquivo binário de até 16 MB, que não cabe no JSON do MCP (MIA-552) |
 | `phone-numbers`, `phone-numbers/[id]` | fica na tela: sem fiação no fork (docs/FORK-MIA.md, "A voz precisa de fiação") |
-| `cadencias`, `cadencias/configuracao` | `pendente` da MIA-20: as cadências de e-mail encostam no e-mail marketing e na marca travada, e esperam a decisão do Gabriel. `cadencias/[id]` e `cadencias/[id]/inscricoes` seguem "pede decisão" |
+| `cadencias`, `cadencias/configuracao` | `pendente` da MIA-20: as cadências de e-mail encostam no e-mail marketing e na marca travada, e esperam a decisão do Gabriel. `cadencias/[id]` e `cadencias/[id]/inscricoes` ganharam classe na MIA-692 (seção "As 25 decididas pelo Diretor (MIA-692)", abaixo) |
 
 `contacts/import/agenda` não é passo da implantação de um cliente novo: a agenda do celular é
 importação feita pela pessoa, com o número dela (o mesmo vale para `settings/sons`, que tem o bipe do
@@ -2096,6 +2097,48 @@ link do login da Meta), e a `/numeros` só pergunta à Meta os números daquela 
 amarrar. É conectar número, que fica de fora (seção 4). A amarração continua em Admin › Cadastro
 incorporado até a MIA-481 tirar a tela do caminho. Nenhuma ferramenta nova. A prova está em
 `tests/unit/mcp-cobertura-cadastro-incorporado.test.ts`.
+
+### As 25 decididas pelo Diretor (MIA-692)
+
+Das 26 rotas que pediam decisão de verdade, o pacote da MIA-687 (documento da dívida técnica, "Pacote
+de decisão: as 26 rotas da catraca do MCP", dívida 25) separou as 25 em que a classe deixa o MCP longe
+de dinheiro, suspensão, acesso da plataforma e envio. O Diretor de Desenvolvimento decidiu todas com
+a classe do pacote, e a MIA-692 as tirou de `AINDA_SEM_CLASSE`, com a fonte no motivo. Nada muda para
+o cliente nem para a Time: a tela continua fazendo o que faz hoje, e a catraca só para de dizer "pede
+decisão". Nenhuma ferramenta nova: 20 ficam na tela, 3 são credencial, 1 é dia a dia e 1 espera a
+MIA-20.
+
+| rota | classe |
+|---|---|
+| `admin/ai-saldo`, `admin/ai-saldo/[id]` | fica na tela: o lançamento do saldo de IA (saldo lido na conta do provedor, recarga paga, cotação do dólar) vem de quem olhou a conta ou pagou, e o MCP não tem essa fonte. Escrita de dono com MFA, como a irmã `admin/modelo-de-ia`; apagar é o par |
+| `admin/cobranca/comissao` | fica na tela: a alíquota e o calendário do repasse valem para todo parceiro, e o MCP não manda dinheiro ("Cupons, parceiros e comissão"); como `admin/planos-mia/[id]/setup` |
+| `admin/cobranca/nota-fiscal` | fica na tela: o serviço municipal e os impostos da nota que a Time emite; um valor errado sai em toda assinatura na rodada seguinte ([`pagamento-no-inicio.md`](pagamento-no-inicio.md), decisão 8; "O pagamento no início": o MCP não muda dados fiscais) |
+| `admin/cobranca/regua` | fica na tela: quantos dias de atraso até suspender é a régua de todos os clientes, escrita de dono com MFA. O caso de um cliente já sai por `plataforma_ajustar_cobranca` (dar prazo, isentar) |
+| `admin/fila-morta` | fica na tela: devolver jobs à fila faz o agente responder agora mensagens de horas atrás, em várias empresas; o MCP de plataforma não envia mensagem (seção 4) |
+| `admin/numero-de-avisos`, `.../origem` | fica na tela: o número que avisa todos os clientes e por qual número sai o aviso de um cliente, na mesma tela e lista das irmãs `.../grupo` e `.../report` (seção 4) |
+| `admin/platform-admins` | credencial: quem é admin da plataforma é acesso, e a rota nem escreve (POST, PATCH e DELETE respondem 405, T-04: só por SQL) |
+| `admin/repasses/extratos` | fica na tela: reenvia por e-mail o extrato a todos os parceiros do mês, mensagem para fora que o fechamento já manda sozinho; como `admin/repasses/[id]/anexo` |
+| `admin/tenants/[id]/suspend`, `.../reactivate` | fica na tela: a suspensão administrativa derruba, numa transação, os jobs pendentes e as mensagens na fila do cliente. Ato de pessoa da Time com MFA, como `admin/tenants/[id]/delete` (fora do MCP desde a .76). A suspensão por cobrança não sai por aqui (409) e já tem saída por `plataforma_ajustar_cobranca` |
+| `admin/tenants/[id]/agencia` | fica na tela: dá a uma organização o poder de criar e abrir outras, acesso de pessoa da Time com MFA. O módulo `agencias` está desligado |
+| `agencia/clientes` | fica na tela: é a agência, pela sessão dela, criando o cliente dela; a Time cria cliente por `plataforma_criar_cliente` |
+| `agencia/clientes/[id]/abrir`, `agencia/sessao/encerrar` | credencial: a agência entra na conta do cliente e sai dela, acesso à conta como `admin/tenants/[id]/impersonate` e `admin/impersonate/end` (MIA-665) |
+| `cadencias/[id]` | `pendente` da MIA-20: editar e apagar a cadência têm a mesma espera de `cadencias` e `cadencias/configuracao` (MIA-616) |
+| `cadencias/[id]/inscricoes` | dia a dia: pôr um negócio na cadência é o vendedor decidindo que o lead entra (papel `agent`); a irmã `.../inscricoes/[inscricaoId]` (tirar) já é dia a dia |
+| `channel-sessions/[id]/groups` | fica na tela: qual grupo do número entra na Inbox e onde a IA responde; um id errado põe a IA falando no grupo errado (o motivo de `admin/numero-de-avisos/grupo`, seção 4) |
+| `channel-sessions/[id]/historico` | fica na tela: a importação pode criar fichas em volume e a análise gasta IA da plataforma contra o teto do mês, com a prévia do custo na tela. Guardar o histórico já é `plataforma_configurar_canal` (`guardar_historico`), e o andamento é `plataforma_ver_sincronizacao_do_app` |
+| `channels/templates/[id]` | fica na tela: editar modelo aprovado o devolve à análise da Meta e ele para de disparar; apagar tira de uso. A implantação monta, desfazer é de uma pessoa (seção 4). Criar já é `plataforma_submeter_modelo_whatsapp` |
+| `channels/partner/templates`, `channels/graph-partner/templates` | fica na tela: modelos no provedor intermediado e no canal parceiro, onde não há número da produção; a imagem do cabeçalho (`channels/partner/templates/media`) já fica na tela. Volta se um cliente usar, com o submeter ganhando o adaptador |
+| `products/feed` | fica na tela: escreve o preço que a IA responde; o módulo `catalogo_por_feed` está desligado e entra se for ligado, com a régua feed contra `plataforma_garantir_produtos` em aberto ("O que chegou do upstream 1.108 a 1.116") |
+| `voice/opt-in` | fica na tela: ligar a voz é a empresa aceitar o risco de bloqueio da conta do WhatsApp, consentimento dado por um gerente dela; a rota usa o cliente da sessão de propósito, para o RLS segurar papel e empresa |
+
+A 26ª, `channel-sessions/[id]/ai-access`, segue em `AINDA_SEM_CLASSE`: abrir a IA do número para
+todos muda o envio, e o pacote a leva ao Gabriel recomendando ferramenta (`acesso_da_ia` em
+`plataforma_configurar_canal`). Com ela, sobram 6 na lista: `ai-access` e as 5 que esperam PR ou
+tarefa.
+
+A prova está em `tests/unit/mcp-cobertura-das-rotas-decididas.test.ts`.
+
+Falta no MCP: nada destas 25 que seja montagem. `ai-access` entra se o Gabriel aprovar.
 
 ---
 
