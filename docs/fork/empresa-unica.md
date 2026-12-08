@@ -97,8 +97,10 @@ veio e a rota decide pelo tamanho. Texto em volta do número (`CNPJ: 11.222...`)
 deixou de virar número: as letras ficam, passam de 14 e a gravação recusa.
 
 Quem PROCURA a empresa pelo CNPJ usa a mesma forma (MIA-715): a busca da lista
-(`casaComABusca`, `lib/empresas/lista.ts`, pelo trecho de `trechoDeCnpjNaBusca`), a
-do seletor (`GET /api/v1/empresas?simples=1`) e a empresa achada pelo CNPJ nas
+(`casaComABusca`, `lib/empresas/lista.ts`) e a do seletor
+(`GET /api/v1/empresas?simples=1`), as duas pelo trecho de `trechoDeCnpjNaBusca` (só
+procura no CNPJ a busca de 3 posições ou mais e com algum dígito, para `a` ou `de`
+não casarem qualquer CNPJ alfanumérico), e a empresa achada pelo CNPJ nas
 importações de contatos, negócios, obrigações e vínculos do MCP (`formaDoCnpj`, no
 lugar de `apenasDigitos`). O alfanumérico acha com ou sem máscara e em qualquer
 caixa; o só de dígitos acha como antes. A busca da rota do upstream

@@ -38,7 +38,7 @@ import {
   paraEmpresa,
   type CamposDaReceita,
 } from "@/lib/empresas/fonte-unica";
-import { formaDoCnpj } from "@/lib/empresas/formato";
+import { formaDoCnpj, trechoDeCnpjNaBusca } from "@/lib/empresas/formato";
 import { montarListaDeEmpresas } from "@/lib/empresas/lista";
 import { pareceAMesma } from "@/lib/empresas/parecida";
 import { diaNoFuso } from "@/lib/obrigacoes/datas";
@@ -64,11 +64,14 @@ export async function GET(req: NextRequest): Promise<Response> {
       // nome, e de todas: uma leitura, sem os números de cada linha.
       const lidas = await lerTodasAsEmpresas(supabase, authz.org.orgId);
       if (lidas.erro) return fail("db_error", lidas.erro, 500, { requestId });
+      // O CNPJ casa pela forma da 9184 (letras e dígitos, maiúsculas, sem
+      // máscara), com a mesma guarda da lista: só procura no CNPJ a busca de
+      // 3 posições ou mais e com algum dígito, para `a` ou `de` não casarem
+      // qualquer CNPJ alfanumérico (MIA-715).
+      const trecho = trechoDeCnpjNaBusca(q);
       const todas = lidas.linhas
         .map(paraEmpresa)
-        // O CNPJ casa pela forma da 9184 (letras e dígitos, maiúsculas, sem
-        // máscara): o alfanumérico acha com ou sem pontuação (MIA-715).
-        .filter((e) => !q || e.nome.toLowerCase().includes(q.toLowerCase()) || formaDoCnpj(e.cnpj).includes(formaDoCnpj(q) || "\u0000"))
+        .filter((e) => !q || e.nome.toLowerCase().includes(q.toLowerCase()) || (trecho !== "" && formaDoCnpj(e.cnpj).includes(trecho)))
         .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
       return ok(todas.slice(offset, offset + limit), { requestId, meta: { total: todas.length, limit, offset } });
     }

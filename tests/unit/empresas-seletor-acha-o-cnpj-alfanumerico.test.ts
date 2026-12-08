@@ -5,7 +5,8 @@
  * (negócio, contato, obrigação). Ela casava o CNPJ só pelos dígitos da busca:
  * `12.ABC.345/01DE-35` virava `1234501 35` e não achava a empresa. Agora casa
  * pela forma da 9184 (letras e dígitos, maiúsculas, sem máscara), e o só de
- * dígitos acha como antes.
+ * dígitos acha como antes. A guarda é a da lista (`trechoDeCnpjNaBusca`): uma
+ * busca de menos de 3 posições ou sem dígito não procura no CNPJ.
  *
  * Só CNPJ fictício: o exemplo da Nota Técnica da Receita e o numérico dos
  * testes de `normalizeCnpj`. Empresas fictícias.
@@ -60,6 +61,13 @@ describe("GET /api/v1/empresas?simples=1 — a busca do seletor pelo CNPJ (MIA-7
     expect(await buscar("11.222.333/0001-81")).toEqual([CONSTRUTORA]);
     expect(await buscar("11222333")).toEqual([CONSTRUTORA]);
   });
+
+  it.each(["ab", "abc", "C3"])(
+    "a busca %j (curta ou sem dígito) não procura no CNPJ, como na lista",
+    async (q) => {
+      expect(await buscar(q)).toEqual([]);
+    },
+  );
 
   it("o nome continua achando pelo nome", async () => {
     expect(await buscar("construtora")).toEqual([CONSTRUTORA]);
