@@ -29,6 +29,11 @@ import { assinaturaDoErro } from "@/lib/operacao/fila-morta";
 const estado = vi.hoisted(() => ({ cliente: null as unknown }));
 
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => estado.cliente }));
+// A rota do admin, para o teste que compara as duas leituras (MIA-705).
+vi.mock("@/lib/auth/requirePlatformAdmin", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth/requirePlatformAdmin")>()),
+  requirePlatformAdmin: async () => ({ user: { id: "0a000000-0000-4000-8000-0000000000f1" } }),
+}));
 vi.mock("@/lib/audit", () => ({
   audit: vi.fn(async () => undefined),
   auditForOrganizations: vi.fn(async () => undefined),
@@ -38,6 +43,8 @@ vi.mock("@/lib/audit", () => ({
 
 const { criarServidorDePlataforma } = await import("@/lib/mcp-plataforma/servidor");
 const { FERRAMENTAS_DA_PLATAFORMA } = await import("@/lib/mcp-plataforma/ferramentas/plataforma");
+const { lerFilaMorta } = await import("@/lib/operacao/fila-morta");
+const { GET: lerFilaMortaPelaRota } = await import("@/app/api/v1/admin/fila-morta/route");
 
 const ORG_SUSPENSA = "0a000000-0000-4000-8000-0000000000a3";
 const ORG_DEMO = "0a000000-0000-4000-8000-0000000000a4";
@@ -208,6 +215,70 @@ describe("plataforma_ver_saude · fila_morta", () => {
     expect(r.texto).not.toContain("Rate limit");
     expect(r.texto).not.toContain(TELEFONE_NO_PAYLOAD);
     expect(r.texto).not.toContain("conversa-ficticia");
+  });
+
+  it("o e-mail dentro do erro não sai na assinatura (MIA-705)", async () => {
+    const c = await preparar();
+    const EMAIL = "ana.exemplo@exemplo.com";
+    c.tabela("job_queue").push(
+      morto("1f000000-0000-4000-8000-000000000008", ORG, `SMTP recusou o destinatário ${EMAIL}`, "2026-10-06T08:00:00Z"),
+    );
+    const r = await c.mcp.chamar("plataforma_ver_saude", {});
+    expect(r.erro, r.texto).toBe(false);
+    const fila = r.dados.fila_morta as { grupos: Array<{ assinatura: string }> };
+    expect(fila.grupos.map((g) => g.assinatura)).toEqual(["smtp recusou o destinatário <email>"]);
+    expect(JSON.stringify(r.dados.fila_morta)).not.toContain(EMAIL);
+    expect(r.texto).not.toContain("ana.exemplo");
+  });
+
+  it("a rota do admin e `lerFilaMorta` dão os mesmos grupos sobre o mesmo banco (MIA-705)", async () => {
+    // As duas leem a fila morta cada uma com o seu código; este teste é a cerca
+    // que impede uma de mudar sem a outra. A rota troca o id da empresa pelo nome
+    // e traz `exemplo` e `ids` (são da tela); o resto tem de bater.
+    const c = await preparar();
+    comMortos(c);
+    c.tabela("job_queue").push(
+      morto("1f000000-0000-4000-8000-000000000009", OUTRA_ORG, "SMTP recusou o destinatário ana.exemplo@exemplo.com", "2026-10-06T08:00:00Z"),
+    );
+    const nomeDe = new Map(c.tabela("organizations").map((o) => [String(o.id), String(o.display_name)]));
+
+    const resposta = await lerFilaMortaPelaRota();
+    expect(resposta.status).toBe(200);
+    const daRota = ((await resposta.json()) as {
+      data: {
+        total: number;
+        truncado: boolean;
+        grupos: Array<{ assinatura: string; quantidade: number; tipos: string[]; organizacoes: string[]; maisAntigo: string; maisRecente: string }>;
+      };
+    }).data;
+    const daSaude = await lerFilaMorta(c.cliente as never);
+    expect(daSaude).not.toBeNull();
+
+    expect(daSaude!.total).toBe(daRota.total);
+    expect(daSaude!.truncado).toBe(daRota.truncado);
+    expect(
+      daSaude!.grupos.map((g) => ({
+        assinatura: g.assinatura,
+        quantidade: g.quantidade,
+        tipos: g.tipos,
+        organizacoes: g.organizacoes.map((id) => nomeDe.get(id) ?? id),
+        mais_antigo: g.mais_antigo,
+        mais_recente: g.mais_recente,
+      })),
+      "a saúde do MCP e a tela de Admin › Fila morta leram a fila de jeitos diferentes",
+    ).toEqual(
+      daRota.grupos.map((g) => ({
+        assinatura: g.assinatura,
+        quantidade: g.quantidade,
+        tipos: g.tipos,
+        organizacoes: g.organizacoes,
+        mais_antigo: g.maisAntigo,
+        mais_recente: g.maisRecente,
+      })),
+    );
+    // O caso não é vazio: três grupos, a demonstração fora nas duas.
+    expect(daRota.total).toBe(5);
+    expect(daRota.grupos).toHaveLength(3);
   });
 
   it("até 20 grupos; o total é o de jobs lidos", async () => {

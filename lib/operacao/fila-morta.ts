@@ -32,14 +32,19 @@ const TETO = 180;
  * tentativa. É ela que junta a rajada num grupo só.
  *
  * Conservadora de propósito: só apaga o que é PROVADAMENTE volátil (números,
- * ids, datas, aspas). Apagar demais juntaria causas diferentes no mesmo grupo,
- * e aí o operador reprocessaria 40 jobs consertando o problema de 12.
+ * ids, datas, aspas) e o e-mail, que é dado pessoal. Apagar demais juntaria
+ * causas diferentes no mesmo grupo, e aí o operador reprocessaria 40 jobs
+ * consertando o problema de 12.
  */
 export function assinaturaDoErro(erro: string | null | undefined): string {
   if (!erro) return "sem_motivo_registrado";
   return (
     erro
       .toLowerCase()
+      // E-mail (MIA-705): a assinatura sai da tela para o MCP (`fila_morta` de
+      // `plataforma_ver_saude`), e o e-mail de um contato dentro do erro iria
+      // junto. Vem antes dos números, para o e-mail com dígitos sair inteiro.
+      .replace(/[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/g, "<email>")
       // Datas ISO e horários — mudam a cada tentativa, nunca identificam a causa.
       .replace(/\d{4}-\d{2}-\d{2}t?[\d:.]*z?/g, "<data>")
       // Ids opacos (uuid, req_..., chatcmpl-...): o que o provedor carimba por chamada.
