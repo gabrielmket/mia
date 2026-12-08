@@ -96,10 +96,16 @@ não para por causa do CNPJ), então a tela manda o CNPJ que não passa na régu
 veio e a rota decide pelo tamanho. Texto em volta do número (`CNPJ: 11.222...`)
 deixou de virar número: as letras ficam, passam de 14 e a gravação recusa.
 
-Ainda só por dígitos, fora desta entrega: a busca da lista (`q` de
-`GET /api/v1/empresas`) e a empresa achada pelo CNPJ nas importações de contatos,
-negócios e obrigações do MCP (`apenasDigitos`). Com CNPJ alfanumérico cadastrado,
-esses quatro caminhos não acham a empresa pelo CNPJ.
+Quem PROCURA a empresa pelo CNPJ usa a mesma forma (MIA-715): a busca da lista
+(`casaComABusca`, `lib/empresas/lista.ts`, pelo trecho de `trechoDeCnpjNaBusca`), a
+do seletor (`GET /api/v1/empresas?simples=1`) e a empresa achada pelo CNPJ nas
+importações de contatos, negócios, obrigações e vínculos do MCP (`formaDoCnpj`, no
+lugar de `apenasDigitos`). O alfanumérico acha com ou sem máscara e em qualquer
+caixa; o só de dígitos acha como antes. A busca da rota do upstream
+(`GET /api/v1/companies`, `listCompaniesHandler`) já achava, por `ilike` na coluna
+com máscara e na normalizada, e ficou como ele escreveu. A recusa do CNPJ na tela
+`NovaEmpresa` (`MENSAGEM_DE_CNPJ_INVALIDO` e a mensagem que volta da rota) passa
+pelo `t()` e sai no idioma da pessoa.
 
 As funções da sessão são `security definer`, conferem o papel com
 `fn_role_at_least` sobre a organização pedida e, com `auth.uid()` nulo, valem como
@@ -123,7 +129,7 @@ Pessoas e Importação, como o upstream escreveu.
 - **A lista** (`components/empresas/ListaDeEmpresas.tsx`, `lib/empresas/lista.ts`):
   nome e razão social, CNPJ e a situação na Receita, pessoas (quantas e os primeiros
   nomes), negócios abertos, obrigações (em dia ou pedindo atenção) e "Parece" com
-  qual outra. Busca por nome, razão social ou dígitos do CNPJ; filtros Todas, Com
+  qual outra. Busca por nome, razão social ou trecho do CNPJ (dígitos e letras, com ou sem máscara); filtros Todas, Com
   negócio aberto, Sem CNPJ e Possível duplicada, que valem para a organização
   inteira.
 - **Nova empresa** (`NovaEmpresa.tsx`): CNPJ opcional; com ele, "Consultar" preenche
