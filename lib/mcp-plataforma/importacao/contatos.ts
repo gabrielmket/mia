@@ -59,7 +59,7 @@ import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-vari
 import { normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { papelContaDeCarteira } from "@/lib/carteira/dono";
 import { contactCreateSchema } from "@/lib/schemas/contacts";
-import { apenasDigitos } from "@/lib/schemas/empresas";
+import { formaDoCnpj } from "@/lib/empresas/formato";
 import { buscaEmLotes, IDS_POR_LOTE } from "@/lib/supabase/em-lotes";
 import { normalizePhoneBR } from "@/lib/webhooks/inbound";
 
@@ -531,7 +531,8 @@ export function lerContato(item: unknown): Leitura {
       };
     }
     const e = item.empresa;
-    const cnpj = apenasDigitos(texto(e.cnpj, 40) ?? "");
+    // A forma da 9184 (letras e dígitos, maiúsculas): o alfanumérico acha a empresa (MIA-715).
+    const cnpj = formaDoCnpj(texto(e.cnpj, 40));
     const nomeDaEmpresa = texto(e.nome, 200);
     if (cnpj && cnpj.length !== 14) {
       avisos.push("O CNPJ da empresa não tem 14 dígitos e foi ignorado" + (nomeDaEmpresa ? ": procurei a empresa pelo nome." : "."));

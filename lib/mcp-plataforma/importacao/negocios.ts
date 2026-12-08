@@ -57,7 +57,7 @@ import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { camposDoFunil } from "@/lib/leads/campos-do-funil";
 import type { ImportacaoSilenciosaDoNegocio } from "@/lib/leads/importacao-silenciosa";
 import { motivosDoFunil, OUTRO } from "@/lib/leads/motivos-de-perda-do-funil";
-import { apenasDigitos } from "@/lib/schemas/empresas";
+import { formaDoCnpj } from "@/lib/empresas/formato";
 import { CANONICAL_LOST_REASONS, createLeadSchema, rotuloDoMotivoDePerda } from "@/lib/schemas/leads";
 import { precoParaCentavos } from "@/lib/schemas/produtos";
 import { buscaEmLotes, IDS_POR_LOTE } from "@/lib/supabase/em-lotes";
@@ -385,7 +385,8 @@ export function lerNegocio(item: unknown): Leitura {
   if (telefoneBruto && !telefone) {
     avisos.push("`contato_telefone` não é um número válido e foi ignorado ao procurar o contato.");
   }
-  const cnpj = apenasDigitos(texto(item.empresa_cnpj, 40) ?? "");
+  // A forma da 9184 (letras e dígitos, maiúsculas): o alfanumérico acha a empresa (MIA-715).
+  const cnpj = formaDoCnpj(texto(item.empresa_cnpj, 40));
   if (cnpj && cnpj.length !== 14) avisos.push("`empresa_cnpj` não tem 14 dígitos e foi ignorado ao procurar a empresa.");
 
   const descricao = texto(item.descricao, 4000);

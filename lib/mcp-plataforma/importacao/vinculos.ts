@@ -47,6 +47,7 @@ import {
 } from "./base";
 import { redigirLote } from "./auditoria";
 import { acharContatoPorEmail, acharContatoPorTelefone, type ContatoNaBase } from "./contatos";
+import { formaDoCnpj } from "@/lib/empresas/formato";
 import { EmpresasDaBase } from "./empresas";
 import { OPERACAO_IMPORTAR_BASE } from "./operacoes";
 import type { ContextoDaFerramenta, FerramentaDeImportacao, ResultadoDoLote } from "./tipos";
@@ -109,7 +110,8 @@ function lerVinculo(
     };
   }
 
-  const cnpj = (texto(item.empresa_cnpj, 40) ?? "").replace(/\D/g, "");
+  // A forma da 9184 (letras e dígitos, maiúsculas): o alfanumérico acha a empresa (MIA-715).
+  const cnpj = formaDoCnpj(texto(item.empresa_cnpj, 40));
   const empresa =
     pareceUuid(item.empresa_id) || cnpj || texto(item.empresa_nome, 200)
       ? {
