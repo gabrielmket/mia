@@ -19,6 +19,11 @@
  * 49 grupos de um — a lista que se queria evitar, com um passo a mais.
  */
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { excluirDemonstracao, idsDasEmpresasDeDemonstracao } from "@/lib/demonstracao/fora-das-metricas";
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
+
 /** Quanto do erro sobrevive à normalização, para o grupo ainda ser legível. */
 const TETO = 180;
 
@@ -107,4 +112,79 @@ export function agruparFilaMorta(jobs: readonly JobMorto[]): GrupoDaFilaMorta[] 
   }
 
   return [...mapa.values()].sort((a, b) => b.quantidade - a.quantidade);
+}
+
+// ─── A mesma leitura, para o MCP de plataforma (MIA-699) ────────────────────
+//
+// `plataforma_ver_saude` traz a fila morta em `fila_morta`, pela mesma leitura
+// do GET de `app/api/v1/admin/fila-morta/route.ts`: `status` `dead`, fora da
+// demonstração, paginada e agrupada por `agruparFilaMorta`. A rota não chama
+// esta função (ela também devolve os ids, para o botão de devolver à fila); as
+// duas leem igual.
+
+/** O teto de páginas da rota (5 de 1000). */
+const PAGINAS_DA_FILA_MORTA = 5;
+
+/** Quantos grupos a saúde mostra, dos maiores. */
+export const TETO_DE_GRUPOS_NA_SAUDE = 20;
+
+export interface GrupoDaFilaMortaNaSaude {
+  assinatura: string;
+  quantidade: number;
+  tipos: string[];
+  /** Ids das empresas: o nome está na tela. */
+  organizacoes: string[];
+  mais_antigo: string;
+  mais_recente: string;
+}
+
+export interface FilaMortaNaSaude {
+  /** Quantos jobs mortos a leitura trouxe (fora da demonstração). */
+  total: number;
+  /** A leitura bateu no teto de páginas: `total` e os grupos são um recorte. */
+  truncado: boolean;
+  grupos: GrupoDaFilaMortaNaSaude[];
+}
+
+/**
+ * A fila morta agrupada pela causa, dos maiores grupos, para quem não está na
+ * tela. Sem id de job, sem o `exemplo` (o erro inteiro, que pode carregar
+ * telefone ou trecho de mensagem) e sem `payload`: devolver à fila é na tela, e
+ * os ids são dela. `null` = a leitura falhou (não é "fila vazia").
+ */
+export async function lerFilaMorta(admin: SupabaseClient): Promise<FilaMortaNaSaude | null> {
+  try {
+    const demonstracao = await idsDasEmpresasDeDemonstracao(admin);
+    const lido = await lerTodasAsPaginas<JobMorto>(
+      (de, ate, pedirContagem) =>
+        excluirDemonstracao(
+          admin
+            .from("job_queue")
+            .select("id, organization_id, kind, last_error, attempts, created_at", pedirContagem ? { count: "exact" } : undefined)
+            .eq("status", "dead"),
+          demonstracao,
+        )
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(de, ate),
+      { paginasMaximas: PAGINAS_DA_FILA_MORTA },
+    );
+    if (lido.erro) return null;
+    return {
+      total: lido.linhas.length,
+      truncado: lido.truncado,
+      grupos: agruparFilaMorta(lido.linhas)
+        .slice(0, TETO_DE_GRUPOS_NA_SAUDE)
+        .map((g) => ({
+          assinatura: g.assinatura,
+          quantidade: g.quantidade,
+          tipos: g.tipos,
+          organizacoes: g.organizacoes,
+          mais_antigo: g.maisAntigo,
+          mais_recente: g.maisRecente,
+        })),
+    };
+  } catch {
+    return null;
+  }
 }
