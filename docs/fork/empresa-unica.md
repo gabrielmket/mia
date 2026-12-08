@@ -47,6 +47,7 @@ gatilhos: quem escreve dos dois lados liga a chave e devolve o valor de antes.
 | 9032 | `20261015190000` | as três tabelas ao lado, `company_people.papel` (lista fechada), um principal por empresa (índice `company_people_mia_um_principal_uidx`), RLS só de leitura nas tabelas novas, funções puras de CNPJ e nome |
 | 9033 | `20261015200000` | a CÓPIA: `crm_empresas` → `companies` (mesmo id; ou casada pelo CNPJ; ou pelo nome, quando o nome é único dos dois lados), o que é só nosso para `mia_companies_extra`, as chaves estrangeiras repontadas para `companies`, uma pessoa e um vínculo por contato com empresa, e `crm_empresas` APOSENTADA |
 | 9034 | `20261015210000` | as funções e os gatilhos (seção 3) |
+| 9184 | `20261208090000` | `fn_mia_cnpj_normalizado` aceita o CNPJ alfanumérico da Receita: maiúsculas, sem pontuação, letras e dígitos mantidos, 14 posições ou nulo; não confere o dígito verificador (MIA-710) |
 
 O baseline é reaplicado a cada implantação, então a cópia roda de novo toda vez: ela
 é idempotente pelo registro do de-para (linha copiada não é copiada de novo) e nada
@@ -78,13 +79,27 @@ escreve nela. Sai de vez na parte 5.
 | Atendente, gestor e o agente criam empresa | `fn_mia_gravar_empresa` confere `agent`; o agente pela ferramenta `crm_registrar_empresa_do_contato`; o INSERT direto em `companies` segue a regra do upstream (desde a 9370, do atendente para cima; invariante `companies-people-rls`), e a tela do fork usa a porta |
 | Receita só pela tela, por uma pessoa; demonstração não consulta | `lib/empresas/receita.ts` (a trava da demonstração ANTES da rede); rotas `/api/v1/empresas/consultar-cnpj` e `/api/v1/empresas/[id]/receita`; as rotas do upstream (`/api/v1/companies/lookup`, `enrich`, o POST e o PATCH com enriquecimento, e a planilha de `/api/v1/imports`) recusam ou não enriquecem na demonstração |
 
-**CNPJ alfanumérico (a Receita emite desde julho de 2026), em 08/12/2026:** a
-consulta (`consultarReceita`) e a conferência de repetido da rota de consulta já
-leem o alfanumérico. A gravação ainda não: `fn_mia_gravar_empresa` normaliza por
-`fn_mia_cnpj_normalizado` (9032), que só guarda dígitos, e a tela `NovaEmpresa`
-manda só os dígitos. Por isso a tela continua recusando o alfanumérico antes de
-consultar (o "Informe os 14 números do CNPJ."): liberar a consulta sem a
-gravação deixaria a pessoa consultar e não conseguir salvar.
+**CNPJ alfanumérico (a Receita emite desde julho de 2026), em 08/12/2026:** aceito
+de ponta a ponta na Empresas. A consulta (`consultarReceita`) e a conferência de
+repetido da rota de consulta leem pela régua `normalizeCnpj` (MIA-704). A gravação
+também (MIA-710): `fn_mia_cnpj_normalizado` (9184) guarda as 14 posições em
+MAIÚSCULA, sem pontuação, com letras e dígitos, e o schema da rota
+(`empresaCreateSchema`, `lib/schemas/empresas.ts`) mantém as letras pela mesma forma
+(`formaDoCnpj`, `lib/empresas/formato.ts`). A tela `NovaEmpresa` decide se consulta
+e o que manda para salvar por `normalizeCnpj`.
+
+Quem confere o dígito verificador é a aplicação, por `normalizeCnpj` (na consulta e
+na tela). O banco só normaliza, para gravar e conferir repetido: conferir lá poderia
+recusar linha que já existe e quebrar a escrita do cliente no meio da implantação. O
+schema da rota continua sem conferir o DV (a decisão de `apenasDigitos`: o cadastro
+não para por causa do CNPJ), então a tela manda o CNPJ que não passa na régua como
+veio e a rota decide pelo tamanho. Texto em volta do número (`CNPJ: 11.222...`)
+deixou de virar número: as letras ficam, passam de 14 e a gravação recusa.
+
+Ainda só por dígitos, fora desta entrega: a busca da lista (`q` de
+`GET /api/v1/empresas`) e a empresa achada pelo CNPJ nas importações de contatos,
+negócios e obrigações do MCP (`apenasDigitos`). Com CNPJ alfanumérico cadastrado,
+esses quatro caminhos não acham a empresa pelo CNPJ.
 
 As funções da sessão são `security definer`, conferem o papel com
 `fn_role_at_least` sobre a organização pedida e, com `auth.uid()` nulo, valem como
