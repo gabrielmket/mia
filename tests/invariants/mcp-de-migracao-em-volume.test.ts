@@ -319,7 +319,7 @@ function resumo(ferramenta: Ferramenta, rodada: Rodada) {
  * item). O que sobra na primeira rodada é a gravação, `fn_mia_vincular_pessoa`.
  *
  *              1ª rodada   2ª rodada
- *   vínculos     ~1,08       ~0,08   (pela conta das idas; a medida da CI está no PR da MIA-707)
+ *   vínculos     1,065       0,070   (rodada 48005077046, igual no pg15 e no pg17)
  *
  * Subiu uma ferramenta? Ache a ida nova no "por destino" do log antes de mexer
  * no teto.
