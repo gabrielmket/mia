@@ -1006,7 +1006,8 @@ empresa parada), `app/app/layout.tsx`, `app/onboarding/layout.tsx`, `app/onboard
 (.99) `lib/lgpd/export-collector.ts` (`exportarDadosDeCobrancaDaEmpresa`, que chama `copiaDosDadosDeCobranca` em `export-collector-mia.ts`).
 
 **Protege.** `tests/unit/pagamento-no-inicio.test.ts`, `pagamento-inicial-servico.test.ts`,
-`pagamento-inicial-cartao-rota.test.ts`, `pagamento-inicial-fim-do-teste.test.ts`, `dados-fiscais-regras.test.ts`,
+`pagamento-inicial-cartao-rota.test.ts`, `pagamento-inicial-rotas.test.ts` (a guarda e as decisões das rotas e o CPF ou CNPJ que não muda depois do primeiro pagamento, MIA-664),
+`pagamento-inicial-fim-do-teste.test.ts`, `dados-fiscais-regras.test.ts`,
 `asaas-da-mia.test.ts`, `cartao-fora-dos-registros.test.ts`, `lgpd-dados-de-cobranca-da-empresa.test.ts`,
 `lgpd-empresa-redigida-exporta.test.ts`; invariante `tests/invariants/pagamento-no-inicio.test.ts`.
 
