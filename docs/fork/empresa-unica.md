@@ -66,7 +66,7 @@ escreve nela. Sai de vez na parte 5.
 
 | decisão | onde mora |
 |---|---|
-| CNPJ repetido é recusado, e a tela oferece abrir a que existe | `fn_mia_gravar_empresa` (erro `cnpj_ja_cadastrado` com o id no detalhe); `lib/empresas/respostas.ts` (409 com `details.existente`); `components/empresas/FormularioDaEmpresa.tsx` e `NovaEmpresa.tsx` |
+| CNPJ repetido é recusado, e a tela oferece abrir a que existe | `fn_mia_gravar_empresa` (erro `cnpj_ja_cadastrado` com o id no detalhe); `lib/empresas/respostas.ts` (409 com `details.existente`); a rota `/api/v1/empresas/consultar-cnpj` confere ANTES da Receita pela régua `normalizeCnpj` (numérico e alfanumérico, MIA-704); `components/empresas/FormularioDaEmpresa.tsx` e `NovaEmpresa.tsx` |
 | Nome parecido sem CNPJ avisa e deixa escolher; o agente usa a existente | `lib/empresas/parecida.ts`; a rota POST de `/api/v1/empresas` (409 `nome_parecido` até `criar_mesmo_assim`); `lib/empresas/achar-ou-criar.ts` (o agente); a lista marca "possível duplicada" |
 | Um contato em várias empresas, uma delas no cartão | `fn_mia_vincular_pessoa` (`no_cartao`); a ficha do contato (`FichaConectadaDoContato.tsx`: "Mostrar esta no cartão", "+ Vincular a outra empresa") |
 | Vários números = uma pessoa; cada número com a sua conversa | `fn_mia_juntar_numeros` e `fn_mia_separar_numero`; rota `/api/v1/contacts/[id]/mesma-pessoa`; o bloco "Números desta pessoa" na ficha do contato |
@@ -77,6 +77,14 @@ escreve nela. Sai de vez na parte 5.
 | Um principal por empresa, garantido pelo sistema | o índice único parcial e o gatilho `trg_mia_vinculo_antes` (quem vira principal tira o de antes) |
 | Atendente, gestor e o agente criam empresa | `fn_mia_gravar_empresa` confere `agent`; o agente pela ferramenta `crm_registrar_empresa_do_contato`; o INSERT direto em `companies` segue a regra do upstream (desde a 9370, do atendente para cima; invariante `companies-people-rls`), e a tela do fork usa a porta |
 | Receita só pela tela, por uma pessoa; demonstração não consulta | `lib/empresas/receita.ts` (a trava da demonstração ANTES da rede); rotas `/api/v1/empresas/consultar-cnpj` e `/api/v1/empresas/[id]/receita`; as rotas do upstream (`/api/v1/companies/lookup`, `enrich`, o POST e o PATCH com enriquecimento, e a planilha de `/api/v1/imports`) recusam ou não enriquecem na demonstração |
+
+**CNPJ alfanumérico (a Receita emite desde julho de 2026), em 08/12/2026:** a
+consulta (`consultarReceita`) e a conferência de repetido da rota de consulta já
+leem o alfanumérico. A gravação ainda não: `fn_mia_gravar_empresa` normaliza por
+`fn_mia_cnpj_normalizado` (9032), que só guarda dígitos, e a tela `NovaEmpresa`
+manda só os dígitos. Por isso a tela continua recusando o alfanumérico antes de
+consultar (o "Informe os 14 números do CNPJ."): liberar a consulta sem a
+gravação deixaria a pessoa consultar e não conseguir salvar.
 
 As funções da sessão são `security definer`, conferem o papel com
 `fn_role_at_least` sobre a organização pedida e, com `auth.uid()` nulo, valem como
