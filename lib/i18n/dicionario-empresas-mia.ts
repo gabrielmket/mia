@@ -41,6 +41,13 @@ export const DICIONARIO_EMPRESAS_MIA: Traducoes = {
 
   // ─── nova empresa e o formulário (components/empresas/NovaEmpresa.tsx, FormularioDaEmpresa.tsx) ───
   "Informe os 14 números do CNPJ.": { es: "Informa los 14 números del CNPJ." },
+  // MENSAGEM_DE_CNPJ_INVALIDO (lib/crm-b2b/normalize.ts): a tela a mostra quando o
+  // CNPJ tem 14 posições e o dígito não confere (MIA-715). A recusa que chega da
+  // rota passa pelo mesmo t(), por isso o "14 dígitos" do schema também mora aqui.
+  "CNPJ inválido: confira as 12 posições (dígitos ou letras) e os 2 dígitos verificadores.": {
+    es: "CNPJ inválido: revisa las 12 posiciones (dígitos o letras) y los 2 dígitos verificadores.",
+  },
+  "CNPJ tem 14 dígitos.": { es: "El CNPJ tiene 14 dígitos." },
   "Não consegui consultar a Receita agora.": { es: "No pude consultar la Receita Federal ahora." },
   "CNPJ (opcional)": { es: "CNPJ (opcional)" },
   "Veio da Receita": { es: "Vino de la Receita Federal" },

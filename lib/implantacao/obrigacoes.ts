@@ -93,7 +93,7 @@ import { EmpresasDaBase } from "@/lib/mcp-plataforma/importacao/empresas";
 import type { ResultadoDoLote } from "@/lib/mcp-plataforma/importacao/tipos";
 import { Recusa } from "@/lib/mcp-plataforma/recusa";
 import type { ContextoDaFerramenta } from "@/lib/mcp-plataforma/tipos";
-import { apenasDigitos } from "@/lib/schemas/empresas";
+import { formaDoCnpj } from "@/lib/empresas/formato";
 import { normalizePhoneBR } from "@/lib/webhooks/inbound";
 
 import { acharPorNomeOuId, type Implantacao } from "./base";
@@ -551,7 +551,8 @@ export async function garantirObrigacoesEmLote(
     }
 
     let empresaId: string | null = null;
-    const cnpj = apenasDigitos(texto(bruto.empresa_cnpj, 40) ?? "") || null;
+    // A forma da 9184 (letras e dígitos, maiúsculas): o alfanumérico acha a empresa (MIA-715).
+    const cnpj = formaDoCnpj(texto(bruto.empresa_cnpj, 40)) || null;
     const nomeDaEmpresa = texto(bruto.empresa_nome, 200);
     if (bruto.empresa_id !== undefined && bruto.empresa_id !== null) {
       if (!pareceUuid(bruto.empresa_id)) {
