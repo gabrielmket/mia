@@ -226,7 +226,7 @@ export async function acharContatoPorEmail(
 }
 
 /** A forma do e-mail em `contacts.email_normalized` (coluna gerada: `lower(trim(email))`). */
-function chaveDoEmail(email: string): string {
+export function chaveDoEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
@@ -235,7 +235,7 @@ function chaveDoEmail(email: string): string {
  * E-mail não é uuid (até 320 caracteres, com `@` e `+`): sem o teto em bytes,
  * 100 deles podiam passar dos 8.192 B de URL do Kong (`lib/supabase/em-lotes.ts`).
  */
-const BYTES_DE_EMAILS_POR_LEITURA = 4096;
+export const BYTES_DE_EMAILS_POR_LEITURA = 4096;
 
 /**
  * QUEM PODE JÁ ESTAR NA BASE, lido UMA vez por chamada (dívida 24, MIA-495).
