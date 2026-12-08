@@ -89,16 +89,16 @@ Daí em diante o caminho é o que já existia: `motivoParaGravar` grava o motivo
 `status_reason`, o cartão de Conexões mostra "Atenção" e a Central abre o crítico
 `channel_number_alert` do episódio `NAO_RECEBE`, que fecha sozinho quando a sonda volta limpa.
 Só os textos mudam no número por QR (o oficial segue dizendo "A Meta informa…"): o corpo do
-aviso (`entradaAtrasada` em `avisoDaConexao`) e a frase do cartão (`oficial` em
-`DefeitoDoNumero`).
+aviso (`entradaAtrasada`, trocado por `textoDaEntradaAtrasada` em `avisoDaConexao`) e a
+frase do cartão (`oficial` em `DefeitoDoNumero`).
 
 **O webhook de status não fecha o aviso.** O `session.status` do número por QR passa
 `defeitosSemMedida: ["nao_recebe"]` e o motivo gravado para `sincronizarSaudeDaConexao`. Sem
 isso, cada reconexão de 50 min (`WORKING` de novo) fechava o "não recebe" e a varredura
 seguinte abria outro. Em contrapartida, a regra "defeito sem medida não fecha" deixou de
 segurar episódio de QUEDA (`STOPPED`, `FAILED`, QR, `STARTING` preso): a volta a `WORKING`
-mede e desmente a queda, então fecha. Os outros episódios (o do próprio defeito,
-`UNREACHABLE`) seguem segurados como no upstream.
+mede e desmente a queda, então fecha (`quedaDesmentida`, em `entrada-atrasada.ts`). Os outros
+episódios (o do próprio defeito, `UNREACHABLE`) seguem segurados como no upstream.
 
 **A ordem dos eventos de status** (`lib/waha/ordem-do-status.ts`, migration 9182). Em 04/12
 o WAHA reenviou fora de ordem (o `STARTING` velho chegou depois do `WORKING` novo e ficou
@@ -114,6 +114,14 @@ gravado). Agora `handleSessionStatus`:
 
 Evento sem hora segue como antes. O ciclo de 50 min do WAHA não muda: é reconexão de verdade
 e continua sendo gravado.
+
+**Onde mora (MIA-686).** As regras estão nos nossos arquivos e os do upstream só chamam, com
+uma marca `FORK MIA` no import: `lib/channels/entrada-atrasada.ts` (`textoDaEntradaAtrasada`,
+`quedaDesmentida` e o campo `entradaAtrasada` de `SaudeObservada`, por `declare module`) e
+`lib/waha/ordem-do-status.ts` (`eventoDeStatusVelhoIgnorado`, `camposDoStatus`,
+`soSeAHoraNaoForMaisVelha`, `gravouNaOrdem`, `motivoGravado`, `defeitosQueOStatusNaoMede`). Ao
+fundir a v1.136, o conflito que sobra no `ingest.ts` é a linha de `camposDoStatus` contra o
+carimbo do #5522.
 
 Testes: `tests/unit/numero-por-qr-que-nao-recebe-a-tempo.test.ts` (a régua, a sonda e o
 webhook que não fecha o aviso), `tests/unit/status-da-sessao-na-ordem.test.ts` (evento velho
