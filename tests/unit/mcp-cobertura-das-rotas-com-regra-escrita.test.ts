@@ -94,18 +94,7 @@ describe("MIA-665: as 27 rotas com regra escrita saíram de AINDA_SEM_CLASSE", (
     expect(cobertaPorPrefixo("system/update")).toEqual([]);
   });
 
-  it("as irmãs que pedem decisão de verdade continuam na lista, sem classe", () => {
-    for (const rota of [
-      "admin/tenants/[id]/suspend",
-      "admin/tenants/[id]/reactivate",
-      "admin/platform-admins",
-      "cadencias/[id]",
-      "cadencias/[id]/inscricoes",
-      "channels/templates/[id]",
-      "voice/opt-in",
-    ]) {
-      expect(AINDA_SEM_CLASSE).toContain(rota);
-      expect(CLASSE_DA_ROTA[rota]).toBeUndefined();
-    }
-  });
+  // As sete irmãs que pediam decisão de verdade (suspend, reactivate, platform-admins, as duas
+  // de cadencias/[id], channels/templates/[id] e voice/opt-in) ganharam classe na MIA-692: a prova
+  // delas está em `mcp-cobertura-das-rotas-decididas.test.ts`.
 });

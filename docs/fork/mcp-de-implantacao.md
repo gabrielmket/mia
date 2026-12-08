@@ -2011,10 +2011,11 @@ ferramenta nova.
 | `tenants/provision` | credencial: um sistema de fora cria a organização e recebe a chave `dsk_`, e chave é credencial |
 | `admin/tenants/[id]/impersonate`, `admin/impersonate/end` | credencial: o acompanhamento é acesso à conta do cliente por uma pessoa da Time, com a verificação em duas etapas, e o MCP tem token próprio |
 
-Ficam em `AINDA_SEM_CLASSE` as 26 que pedem decisão de verdade (dinheiro, suspensão ou acesso da
+Ficaram em `AINDA_SEM_CLASSE` as 26 que pediam decisão de verdade (dinheiro, suspensão ou acesso da
 plataforma, ou mudam o envio) e as 5 que esperam PR ou tarefa (`channel-sessions/[id]/negocio-da-conversa`
 no #202, `tabelas-de-valores` e `.../[id]/importar` no #209, `leads-da-meta` e `.../formularios` na
-MIA-481), cada uma com o mesmo comentário de antes.
+MIA-481), cada uma com o mesmo comentário de antes. Das 26, 25 ganharam classe na MIA-692 (seção
+"As 25 decididas pelo Diretor (MIA-692)", abaixo); `channel-sessions/[id]/ai-access` espera o Gabriel.
 
 A prova está em `tests/unit/mcp-cobertura-das-rotas-com-regra-escrita.test.ts`.
 
@@ -2037,7 +2038,7 @@ deu a classe. Nenhuma ferramenta nova: 8 ficam na tela, com o motivo, e as duas 
 | `contacts/import/agenda` | fica na tela: lê a agenda do celular pareado por QR Code, em passadas com cursor, e depende da opção do acervo no número. A base da implantação entra por `plataforma_importar_contatos` e `plataforma_importar_planilha` |
 | `broadcasts/midia`, `products/[id]/ai-presentation/audio` | fica na tela: arquivo binário de até 16 MB, que não cabe no JSON do MCP (MIA-552) |
 | `phone-numbers`, `phone-numbers/[id]` | fica na tela: sem fiação no fork (docs/FORK-MIA.md, "A voz precisa de fiação") |
-| `cadencias`, `cadencias/configuracao` | `pendente` da MIA-20: as cadências de e-mail encostam no e-mail marketing e na marca travada, e esperam a decisão do Gabriel. `cadencias/[id]` e `cadencias/[id]/inscricoes` seguem "pede decisão" |
+| `cadencias`, `cadencias/configuracao` | `pendente` da MIA-20: as cadências de e-mail encostam no e-mail marketing e na marca travada, e esperam a decisão do Gabriel. `cadencias/[id]` e `cadencias/[id]/inscricoes` ganharam classe na MIA-692 (seção "As 25 decididas pelo Diretor (MIA-692)", abaixo) |
 
 `contacts/import/agenda` não é passo da implantação de um cliente novo: a agenda do celular é
 importação feita pela pessoa, com o número dela (o mesmo vale para `settings/sons`, que tem o bipe do
@@ -2056,6 +2057,48 @@ link do login da Meta), e a `/numeros` só pergunta à Meta os números daquela 
 amarrar. É conectar número, que fica de fora (seção 4). A amarração continua em Admin › Cadastro
 incorporado até a MIA-481 tirar a tela do caminho. Nenhuma ferramenta nova. A prova está em
 `tests/unit/mcp-cobertura-cadastro-incorporado.test.ts`.
+
+### As 25 decididas pelo Diretor (MIA-692)
+
+Das 26 rotas que pediam decisão de verdade, o pacote da MIA-687 (documento da dívida técnica, "Pacote
+de decisão: as 26 rotas da catraca do MCP", dívida 25) separou as 25 em que a classe deixa o MCP longe
+de dinheiro, suspensão, acesso da plataforma e envio. O Diretor de Desenvolvimento decidiu todas com
+a classe do pacote, e a MIA-692 as tirou de `AINDA_SEM_CLASSE`, com a fonte no motivo. Nada muda para
+o cliente nem para a Time: a tela continua fazendo o que faz hoje, e a catraca só para de dizer "pede
+decisão". Nenhuma ferramenta nova: 20 ficam na tela, 3 são credencial, 1 é dia a dia e 1 espera a
+MIA-20.
+
+| rota | classe |
+|---|---|
+| `admin/ai-saldo`, `admin/ai-saldo/[id]` | fica na tela: o lançamento do saldo de IA (saldo lido na conta do provedor, recarga paga, cotação do dólar) vem de quem olhou a conta ou pagou, e o MCP não tem essa fonte. Escrita de dono com MFA, como a irmã `admin/modelo-de-ia`; apagar é o par |
+| `admin/cobranca/comissao` | fica na tela: a alíquota e o calendário do repasse valem para todo parceiro, e o MCP não manda dinheiro ("Cupons, parceiros e comissão"); como `admin/planos-mia/[id]/setup` |
+| `admin/cobranca/nota-fiscal` | fica na tela: o serviço municipal e os impostos da nota que a Time emite; um valor errado sai em toda assinatura na rodada seguinte ([`pagamento-no-inicio.md`](pagamento-no-inicio.md), decisão 8; "O pagamento no início": o MCP não muda dados fiscais) |
+| `admin/cobranca/regua` | fica na tela: quantos dias de atraso até suspender é a régua de todos os clientes, escrita de dono com MFA. O caso de um cliente já sai por `plataforma_ajustar_cobranca` (dar prazo, isentar) |
+| `admin/fila-morta` | fica na tela: devolver jobs à fila faz o agente responder agora mensagens de horas atrás, em várias empresas; o MCP de plataforma não envia mensagem (seção 4) |
+| `admin/numero-de-avisos`, `.../origem` | fica na tela: o número que avisa todos os clientes e por qual número sai o aviso de um cliente, na mesma tela e lista das irmãs `.../grupo` e `.../report` (seção 4) |
+| `admin/platform-admins` | credencial: quem é admin da plataforma é acesso, e a rota nem escreve (POST, PATCH e DELETE respondem 405, T-04: só por SQL) |
+| `admin/repasses/extratos` | fica na tela: reenvia por e-mail o extrato a todos os parceiros do mês, mensagem para fora que o fechamento já manda sozinho; como `admin/repasses/[id]/anexo` |
+| `admin/tenants/[id]/suspend`, `.../reactivate` | fica na tela: a suspensão administrativa derruba, numa transação, os jobs pendentes e as mensagens na fila do cliente. Ato de pessoa da Time com MFA, como `admin/tenants/[id]/delete` (fora do MCP desde a .76). A suspensão por cobrança não sai por aqui (409) e já tem saída por `plataforma_ajustar_cobranca` |
+| `admin/tenants/[id]/agencia` | fica na tela: dá a uma organização o poder de criar e abrir outras, acesso de pessoa da Time com MFA. O módulo `agencias` está desligado |
+| `agencia/clientes` | fica na tela: é a agência, pela sessão dela, criando o cliente dela; a Time cria cliente por `plataforma_criar_cliente` |
+| `agencia/clientes/[id]/abrir`, `agencia/sessao/encerrar` | credencial: a agência entra na conta do cliente e sai dela, acesso à conta como `admin/tenants/[id]/impersonate` e `admin/impersonate/end` (MIA-665) |
+| `cadencias/[id]` | `pendente` da MIA-20: editar e apagar a cadência têm a mesma espera de `cadencias` e `cadencias/configuracao` (MIA-616) |
+| `cadencias/[id]/inscricoes` | dia a dia: pôr um negócio na cadência é o vendedor decidindo que o lead entra (papel `agent`); a irmã `.../inscricoes/[inscricaoId]` (tirar) já é dia a dia |
+| `channel-sessions/[id]/groups` | fica na tela: qual grupo do número entra na Inbox e onde a IA responde; um id errado põe a IA falando no grupo errado (o motivo de `admin/numero-de-avisos/grupo`, seção 4) |
+| `channel-sessions/[id]/historico` | fica na tela: a importação pode criar fichas em volume e a análise gasta IA da plataforma contra o teto do mês, com a prévia do custo na tela. Guardar o histórico já é `plataforma_configurar_canal` (`guardar_historico`), e o andamento é `plataforma_ver_sincronizacao_do_app` |
+| `channels/templates/[id]` | fica na tela: editar modelo aprovado o devolve à análise da Meta e ele para de disparar; apagar tira de uso. A implantação monta, desfazer é de uma pessoa (seção 4). Criar já é `plataforma_submeter_modelo_whatsapp` |
+| `channels/partner/templates`, `channels/graph-partner/templates` | fica na tela: modelos no provedor intermediado e no canal parceiro, onde não há número da produção; a imagem do cabeçalho (`channels/partner/templates/media`) já fica na tela. Volta se um cliente usar, com o submeter ganhando o adaptador |
+| `products/feed` | fica na tela: escreve o preço que a IA responde; o módulo `catalogo_por_feed` está desligado e entra se for ligado, com a régua feed contra `plataforma_garantir_produtos` em aberto ("O que chegou do upstream 1.108 a 1.116") |
+| `voice/opt-in` | fica na tela: ligar a voz é a empresa aceitar o risco de bloqueio da conta do WhatsApp, consentimento dado por um gerente dela; a rota usa o cliente da sessão de propósito, para o RLS segurar papel e empresa |
+
+A 26ª, `channel-sessions/[id]/ai-access`, segue em `AINDA_SEM_CLASSE`: abrir a IA do número para
+todos muda o envio, e o pacote a leva ao Gabriel recomendando ferramenta (`acesso_da_ia` em
+`plataforma_configurar_canal`). Com ela, sobram 6 na lista: `ai-access` e as 5 que esperam PR ou
+tarefa.
+
+A prova está em `tests/unit/mcp-cobertura-das-rotas-decididas.test.ts`.
+
+Falta no MCP: nada destas 25 que seja montagem. `ai-access` entra se o Gabriel aprovar.
 
 ---
 

@@ -49,11 +49,7 @@ describe("MIA-616: as 10 rotas saíram de AINDA_SEM_CLASSE", () => {
   });
 
   // `broadcasts/[id]/disparar` saiu desta lista na MIA-665 (dia a dia, regra escrita na MIA-552):
-  // a prova dela está em `mcp-cobertura-das-rotas-com-regra-escrita.test.ts`.
-  it("as irmãs que pedem decisão continuam na lista, sem classe", () => {
-    for (const rota of ["cadencias/[id]", "cadencias/[id]/inscricoes"]) {
-      expect(AINDA_SEM_CLASSE).toContain(rota);
-      expect(CLASSE_DA_ROTA[rota]).toBeUndefined();
-    }
-  });
+  // a prova dela está em `mcp-cobertura-das-rotas-com-regra-escrita.test.ts`. As irmãs
+  // `cadencias/[id]` (pendente da MIA-20) e `cadencias/[id]/inscricoes` (dia a dia) ganharam classe
+  // na MIA-692: a prova está em `mcp-cobertura-das-rotas-decididas.test.ts`.
 });

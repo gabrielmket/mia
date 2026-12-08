@@ -102,6 +102,17 @@ export const PREFIXOS_DE_INFRAESTRUTURA: readonly PrefixoDeInfraestrutura[] = [
  * de `AINDA_SEM_CLASSE`, e só. Não há número para baixar.
  */
 export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
+  // MIA-692: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão"; classe do pacote da MIA-687.
+  "admin/ai-saldo": {
+    classe: "fica_na_tela",
+    motivo:
+      "o lançamento (saldo lido na conta do provedor, recarga paga, cotação do dólar) vem de quem olhou a conta ou pagou, e o MCP não tem essa fonte; escrita de dono com MFA, como a irmã admin/modelo-de-ia (MIA-687)",
+  },
+  "admin/ai-saldo/[id]": {
+    classe: "fica_na_tela",
+    motivo:
+      "apaga um lançamento do mesmo livro do saldo de IA: o par de admin/ai-saldo, escrita de dono com MFA (MIA-687)",
+  },
   "admin/assistente/melhorias": {
     classe: "ferramenta",
     ferramentas: ["plataforma_anotar_melhoria_do_produto"],
@@ -121,6 +132,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     ferramentas: ["plataforma_lancar_credito", "plataforma_definir_preco"],
   },
   "admin/chamados/[id]": { classe: "ferramenta", ferramentas: ["plataforma_responder_chamado"] },
+  // MIA-692: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão"; classe do pacote da MIA-687.
+  "admin/cobranca/comissao": {
+    classe: "fica_na_tela",
+    motivo:
+      "a alíquota e o calendário do repasse valem para todo parceiro, e o MCP não manda dinheiro (docs/fork/mcp-de-implantacao.md, 'Cupons, parceiros e comissão'); como a irmã admin/planos-mia/[id]/setup, só no painel",
+  },
   "admin/cobranca/conexao": {
     classe: "credencial",
     motivo: "a única escritora das credenciais do provedor de cobrança",
@@ -129,6 +146,17 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "admin/cobranca/planos/[id]": {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_planos"],
+  },
+  // MIA-692: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão"; classe do pacote da MIA-687.
+  "admin/cobranca/nota-fiscal": {
+    classe: "fica_na_tela",
+    motivo:
+      "o serviço municipal e os impostos da nota que a Time emite: um valor errado sai em toda assinatura na rodada seguinte (docs/fork/pagamento-no-inicio.md, decisão 8; docs/fork/mcp-de-implantacao.md, 'O pagamento no início': o MCP não muda dados fiscais)",
+  },
+  "admin/cobranca/regua": {
+    classe: "fica_na_tela",
+    motivo:
+      "quantos dias de atraso até suspender: é a régua da suspensão de todos os clientes, escrita de dono com MFA. O caso de um cliente já sai no MCP por plataforma_ajustar_cobranca (dar prazo, isentar)",
   },
   "admin/coexistencia": { classe: "ferramenta", ferramentas: ["plataforma_ligar_coexistencia"] },
   "admin/cupons": { classe: "ferramenta", ferramentas: ["plataforma_garantir_cupom"] },
@@ -141,6 +169,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "fica_na_tela",
     motivo:
       "apagar um cadastro sem pagamento é da Time, na tela, com a verificação em duas etapas (docs/fork/mcp-de-implantacao.md, 'A área de cobrança')",
+  },
+  // MIA-692: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão"; classe do pacote da MIA-687.
+  "admin/fila-morta": {
+    classe: "fica_na_tela",
+    motivo:
+      "devolver jobs à fila faz o agente responder agora mensagens de horas atrás, em várias empresas, e o cabeçalho da rota diz que isso é errado se uma pessoa já atendeu; o MCP de plataforma não envia mensagem (docs/fork/mcp-de-implantacao.md, seção 4)",
   },
   // MIA-665: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão", mas a regra já estava escrita.
   "admin/impersonate/end": {
@@ -156,6 +190,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
       "trocar o modelo padrão da plataforma é ato de pessoa com MFA, sem ferramenta de troca (docs/fork/ia-da-plataforma.md, seção 6)",
   },
   "admin/modulos": { classe: "ferramenta", ferramentas: ["plataforma_liberar_modulo"] },
+  // MIA-692: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão"; classe do pacote da MIA-687.
+  "admin/numero-de-avisos": {
+    classe: "fica_na_tela",
+    motivo:
+      "escolhe o número que avisa todos os clientes, na mesma tela e lista das irmãs admin/numero-de-avisos/grupo e .../report, que já ficam na tela (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
   "admin/numero-de-avisos/conectar": {
     classe: "credencial",
     motivo: "pareia o número de avisos da plataforma",
@@ -164,6 +204,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "fica_na_tela",
     motivo:
       "o grupo é escolhido de uma lista, e um id errado manda nome e resumo de lead para o lugar errado (docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  // MIA-692: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão"; classe do pacote da MIA-687.
+  "admin/numero-de-avisos/origem": {
+    classe: "fica_na_tela",
+    motivo:
+      "por qual número sai o aviso de um cliente: a terceira metade do par número+grupo (cabeçalho da rota), mesmo gesto e mesma tela de admin/numero-de-avisos/grupo",
   },
   // MIA-562: a irmã do `grupo`, pelo mesmo motivo (o mesmo número, a mesma lista, a mesma tela).
   "admin/numero-de-avisos/report": {
@@ -188,6 +234,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "fica_na_tela",
     motivo:
       "o preço do setup é só do painel, o MCP não mexe nele (docs/fork/mcp-de-implantacao.md, 'O rastro de cada mudança de plano')",
+  },
+  // MIA-692: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão"; classe do pacote da MIA-687.
+  "admin/platform-admins": {
+    classe: "credencial",
+    motivo:
+      "quem é admin da plataforma é acesso; e a rota nem escreve: POST, PATCH e DELETE respondem 405 (T-04, só por SQL, no fim da rota)",
   },
   "admin/raio-x": { classe: "ferramenta", ferramentas: ["plataforma_criar_raio_x"] },
   // MIA-546: a empresa da MIA e o teto de custo, depois de criado (o GET é o plataforma_ver_raio_x).
@@ -228,8 +280,20 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "ferramenta",
     ferramentas: ["plataforma_marcar_repasse_pago"],
   },
+  // MIA-692: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão"; classe do pacote da MIA-687.
+  "admin/repasses/extratos": {
+    classe: "fica_na_tela",
+    motivo:
+      "reenvia por e-mail o extrato a todos os parceiros do mês: mensagem para fora, que o fechamento já manda sozinho; como a irmã admin/repasses/[id]/anexo, na tela",
+  },
   "admin/tenants": { classe: "ferramenta", ferramentas: ["plataforma_criar_cliente"] },
   "admin/tenants/[id]": { classe: "ferramenta", ferramentas: ["plataforma_configurar_empresa"] },
+  // MIA-692: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão"; classe do pacote da MIA-687.
+  "admin/tenants/[id]/agencia": {
+    classe: "fica_na_tela",
+    motivo:
+      "dá a uma organização o poder de criar e abrir outras: acesso, ato de pessoa da Time com MFA. O módulo agencias está desligado",
+  },
   "admin/tenants/[id]/assinatura": {
     classe: "ferramenta",
     ferramentas: ["plataforma_atribuir_plano", "plataforma_ajustar_cobranca"],
@@ -251,6 +315,17 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "fica_na_tela",
     motivo:
       "excluir organização ficou fora do MCP por decisão na fusão da .76 (docs/fork/mcp-de-implantacao.md, seção 3, 'O que chegou do upstream 1.85')",
+  },
+  // MIA-692: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão"; classe do pacote da MIA-687.
+  "admin/tenants/[id]/suspend": {
+    classe: "fica_na_tela",
+    motivo:
+      "suspensão administrativa: numa transação, derruba os jobs pendentes e as mensagens na fila do cliente. Ato de pessoa da Time com MFA, como a irmã admin/tenants/[id]/delete, fora do MCP desde a .76",
+  },
+  "admin/tenants/[id]/reactivate": {
+    classe: "fica_na_tela",
+    motivo:
+      "o par de admin/tenants/[id]/suspend. A suspensão por cobrança não sai por aqui (409) e já tem saída no MCP por plataforma_ajustar_cobranca",
   },
   // MIA-665: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão", mas a regra já estava escrita.
   "admin/tenants/[id]/impersonate": {
@@ -327,6 +402,22 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "fica_na_tela",
     motivo:
       "desativar e reativar um tipo têm rota e trilha próprias na tela: reativar volta a oferecer horário ao cliente final, e a implantação cria e ajusta, não desfaz (lib/implantacao/agenda.ts)",
+  },
+  // MIA-692: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão"; classe do pacote da MIA-687.
+  "agencia/clientes": {
+    classe: "fica_na_tela",
+    motivo:
+      "é a agência (cliente nosso), pela sessão dela, criando o cliente dela; a Time cria cliente por plataforma_criar_cliente (irmã admin/tenants)",
+  },
+  "agencia/clientes/[id]/abrir": {
+    classe: "credencial",
+    motivo:
+      "a agência entra na conta do cliente dela: acesso à conta, como admin/tenants/[id]/impersonate (MIA-665)",
+  },
+  "agencia/sessao/encerrar": {
+    classe: "credencial",
+    motivo:
+      "encerra a entrada da agência na conta do cliente: o par de agencia/clientes/[id]/abrir, como admin/impersonate/end (MIA-665)",
   },
   "ai/agents": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
   "ai/agents/[id]": { classe: "ferramenta", ferramentas: ["plataforma_garantir_agente"] },
@@ -621,9 +712,16 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
       "arquivo binário de até 16 MB que sobe para a Meta e volta como media_id: não cabe no JSON de uma chamada do MCP (MIA-552). O rascunho do Broadcast é plataforma_garantir_broadcasts_oficiais",
   },
   // MIA-616: as cadências de e-mail esperam a decisão da MIA-20 (encostam no e-mail marketing e na
-  // marca travada). `cadencias/[id]` e `cadencias/[id]/inscricoes` seguem em AINDA_SEM_CLASSE.
+  // marca travada). MIA-692: `cadencias/[id]` (editar e apagar) tem a mesma espera, e
+  // `cadencias/[id]/inscricoes` (pôr um negócio) é dia a dia, como a irmã que tira.
   cadencias: { classe: "pendente", tarefa: "MIA-20" },
+  "cadencias/[id]": { classe: "pendente", tarefa: "MIA-20" },
   "cadencias/configuracao": { classe: "pendente", tarefa: "MIA-20" },
+  "cadencias/[id]/inscricoes": {
+    classe: "dia_a_dia",
+    motivo:
+      "pôr um negócio na cadência é o vendedor decidindo que este lead entra (cabeçalho da rota, papel agent); a irmã cadencias/[id]/inscricoes/[inscricaoId] (tirar) já é dia a dia",
+  },
   "cadencias/[id]/inscricoes/[inscricaoId]": {
     classe: "dia_a_dia",
     motivo: "tirar um negócio de uma cadência: os próximos passos não saem",
@@ -705,6 +803,17 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "ferramenta",
     ferramentas: ["plataforma_configurar_canal"],
   },
+  // MIA-692: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão"; classe do pacote da MIA-687.
+  "channel-sessions/[id]/groups": {
+    classe: "fica_na_tela",
+    motivo:
+      "qual grupo do número entra na Inbox e onde a IA responde: o grupo sai da lista que o número enxerga, e um id errado põe a IA falando no grupo errado (mesmo motivo de admin/numero-de-avisos/grupo, docs/fork/mcp-de-implantacao.md, seção 4)",
+  },
+  "channel-sessions/[id]/historico": {
+    classe: "fica_na_tela",
+    motivo:
+      "a importação pode criar fichas em volume (escopo todos) e a análise gasta IA da plataforma contra o teto do mês, com a prévia do custo na tela. Guardar o histórico já é plataforma_configurar_canal (guardar_historico), e o andamento é plataforma_ver_sincronizacao_do_app",
+  },
   "channel-sessions/[id]/name": {
     classe: "ferramenta",
     ferramentas: ["plataforma_configurar_canal"],
@@ -724,6 +833,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "credencial",
     motivo: "token e segredo de assinatura do canal parceiro",
   },
+  // MIA-692: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão"; classe do pacote da MIA-687.
+  "channels/graph-partner/templates": {
+    classe: "fica_na_tela",
+    motivo:
+      "o mesmo de channels/partner/templates, no canal parceiro que espelha a API oficial, desligado na instalação: nenhum número nele",
+  },
   "channels/official": { classe: "credencial", motivo: "token da Meta do número oficial" },
   "channels/official/coexistencia": {
     classe: "credencial",
@@ -732,6 +847,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   },
   "channels/official/embedded-signup": { classe: "credencial", motivo: "conectar número oficial" },
   "channels/partner": { classe: "credencial", motivo: "chave do provedor parceiro" },
+  // MIA-692: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão"; classe do pacote da MIA-687.
+  "channels/partner/templates": {
+    classe: "fica_na_tela",
+    motivo:
+      "sincroniza, cria, edita e apaga modelo no provedor intermediado. Nenhum número da produção está nele, e a imagem do cabeçalho (channels/partner/templates/media) já fica na tela. Volta se um cliente usar, com o submeter ganhando o adaptador",
+  },
   "channels/partner/templates/media": {
     classe: "fica_na_tela",
     motivo:
@@ -748,6 +869,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
   "channels/templates": {
     classe: "ferramenta",
     ferramentas: ["plataforma_submeter_modelo_whatsapp"],
+  },
+  // MIA-692: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão"; classe do pacote da MIA-687.
+  "channels/templates/[id]": {
+    classe: "fica_na_tela",
+    motivo:
+      "editar modelo aprovado o devolve à análise da Meta e ele para de disparar; apagar tira de uso. A implantação monta; desfazer é decisão de uma pessoa (docs/fork/mcp-de-implantacao.md, seção 4). Criar já é plataforma_submeter_modelo_whatsapp",
   },
   "channels/templates/criar": {
     classe: "ferramenta",
@@ -1565,6 +1692,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "o POST é arquivo binário de até 16 MB convertido em nota de voz: não cabe no JSON de uma chamada do MCP (MIA-552). O DELETE fica junto, a rota é uma só. O texto da apresentação é plataforma_garantir_produtos",
   },
+  // MIA-692: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão"; classe do pacote da MIA-687.
+  "products/feed": {
+    classe: "fica_na_tela",
+    motivo:
+      "escreve o preço que a IA responde; o módulo catalogo_por_feed está desligado e entra se o módulo for ligado, com a régua feed contra plataforma_garantir_produtos em aberto (docs/fork/mcp-de-implantacao.md, 'O que chegou do upstream 1.108 a 1.116')",
+  },
   "products/import": {
     classe: "ferramenta",
     ferramentas: ["plataforma_garantir_produtos", "plataforma_importar_fotos_de_produto"],
@@ -1784,6 +1917,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "dia_a_dia",
     motivo: "a troca de oferta e resposta do áudio da ligação em andamento, no navegador",
   },
+  // MIA-692: estava em AINDA_SEM_CLASSE desde 01/12 com "pede decisão"; classe do pacote da MIA-687.
+  "voice/opt-in": {
+    classe: "fica_na_tela",
+    motivo:
+      "ligar a voz é a empresa aceitar o risco de bloqueio da conta do WhatsApp: consentimento do cliente, dado por um gerente dele; a rota usa o cliente da sessão de propósito, para o RLS segurar papel e empresa",
+  },
   "voice/sessions": {
     classe: "credencial",
     motivo:
@@ -1912,35 +2051,10 @@ export function julgarCoberturaDasRotas(entrada: {
  * confere cada uma contra `CONGELADAS_NA_ORIGEM`).
  */
 export const AINDA_SEM_CLASSE: readonly string[] = [
-  "admin/ai-saldo", // pede decisão (dinheiro: o livro do saldo de IA e a cotação do dólar da instalação)
-  "admin/ai-saldo/[id]", // pede decisão (dinheiro: apaga um lançamento do livro do saldo de IA)
-  "admin/cobranca/comissao", // pede decisão (dinheiro: a alíquota e o calendário do repasse aos parceiros)
-  "admin/cobranca/nota-fiscal", // pede decisão
-  "admin/cobranca/regua", // pede decisão (quantos dias de atraso até suspender o cliente)
-  "admin/fila-morta", // pede decisão (o agente responde agora mensagens de horas atrás)
-  "admin/numero-de-avisos", // pede decisão (o número que manda os avisos a todos os clientes)
-  "admin/numero-de-avisos/origem", // pede decisão (o número que manda os avisos ao grupo do cliente)
-  "admin/platform-admins", // pede decisão
-  "admin/repasses/extratos", // pede decisão (manda e-mail ao parceiro)
-  "admin/tenants/[id]/agencia", // pede decisão
-  "admin/tenants/[id]/reactivate", // pede decisão
-  "admin/tenants/[id]/suspend", // pede decisão
-  "agencia/clientes", // pede decisão
-  "agencia/clientes/[id]/abrir", // pede decisão
-  "agencia/sessao/encerrar", // pede decisão
-  "cadencias/[id]", // pede decisão
-  "cadencias/[id]/inscricoes", // pede decisão
   "channel-sessions/[id]/ai-access", // pede decisão
-  "channel-sessions/[id]/groups", // pede decisão
-  "channel-sessions/[id]/historico", // pede decisão (cria contatos em volume, com teto de custo)
   "channel-sessions/[id]/negocio-da-conversa", // lacuna (ferramenta só no #202)
-  "channels/graph-partner/templates", // pede decisão
-  "channels/partner/templates", // pede decisão
-  "channels/templates/[id]", // pede decisão
   "leads-da-meta", // lacuna (MIA-481)
   "leads-da-meta/formularios", // lacuna (MIA-481)
-  "products/feed", // pede decisão
   "tabelas-de-valores", // ferramenta só no #209
   "tabelas-de-valores/[id]/importar", // ferramenta só no #209
-  "voice/opt-in", // pede decisão (ligar é aceitar o risco de bloqueio da conta)
 ];
