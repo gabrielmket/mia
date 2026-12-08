@@ -51,6 +51,88 @@ import { estadoDoAvisoDaQueda } from "@/lib/avisos/aviso-da-queda";
 import { linkDePagamentoParaATime } from "@/lib/pagamentos/para-a-time";
 // FORK MIA (MIA-546): os incidentes sem baixa, na saúde.
 import { lerIncidentesAbertos } from "./incidentes";
+// FORK MIA (MIA-699): a fila morta e os números em que a IA não responde a ninguém, na saúde.
+import { lerFilaMorta } from "@/lib/operacao/fila-morta";
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
+import { ehOperante } from "@/lib/organizacao/operante";
+import {
+  AI_GATE_PRE_GO_LIVE,
+  lerIdentidadesSociaisDeTeste,
+  lerNumerosDeTeste,
+  preGoLiveAtivo,
+} from "@/lib/ai/elegibilidade/pre-go-live";
+
+/** Quantos números sem IA a saúde mostra. */
+const TETO_DE_NUMEROS_SEM_IA = 50;
+
+interface NumeroSemIa {
+  canal_id: string;
+  organization_id: string;
+  nome: string;
+  testadores: 0;
+}
+
+/**
+ * FORK MIA (MIA-699) · Os números em que a IA NÃO RESPONDE A NINGUÉM: conectados
+ * (`STATUS_SAUDAVEL`), sem arquivar, em `pre_go_live` e sem nenhum testador
+ * (0 números de teste e 0 identidades sociais de teste), de empresa operante e
+ * fora da demonstração. Todo número nasce assim (`metadataInicialDoCanal`): a IA
+ * só responde aos testadores até alguém abrir na tela do canal. Pode ser de
+ * propósito (o cliente ainda não aprovou), mas quem implanta precisa ver, senão
+ * publica o agente e a IA continua calada.
+ *
+ * O número em `pre_go_live` COM testador não entra: está em teste, como deve. A
+ * lista de testadores nunca sai daqui, nem a contagem dela (é sempre 0).
+ * `null` = a leitura falhou (não é "nenhum número").
+ */
+async function numerosSemIa(admin: SupabaseClient): Promise<NumeroSemIa[] | null> {
+  try {
+    const lido = await lerTodasAsPaginas<{
+      id: string;
+      organization_id: string;
+      display_name: string | null;
+      phone_number: string | null;
+      metadata: unknown;
+    }>(
+      (de, ate, pedirContagem) =>
+        admin
+          .from("channel_sessions")
+          .select("id, organization_id, display_name, phone_number, metadata", pedirContagem ? { count: "exact" } : undefined)
+          .is("archived_at", null)
+          .eq("status", STATUS_SAUDAVEL)
+          .eq("metadata->>ai_gate_mode", AI_GATE_PRE_GO_LIVE)
+          .order("organization_id", { ascending: true })
+          .order("id", { ascending: true })
+          .range(de, ate),
+      { paginasMaximas: 5 },
+    );
+    if (lido.erro) return null;
+    // A régua do portão é a de `pre-go-live.ts` (só importada): o filtro do banco
+    // corta o volume, e `preGoLiveAtivo` confere também o `ai_gate`.
+    const calados = lido.linhas.filter(
+      (c) =>
+        preGoLiveAtivo(c.metadata) &&
+        lerNumerosDeTeste(c.metadata).length === 0 &&
+        lerIdentidadesSociaisDeTeste(c.metadata).length === 0,
+    );
+    if (calados.length === 0) return [];
+
+    const ids = [...new Set(calados.map((c) => c.organization_id))];
+    const { data: orgs, error } = await admin.from("organizations").select("id, status, demonstracao").in("id", ids);
+    if (error) return null;
+    const contam = new Set(
+      ((orgs ?? []) as Array<{ id: string; status: string | null; demonstracao: boolean | null }>)
+        .filter((o) => ehOperante(o.status) && o.demonstracao !== true)
+        .map((o) => o.id),
+    );
+    return calados
+      .filter((c) => contam.has(c.organization_id))
+      .slice(0, TETO_DE_NUMEROS_SEM_IA)
+      .map((c) => ({ canal_id: c.id, organization_id: c.organization_id, nome: nomeDoCanal(c), testadores: 0 as const }));
+  } catch {
+    return null;
+  }
+}
 
 /**
  * A chave do CPF está semeada? Só sim ou não, e o VALOR nunca sai.
@@ -288,11 +370,16 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
       "(só sim ou não: o valor nunca sai). É a primeira pergunta depois de implantar. " +
       // FORK MIA (MIA-546)
       "Traz também os INCIDENTES sem baixa de Admin › Incidentes (`incidentes_abertos`, até 50, dos mais novos: id, empresa, tipo, gravidade, situação e quando abriu; " +
-      "null = a leitura falhou). A baixa é com plataforma_resolver_incidente.",
+      "null = a leitura falhou). A baixa é com plataforma_resolver_incidente. " +
+      // FORK MIA (MIA-699)
+      "Traz a FILA MORTA de Admin › Fila morta (`fila_morta`: total, truncado e até 20 grupos pela causa, dos maiores, com a quantidade, os tipos, os ids das empresas e o mais antigo e o mais recente; " +
+      "sem id de job nem o erro inteiro; null = a leitura falhou). Devolver à fila é na tela (Admin › Fila morta), não por aqui. " +
+      "Traz os NÚMEROS EM QUE A IA NÃO RESPONDE A NINGUÉM (`numeros_sem_ia`, até 50: conectados, em pré-go-live e sem nenhum testador, de empresa operante; canal_id, empresa e nome; null = a leitura falhou). " +
+      "Pode ser de propósito (o cliente ainda não aprovou): abrir a IA do número ou cadastrar testador é na tela do canal, não por aqui.",
     inputSchema: {},
     operacao: null,
     handler: async ({ admin }) => {
-      const [carimbo, caidos, saldo, chaveDoCpf, incidentes] = await Promise.all([
+      const [carimbo, caidos, saldo, chaveDoCpf, incidentes, filaMorta, semIa] = await Promise.all([
         admin
           .from(TABELA_DO_CARIMBO)
           .select("migration_mais_nova, aplicado_em, erros_inesperados, erros_amostra")
@@ -307,6 +394,8 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
         saldoDaPlataforma(admin),
         chaveDoCpfSemeada(admin),
         lerIncidentesAbertos(admin),
+        lerFilaMorta(admin),
+        numerosSemIa(admin),
       ]);
 
       const linha = carimbo.data as {
@@ -356,6 +445,8 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
         // a atualização a semeia do .env, e o bootstrap do fork também (.76).
         chave_do_cpf: chaveDoCpf,
         incidentes_abertos: incidentes,
+        fila_morta: filaMorta,
+        numeros_sem_ia: semIa,
         credito_de_ia: {
           saldo_usd: saldo.saldoUsd,
           dias_restantes: saldo.diasRestantes,
