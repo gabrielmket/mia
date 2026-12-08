@@ -559,11 +559,11 @@ rascunho (como na rota), e `campaign.suppression_added` ao pôr na lista.
 Falta no MCP (cada item com o motivo):
 
 - disparar, pausar, retomar, cancelar, duplicar e testar (`campaigns/[id]/[acao]`): mudam o envio
-  e falam com contatos. Continuam "pede decisão";
+  e falam com contatos. São dia a dia, na tela (classe `dia_a_dia` na catraca desde a MIA-609);
 - o ritmo de uma campanha que já saiu do rascunho: a rota aceita (para desacelerar uma campanha em
   andamento), o MCP não. Só o rascunho se edita pelo MCP;
 - tirar número da lista de exclusão (`campaign-suppressions/[id]`, DELETE): quem pediu para sair
-  não volta pelo MCP. Continua "pede decisão";
+  não volta pelo MCP. Fica na tela (classe `fica_na_tela` na catraca desde a MIA-609);
 - a campanha de e-mail das Campanhas do upstream (`canal: email`, módulo `campanha_por_email`): o
   e-mail do fork é o e-mail marketing (`plataforma_criar_campanha_de_email`);
 - a área no checklist `plataforma_ver_implantacao`: campanha não é passo obrigatório da
@@ -607,8 +607,8 @@ A trilha é a da tela, com `via: mcp_plataforma`: `broadcast.criado`, `broadcast
 
 Falta no MCP (cada item com o motivo):
 
-- disparar e agendar (`broadcasts/[id]/disparar`): gastam o crédito e falam com contatos. Seguem
-  "pede decisão";
+- disparar e agendar (`broadcasts/[id]/disparar`): gastam o crédito e falam com contatos. São de
+  uma pessoa da empresa, na tela (classe `dia_a_dia` na catraca desde a MIA-665);
 - a mídia do disparo (`broadcasts/midia`) e o áudio da apresentação
   (`products/[id]/ai-presentation/audio`): os dois são arquivo binário de até 16 MB (a mídia sobe
   para a Meta; o áudio vira nota de voz), que não cabe no JSON de uma chamada de ferramenta. Ficam
@@ -1718,6 +1718,11 @@ cadastro sem pagamento fica na tela, com a verificação em duas etapas. A prova
 O MCP não paga, não gera cobrança, não cadastra cartão, não muda os dados fiscais e não lê o
 cartão (o número nunca é gravado).
 
+Falta no MCP: nada que seja montagem. Conferir o pagamento, pôr o cupom e escolher o plano
+(`cobranca/pagamento-inicial/conferir`, `.../cupom` e `.../plano`) são do cliente, no passo do
+pagamento, e ficam na tela (classe `fica_na_tela` na catraca desde a MIA-665), como as irmãs
+`cartao`, `gerar`, `setup` e `dados-fiscais`. A Time troca o plano por `plataforma_atribuir_plano`.
+
 ### Cupons, parceiros e comissão (.98)
 
 Função do fork ([`cupons-e-parceiros.md`](cupons-e-parceiros.md); protótipo aprovado em 27/10/2026), e entra no MCP na
@@ -2019,6 +2024,42 @@ Falta no MCP: nada do financeiro que seja montagem. Ficam de fora, com a classe 
 finalizar, estornar e faturar comanda, lançar e pagar, dar ponto e os contratos e parcelas de
 honorários.
 
+### As que tinham regra escrita (MIA-665)
+
+Na .127 sobravam 60 rotas em `AINDA_SEM_CLASSE`, e o #270 (MIA-642) tira as 2 do cadastro
+incorporado. Das 58, 27 diziam "pede decisão", mas a decisão já estava escrita: neste documento, no
+[`pagamento-no-inicio.md`](pagamento-no-inicio.md) ou numa irmã já classificada. A MIA-665 deu a
+classe a elas, com a fonte no motivo (item D3 do documento da dívida técnica, dívida 25). Nenhuma
+ferramenta nova.
+
+| rota | classe |
+|---|---|
+| `broadcasts/[id]/disparar` | dia a dia: disparar e agendar são de uma pessoa da empresa, na tela; o MCP monta o rascunho e nunca dispara nem cobra (MIA-552). A irmã `campaigns/[id]/[acao]` já é dia a dia |
+| `automation-rules/runs/[runId]/disparar`, `.../resend` | dia a dia: o botão do aviso na Central (as ações que a automação segurou no modo assistido) e a repetição do webhook de um run. Operação, não configuração; a regra é `plataforma_garantir_automacao` |
+| `mensagens-agendadas`, `mensagens-agendadas/[id]` | dia a dia: mandar mensagem numa conversa, o exemplo do próprio tipo `dia_a_dia` |
+| `leads/bulk` | dia a dia: mover, atribuir, etiquetar e apagar cards em lote (o exemplo do tipo é "mover card") |
+| `contacts/merge`, `empresas/mesclar` | dia a dia: a irmã `contacts/[id]/mesma-pessoa` já é dia a dia |
+| `carteira/compras`, `carteira/compras/[id]/conferir` | fica na tela: comprar créditos gera o Pix, e o MCP nunca dispara nem cobra (MIA-552) nem gera cobrança ("O pagamento no início") |
+| `cobranca/assinatura/sincronizar` | fica na tela: o "Já paguei" do cliente. As irmãs `cobranca/assinatura/cancelar` e `.../gerenciar` já ficam na tela |
+| `cobranca/pagamento-inicial/conferir`, `.../cupom`, `.../plano` | fica na tela: pagar é sempre do cliente (`pagamento-no-inicio.md`, seção 8), como as irmãs `cartao`, `gerar`, `setup` e `dados-fiscais`. O MCP não põe nem troca o cupom de um cliente ("Cupons, parceiros e comissão"); a Time troca o plano por `plataforma_atribuir_plano` |
+| `lgpd/anonymize`, `lgpd/requests/[id]/approve`, `.../art12` | fica na tela: ato sobre o titular, irreversível ou com prazo legal. O MCP não anonimiza parceiro, e a cópia LGPD dos dados de cobrança fica fora do MCP, de propósito |
+| `relatorios/exportar`, `relatorios/lista` | fica na tela: devolvem linha a linha, com nome e telefone de cliente, como `external-db/connections/[id]/recipes/preview` (MIA-616). O relatório em si é `plataforma_garantir_relatorios` e `plataforma_ver_relatorios` |
+| `marca/logo` | fica na tela: arquivo binário, como `broadcasts/midia` (MIA-552 e MIA-616) |
+| `modulos/instalar` | fica na tela: mesmo contrato e mesma guarda (`requireExtensionPlatform`) de `extensions/install`, que já fica na tela; nenhuma implantação instala módulo |
+| `system/update` | fica na tela: o clique do dono para atualizar a instalação. Na MIA, a versão sai pela implantação da noite (`mia-implantacao`) |
+| `system/agent`, `system/relogio/tick` | infraestrutura (`PREFIXOS_DE_INFRAESTRUTURA`): rota de máquina (o agente do host, e o relógio com `INTERNAL_SECRET`), como cron e webhook. Cada uma pelo prefixo exato, para não abrir `system/update` |
+| `tenants/provision` | credencial: um sistema de fora cria a organização e recebe a chave `dsk_`, e chave é credencial |
+| `admin/tenants/[id]/impersonate`, `admin/impersonate/end` | credencial: o acompanhamento é acesso à conta do cliente por uma pessoa da Time, com a verificação em duas etapas, e o MCP tem token próprio |
+
+Ficam em `AINDA_SEM_CLASSE` as 26 que pedem decisão de verdade (dinheiro, suspensão ou acesso da
+plataforma, ou mudam o envio) e as 5 que esperam PR ou tarefa (`channel-sessions/[id]/negocio-da-conversa`
+no #202, `tabelas-de-valores` e `.../[id]/importar` no #209, `leads-da-meta` e `.../formularios` na
+MIA-481), cada uma com o mesmo comentário de antes.
+
+A prova está em `tests/unit/mcp-cobertura-das-rotas-com-regra-escrita.test.ts`.
+
+Falta no MCP: nada destas 27 que seja montagem.
+
 ### As 13 que sobravam sem decisão (MIA-616)
 
 Depois da MIA-613, sobravam em `AINDA_SEM_CLASSE` 13 rotas que não pediam decisão de ninguém nem
@@ -2045,6 +2086,16 @@ produto como padrão). Por isso não houve tarefa nova de ferramenta.
 A prova está em `tests/unit/mcp-cobertura-das-rotas-sem-decisao.test.ts`.
 
 Falta no MCP: nada destas 10 que seja montagem. As cadências entram quando a MIA-20 decidir.
+
+### As duas do cadastro incorporado (MIA-642)
+
+`admin/cadastro-incorporado` e `admin/cadastro-incorporado/numeros` estavam em `AINDA_SEM_CLASSE`
+esperando a MIA-402, que fechou em 02/12. As duas viram `credencial`: o POST da primeira amarra uma
+conta da Meta que chegou pelo cadastro incorporado a um cliente e cria o canal oficial (o PUT grava o
+link do login da Meta), e a `/numeros` só pergunta à Meta os números daquela conta para escolher qual
+amarrar. É conectar número, que fica de fora (seção 4). A amarração continua em Admin › Cadastro
+incorporado até a MIA-481 tirar a tela do caminho. Nenhuma ferramenta nova. A prova está em
+`tests/unit/mcp-cobertura-cadastro-incorporado.test.ts`.
 
 ---
 
