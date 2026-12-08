@@ -330,10 +330,38 @@ function semRepetir(valores: Iterable<string>): string[] {
  * empresas existem (a ferramenta não cria empresa).
  *
  * Se a leitura do lote falhar, a chamada inteira segue item a item, como antes.
+ * Fatia que volta no teto de linhas do PostgREST conta como falha
+ * (`LINHAS_POR_RESPOSTA_DO_POSTGREST`).
  *
  * O que ela não cobre, como a busca por item também não cobria: outro caminho
  * gravar na mesma pessoa enquanto a chamada roda.
  */
+/**
+ * O teto de linhas por resposta do PostgREST: `max_rows = 1000` em
+ * `supabase/config.toml`. Passou dele, a resposta vem CORTADA, sem erro e sem
+ * aviso, e `buscaEmLotes` não pagina. Uma fatia que volta com tantas linhas
+ * pode ter perdido algumas, e uma linha perdida aqui é pior que uma leitura que
+ * falha: o vínculo que existe e não veio vira "vínculo novo", e a gravação
+ * passa por cima do cargo, do setor e do papel que "completar" preservaria. O
+ * caso é a pessoa com vínculo em muitas empresas (o contador, o sócio de várias),
+ * numa fatia de 100 pessoas. Por isso a fatia no teto conta como leitura que
+ * falhou, e a chamada segue item a item, que lê uma linha por consulta.
+ */
+const LINHAS_POR_RESPOSTA_DO_POSTGREST = 1000;
+
+type RespostaDaFatia<T> = { data: T[] | null; error: { message: string } | null };
+
+/** A consulta de uma fatia, que devolve erro quando a resposta chega no teto do PostgREST. */
+function semCorte<T>(consulta: (lote: string[]) => PromiseLike<RespostaDaFatia<T>>) {
+  return async (lote: string[]): Promise<RespostaDaFatia<T>> => {
+    const r = await consulta(lote);
+    if (!r.error && (r.data?.length ?? 0) >= LINHAS_POR_RESPOSTA_DO_POSTGREST) {
+      return { data: null, error: { message: `a fatia voltou com ${r.data!.length} linhas, no teto do PostgREST` } };
+    }
+    return r;
+  };
+}
+
 class LeituraDoLote implements Leitor {
   private readonly contatosSujos = new Set<string>();
   private readonly pessoasSujas = new Set<string>();
@@ -373,19 +401,24 @@ class LeituraDoLote implements Leitor {
     const contatosPor = (coluna: string, valores: readonly string[], opcoes?: { bytesPorLote?: number }) =>
       buscaEmLotes<ContatoDoLote>(
         valores,
-        (lote) =>
-          admin
-            .from("contacts")
-            .select(COLUNAS_DO_LOTE)
-            .eq("organization_id", orgId)
-            .in(coluna, lote)
-            .is("is_merged_into", null) as unknown as PromiseLike<{ data: ContatoDoLote[] | null; error: { message: string } | null }>,
+        semCorte(
+          (lote) =>
+            admin
+              .from("contacts")
+              .select(COLUNAS_DO_LOTE)
+              .eq("organization_id", orgId)
+              .in(coluna, lote)
+              .is("is_merged_into", null) as unknown as PromiseLike<RespostaDaFatia<ContatoDoLote>>,
+        ),
         opcoes,
       );
     // O extra e a ficha dona, encadeados: a dona só conta se estiver viva.
     const donasDosExtras = async () => {
-      const extras = await buscaEmLotes<{ phone_number: string; contact_id: string }>(canonicos, (lote) =>
-        admin.from("contact_phones").select("phone_number, contact_id").eq("organization_id", orgId).in("phone_number", lote),
+      const extras = await buscaEmLotes<{ phone_number: string; contact_id: string }>(
+        canonicos,
+        semCorte((lote) =>
+          admin.from("contact_phones").select("phone_number, contact_id").eq("organization_id", orgId).in("phone_number", lote),
+        ),
       );
       if (extras.error) return { extras: [], donas: { data: [] as ContatoDoLote[], error: extras.error } };
       return { extras: extras.data, donas: await contatosPor("id", semRepetir(extras.data.map((e) => e.contact_id))) };
@@ -397,8 +430,9 @@ class LeituraDoLote implements Leitor {
         contatosPor("phone_number", variantes),
         contatosPor("email_normalized", emails, { bytesPorLote: BYTES_DE_EMAILS_POR_LEITURA }),
         donasDosExtras(),
-        buscaEmLotes<{ id: string }>(idsDeEmpresa, (lote) =>
-          admin.from("companies").select("id").eq("organization_id", orgId).in("id", lote),
+        buscaEmLotes<{ id: string }>(
+          idsDeEmpresa,
+          semCorte((lote) => admin.from("companies").select("id").eq("organization_id", orgId).in("id", lote)),
         ),
       ]);
       if (porId.error || principais.error || comEmail.error || doExtra.donas.error || empresas.error) return null;
@@ -424,12 +458,17 @@ class LeituraDoLote implements Leitor {
       }
 
       const pessoas = semRepetir([...contatos.values()].flatMap((c) => (c.person_id ? [c.person_id] : [])));
-      const lidosDoBanco = await buscaEmLotes<VinculoDoLote>(pessoas, (lote) =>
-        admin
-          .from("company_people")
-          .select("person_id, company_id, job_title, department, papel, is_primary")
-          .eq("organization_id", orgId)
-          .in("person_id", lote) as unknown as PromiseLike<{ data: VinculoDoLote[] | null; error: { message: string } | null }>,
+      // A leitura que chega no teto de verdade: todos os vínculos de até 100 pessoas.
+      const lidosDoBanco = await buscaEmLotes<VinculoDoLote>(
+        pessoas,
+        semCorte(
+          (lote) =>
+            admin
+              .from("company_people")
+              .select("person_id, company_id, job_title, department, papel, is_primary")
+              .eq("organization_id", orgId)
+              .in("person_id", lote) as unknown as PromiseLike<RespostaDaFatia<VinculoDoLote>>,
+        ),
       );
       if (lidosDoBanco.error) return null;
       const vinculos = new Map<string, Map<string, VinculoDoLote>>(pessoas.map((p) => [p, new Map()]));

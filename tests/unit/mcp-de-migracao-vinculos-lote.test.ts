@@ -488,6 +488,40 @@ describe("vincular pessoas a empresas: o que a leitura do lote economiza", () =>
     expect(porItem(ia2.conta.idas), `item a item, 2ª: ${ia2.conta.idas} idas`).toBeGreaterThanOrEqual(3);
   });
 
+  it("a fatia que volta no teto de 1.000 linhas do PostgREST conta como leitura que falhou: o vínculo cortado não vira vínculo novo", async () => {
+    // O PostgREST corta toda resposta em `max_rows` (supabase/config.toml) sem
+    // avisar. Aqui a pessoa do Caio tem 1.000 vínculos antes do da Oficina, e o
+    // banco do teste corta como o PostgREST: a fatia dos vínculos volta com
+    // 1.000 linhas e sem o da Oficina. Lido assim, o vínculo existente sumiria e
+    // "completar" gravaria por cima do cargo dele.
+    const outros = Array.from({ length: 1000 }, (_, i) =>
+      vinculo(`00000000-0000-4000-8000-${String(200000000000 + i)}`, PESSOA_DO_CAIO, `00000000-0000-4000-8000-${String(300000000000 + i)}`),
+    );
+    const cenario: Cenario = {
+      nome: "teto",
+      semente: semente({ contacts: CAIO.contacts, company_people: [...outros, ...CAIO.company_people] }),
+      preparar: (banco) => {
+        const { from } = banco.cliente;
+        banco.cliente.from = ((tabela: string) => {
+          const consulta = from(tabela);
+          const then = consulta.then.bind(consulta);
+          consulta.then = ((ok, falha) =>
+            then((r) => (Array.isArray(r.data) ? { ...r, data: r.data.slice(0, 1000) } : r)).then(ok, falha)) as typeof consulta.then;
+          return consulta;
+        }) as typeof banco.cliente.from;
+      },
+      chamadas: [{ vinculos: [{ contato_id: CAIO_1, empresa_id: OFICINA, setor: "Compras", cargo: "Estagiário" }] }],
+    };
+    const itemAItem = await rodar(cenario, vincularPessoasAEmpresasItemAItem);
+    const banco = bancoDoCenario(cenario);
+    const ctx = { admin: banco.cliente as never, autorUserId: AUTOR, tokenId: TOKEN, requestId: "req-equivalencia" };
+    const resposta = await vincularPessoasAEmpresas(ctx, { organization_id: ORG, origem: "crm-antigo", vinculos: cenario.chamadas[0]!.vinculos });
+    expect(resposta).toMatchObject({ criou: 0, recusou: 0 });
+    const naOficina = banco.tabela("company_people").find((v) => v.person_id === PESSOA_DO_CAIO && v.company_id === OFICINA);
+    expect(naOficina).toMatchObject({ job_title: "Sócio", department: "Compras" });
+    expect(await rodar(cenario, vincularPessoasAEmpresas)).toEqual(itemAItem);
+  });
+
   for (const leitura of [
     { tabela: "company_people", coluna: "person_id", nome: "os vínculos das pessoas" },
     { tabela: "contact_phones", coluna: "phone_number", nome: "os números extras" },
