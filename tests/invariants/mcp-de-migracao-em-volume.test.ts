@@ -326,7 +326,7 @@ function resumo(ferramenta: Ferramenta, rodada: Rodada) {
  */
 const TETO_DE_IDAS_POR_ITEM: Record<Ferramenta, Record<Rodada, number>> = {
   empresas: { 1: 1.1, 2: 0.1 },
-  contatos: { 1: 2.1, 2: 1.9 },
+  contatos: { 1: 1.9, 2: 0.2 },
   vinculos: { 1: 1.1, 2: 0.1 },
   negocios: { 1: 6.7, 2: 0.2 },
 };
