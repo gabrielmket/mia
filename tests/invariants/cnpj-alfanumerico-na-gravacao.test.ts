@@ -60,9 +60,9 @@ describe("fn_mia_cnpj_normalizado (9184)", () => {
 
   it("continua imutável, sem definer, e fora do alcance de anon", () => {
     const saida = sql(`
-      select p.provolatile || '|' || p.prosecdef || '|' || p.proparallel
-           || '|' || has_function_privilege('anon', p.oid, 'execute')
-           || '|' || has_function_privilege('authenticated', p.oid, 'execute')
+      select p.provolatile::text || '|' || p.prosecdef::text || '|' || p.proparallel::text
+           || '|' || has_function_privilege('anon', p.oid, 'execute')::text
+           || '|' || has_function_privilege('authenticated', p.oid, 'execute')::text
         from pg_proc p
        where p.oid = 'public.fn_mia_cnpj_normalizado(text)'::regprocedure;
     `);
