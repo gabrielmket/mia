@@ -104,13 +104,17 @@ export const FERRAMENTAS_DE_INCIDENTES: readonly FerramentaDePlataforma[] = [
       // A empresa, quando vem, existe: a recusa ensina a achar o id certo.
       if (org !== null) await organizacaoDaImplantacao(ctx.admin, org);
       // A empresa filtra a busca e a escrita: o id da linha errada não dá baixa no incidente de outra empresa.
-      let leitura = ctx.admin
-        .from("incidents")
-        .select("id, status, organization_id, type, severity, resolved_at, resolution_note")
-        .eq("id", id);
-      leitura = org === null ? leitura.is("organization_id", null) : leitura.eq("organization_id", org);
-      const { data, error } = await leitura.maybeSingle();
-      if (error) throw new Error(`não consegui ler o incidente: ${error.message}`);
+      const lerIncidente = async () => {
+        let leitura = ctx.admin
+          .from("incidents")
+          .select("id, status, organization_id, type, severity, resolved_at, resolution_note")
+          .eq("id", id);
+        leitura = org === null ? leitura.is("organization_id", null) : leitura.eq("organization_id", org);
+        const { data, error } = await leitura.maybeSingle();
+        if (error) throw new Error(`não consegui ler o incidente: ${error.message}`);
+        return data;
+      };
+      const data = await lerIncidente();
       if (!data) {
         recusar(
           `Não achei o incidente ${id} ${org === null ? "da instalação (organization_id null)" : `da empresa ${org}`}. ` +
@@ -137,8 +141,18 @@ export const FERRAMENTAS_DE_INCIDENTES: readonly FerramentaDePlataforma[] = [
         .eq("id", id)
         .neq("status", "resolved");
       baixa = org === null ? baixa.is("organization_id", null) : baixa.eq("organization_id", org);
-      const { error: erroDaBaixa } = await baixa;
+      const { data: mudou, error: erroDaBaixa } = await baixa.select("id");
       if (erroDaBaixa) throw new Error(`não consegui dar baixa no incidente: ${erroDaBaixa.message}`);
+      // Zero linhas: outra baixa (a tela ou outro agente) chegou entre a leitura e
+      // a gravação. Responde o que ficou gravado, como o `ja_estava` de cima, sem
+      // auditar nem inserir evento: esta chamada não mudou nada.
+      if (!mudou || mudou.length === 0) {
+        const atual = (await lerIncidente()) as { status: string; resolved_at: string | null; resolution_note: string | null } | null;
+        // Sem a linha resolvida na releitura, a resposta não pode dizer que está:
+        // falha, e o agente confere de novo em plataforma_ver_saude.
+        if (atual?.status !== "resolved") throw new Error("a baixa não mudou o incidente e ele não aparece resolvido; confira em plataforma_ver_saude");
+        return { incidente_id: id, desfecho: "ja_estava", situacao: "resolved", resolvido_em: atual.resolved_at, nota: atual.resolution_note };
+      }
 
       // A mesma trilha da rota (S-11.11), com a marca do MCP.
       void audit({
