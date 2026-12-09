@@ -126,6 +126,9 @@ imagem (JPG, PNG, WEBP, HEIC), Word e Excel.
 Arquivo que nada mais aponta (item apagado, arquivo trocado sem ir ao histórico)
 entra na fila de remoção do upstream (`storage_redaction_queue`).
 
+O arquivo enviado só é apagado quando a gravação não aconteceu; depois de gravar, o
+arquivo fica, mesmo se a resposta falhar.
+
 ## 6. O agente de IA propõe, a pessoa confirma
 
 O agente do WhatsApp ganhou duas capacidades, no pacote **Reter**:

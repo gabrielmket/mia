@@ -22,10 +22,12 @@ import { type NextRequest } from "next/server";
 import { z } from "zod";
 
 import { fail, ok } from "@/lib/api/wrappers";
+import { logger } from "@/lib/logger";
 import { copiarDaConversa, descartarArquivo, type ArquivoGuardado } from "@/lib/obrigacoes/arquivo";
 import { lerObrigacao, paraATela } from "@/lib/obrigacoes/leitura";
-import { lerPropostaPendente, receberObrigacao, recusarProposta } from "@/lib/obrigacoes/operacoes";
+import { ErroDepoisDaGravacao, lerPropostaPendente, receberObrigacao, recusarProposta } from "@/lib/obrigacoes/operacoes";
 import { avisarRecebimento, prepararRota, registrarAto, respostaDoErro } from "@/lib/obrigacoes/rota";
+import type { ObrigacaoNaTela } from "@/lib/obrigacoes/tipos";
 
 export const dynamic = "force-dynamic";
 
@@ -63,6 +65,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   }
 
   let copiado: ArquivoGuardado | null = null;
+  let gravou = false;
   try {
     if (lido.data.decisao === "recusar") {
       const { obrigacao_id: obrigacaoId } = await recusarProposta(rota.ctx, propostaId);
@@ -92,14 +95,26 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       arquivo: copiado,
       proposta_id: propostaId,
     });
+    gravou = true;
     await registrarAto(rota, {
       acao: "obrigacao.proposta_confirmada",
       item,
       porque: "Confirmou o arquivo que o agente reconheceu na conversa",
       metadata: { proposta_id: propostaId, renovou, valido_ate: item.valido_ate, com_arquivo: Boolean(copiado), origem: "agente" },
     });
-    const avisadas = await avisarRecebimento(rota, item);
-    const [naTela] = await paraATela(rota.supabase, rota.orgId, [item]);
+    // O recebimento já gravou: o aviso e a releitura que falham não viram erro para a pessoa.
+    let avisadas = 0;
+    try {
+      avisadas = await avisarRecebimento(rota, item);
+    } catch (error) {
+      logger.warn("[obrigacoes] aviso do recebimento falhou depois de gravar", { organization_id: rota.orgId, obrigacao_id: proposta.obrigacao_id, error: String(error instanceof Error ? error.message : error) });
+    }
+    let naTela: ObrigacaoNaTela | null = null;
+    try {
+      naTela = (await paraATela(rota.supabase, rota.orgId, [item]))[0] ?? null;
+    } catch (error) {
+      logger.warn("[obrigacoes] releitura do item falhou depois de gravar", { organization_id: rota.orgId, obrigacao_id: proposta.obrigacao_id, error: String(error instanceof Error ? error.message : error) });
+    }
     return ok(
       {
         decisao: "confirmada",
@@ -113,7 +128,10 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       { requestId },
     );
   } catch (err) {
-    if (copiado && rota.admin) await descartarArquivo(rota.admin, copiado.path);
+    // Só apaga o que o banco não guardou: arquivo sobrando custa pouco, documento sumido não tem volta.
+    if (copiado && rota.admin && !gravou && !(err instanceof ErroDepoisDaGravacao)) {
+      await descartarArquivo(rota.admin, copiado.path);
+    }
     return respostaDoErro(err, rota);
   }
 }
