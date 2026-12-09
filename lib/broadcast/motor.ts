@@ -322,6 +322,8 @@ export async function rodarCampanha(
         .update({
           status: "falhou",
           erro: err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500),
+          // A reserva gravou a hora; a recusa não foi enviada, então não tem hora.
+          enviado_em: null,
           atualizado_em: new Date().toISOString(),
         })
         .eq("id", alvo.id);

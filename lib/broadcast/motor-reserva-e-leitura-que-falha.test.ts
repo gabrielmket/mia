@@ -281,6 +281,27 @@ describe("nenhuma leitura que falha conclui, pausa ou reenvia", () => {
     const linha = banco.tabelas.broadcast_recipients![0]!;
     expect(linha.status).toBe("falhou");
     expect(String(linha.erro)).toContain("131047");
+    expect(linha.enviado_em ?? null, "a recusa ficou com a hora de envio que a reserva gravou").toBeNull();
     expect(debitos(banco)).toHaveLength(0);
+  });
+
+  it("a Meta recusa e a escrita do falhou falha: a linha fica enviada, sem id e sem débito", async () => {
+    const { cliente, banco } = bancoQueFalha(naFila(1), { falhar: (op) => op === "marcar_falhou" });
+    const enviar = vi.fn(async (_input: { to: string }): Promise<string> => {
+      throw new Error("meta_131047: fora da janela");
+    });
+
+    const r = await rodarCampanha(cliente, CAMPANHA, { enviar, qualidade: async () => "GREEN" }, 50);
+
+    expect(enviar, "a linha voltou à fila e foi tentada de novo").toHaveBeenCalledTimes(1);
+    expect(r).toMatchObject({ enviadas: 0, falhas: 1, cobradoCents: 0, restam: 0 });
+    const linha = banco.tabelas.broadcast_recipients![0]!;
+    expect(linha.status).toBe("enviada");
+    expect(linha.external_id ?? null).toBeNull();
+    expect(debitos(banco)).toHaveLength(0);
+    expect(logger.error).toHaveBeenCalledWith(
+      "[broadcast] não consegui marcar a recusa da Meta",
+      expect.objectContaining({ broadcast_id: CAMPANHA.id, recipient_id: "destinatario-0" }),
+    );
   });
 });
