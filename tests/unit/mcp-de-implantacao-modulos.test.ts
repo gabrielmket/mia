@@ -199,10 +199,13 @@ describe("plataforma_liberar_modulo com liberar: false (Academia Alfa)", () => {
     e.vivas = [];
     const semNada = await liberar(banco(), "email_marketing", false);
     expect(semNada).toMatchObject({ ja_estava: true, aviso: expect.stringMatching(/continua ligado pelo plano/) });
+    expect(semNada.aviso).toMatch(/^Não havia liberação pela Time/);
+    expect(semNada.aviso).not.toMatch(/saiu/);
     e.vivas = [{ id: LIBERACAO }];
     const tirou = await liberar(banco(), "email_marketing", false);
     expect(tirou).not.toHaveProperty("ja_estava");
     expect(tirou.aviso).toMatch(/continua ligado pelo plano/);
+    expect(tirou.aviso).toMatch(/^A liberação pela Time saiu/);
   });
 
   it("erro do banco recusa", async () => {

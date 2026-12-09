@@ -634,7 +634,14 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
           liberado: false,
           ...(jaEstava ? { ja_estava: true } : {}),
           origem: "pela Time",
-          ...(doPlano ? { aviso: "A liberação pela Time saiu, mas o plano da empresa liga este módulo: ele continua ligado pelo plano." } : {}),
+          // FORK MIA (MIA-759): sem linha revogada, nada saiu; o aviso não diz que saiu.
+          ...(doPlano
+            ? {
+                aviso: jaEstava
+                  ? "Não havia liberação pela Time; o plano da empresa liga este módulo e ele continua ligado pelo plano."
+                  : "A liberação pela Time saiu, mas o plano da empresa liga este módulo: ele continua ligado pelo plano.",
+              }
+            : {}),
         };
       }
 
