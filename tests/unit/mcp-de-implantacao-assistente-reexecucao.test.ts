@@ -6,7 +6,10 @@
  *     ela virava o padrão e gravava por cima do que a empresa tinha);
  *   - repetir o mesmo pedido responde `desfecho: "ja_estava"`, não grava e não
  *     audita `assistente.configurado`;
- *   - os papéis são um conjunto: a ordem não conta.
+ *   - os papéis são um conjunto: a ordem não conta;
+ *   - (M7·b, MIA-778) com o "Me mostra como" no pedido, a leitura das trilhas
+ *     que falha recusa ANTES de gravar `mia_assistente_config`: nada fica
+ *     gravado sem `assistente.configurado`.
  *
  * Pelo servidor inteiro, contra o banco em memória, com dado fictício.
  * O "Me mostra como" (`definirMeMostraComo`) ainda regrava o igual sem auditar
@@ -113,6 +116,52 @@ describe("plataforma_configurar_assistente: reexecução e leitura que falha", (
     expect(c.banco.tabela("mia_assistente_config")).toEqual(antes);
     expect(escritasEm(c, "mia_assistente_config")).toEqual([]);
     expect(escritasEm(c, "mia_assistente_trilhas_config")).toEqual([]);
+    expect(configurados()).toEqual([]);
+    await mcp.fechar();
+  });
+
+  it("a leitura das trilhas falha com o \"Me mostra como\" no pedido: recusa antes de gravar a configuração, e nada é auditado", async () => {
+    const c = cenario();
+    comLinhaGravada(c);
+    const antes = structuredClone(c.banco.tabela("mia_assistente_config"));
+
+    // A leitura de `mia_assistente_trilhas_config` falha (tempo esgotado); toda
+    // escrita nela é contada. O resto do banco segue o cenário.
+    let escritasNasTrilhas = 0;
+    const leituraQueFalha = () => {
+      const q: Record<string, unknown> = {};
+      const encadear = () => q;
+      const escrever = async () => {
+        escritasNasTrilhas += 1;
+        return { data: null, error: null };
+      };
+      Object.assign(q, {
+        select: encadear,
+        eq: encadear,
+        maybeSingle: async () => ({ data: null, error: { message: "tempo esgotado" } }),
+        single: async () => ({ data: null, error: { message: "tempo esgotado" } }),
+        insert: escrever,
+        upsert: escrever,
+        update: escrever,
+        delete: escrever,
+      });
+      return q;
+    };
+    const real = c.cliente;
+    estado.cliente = { ...real, from: (nome: string) => (nome === "mia_assistente_trilhas_config" ? leituraQueFalha() : real.from(nome)) };
+
+    const mcp = await clienteMcp(criarServidorDePlataforma as never, OPERACOES);
+    // `ligado: false` muda a configuração (a gravada está ligada): antes da
+    // M7·b, o `upsert` dela saía antes da leitura das trilhas.
+    const r = await mcp.chamar("plataforma_configurar_assistente", { organization_id: ORG, ligado: false, me_mostra_como: true });
+    expect(r.erro).toBe(true);
+    expect(r.texto).toContain("não consegui ler a configuração das trilhas");
+    expect(r.texto).toContain("tempo esgotado");
+    expect(r.texto).toContain("Nada foi gravado");
+
+    expect(c.banco.tabela("mia_assistente_config")).toEqual(antes);
+    expect(escritasEm(c, "mia_assistente_config")).toEqual([]);
+    expect(escritasNasTrilhas).toBe(0);
     expect(configurados()).toEqual([]);
     await mcp.fechar();
   });
