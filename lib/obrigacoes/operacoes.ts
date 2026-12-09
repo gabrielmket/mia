@@ -66,7 +66,11 @@ export class ErroDeObrigacao extends Error {
  * aponta para o arquivo enviado; apagá-lo deixaria o item sem documento).
  */
 export class ErroDepoisDaGravacao extends Error {
-  constructor(readonly causa: unknown) {
+  constructor(
+    readonly causa: unknown,
+    /** O que a rota precisa para responder sucesso sem reler (D20, "Marcar feita"). */
+    readonly gravado?: { anterior: Obrigacao; proxima_em: Dia | null },
+  ) {
     super("A gravação aconteceu, mas a releitura do item falhou.", { cause: causa });
     this.name = "ErroDepoisDaGravacao";
   }
@@ -440,7 +444,12 @@ export async function marcarFeita(
     p_proposta: null,
   });
   if (error) traduzirErroDoCiclo(error);
-  return { item: await exigir(ctx, id), proxima_em: proxima };
+  // Daqui em diante o ciclo já fechou: a releitura que falha não é "não gravou".
+  try {
+    return { item: await exigir(ctx, id), proxima_em: proxima };
+  } catch (err) {
+    throw new ErroDepoisDaGravacao(err, { anterior: atual, proxima_em: proxima });
+  }
 }
 
 /**
