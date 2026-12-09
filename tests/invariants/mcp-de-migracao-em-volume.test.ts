@@ -321,12 +321,21 @@ function resumo(ferramenta: Ferramenta, rodada: Rodada) {
  *              1ª rodada   2ª rodada
  *   vínculos     1,065       0,070   (rodada 48005077046, igual no pg15 e no pg17)
  *
+ * Os contatos desceram na MIA-729: a leitura do lote traz a linha inteira de
+ * quem já está na base (e as notas, quando algum item tem observação), e ela
+ * vale até a primeira escrita que a toque (era achar o contato e reler a linha,
+ * por item). O que sobra na primeira rodada é a gravação: o contato, a nota, o
+ * dono e a auditoria.
+ *
+ *              1ª rodada   2ª rodada
+ *   contatos     1,749       0,090   (rodada 48188084343, igual no pg15 e no pg17)
+ *
  * Subiu uma ferramenta? Ache a ida nova no "por destino" do log antes de mexer
  * no teto.
  */
 const TETO_DE_IDAS_POR_ITEM: Record<Ferramenta, Record<Rodada, number>> = {
   empresas: { 1: 1.1, 2: 0.1 },
-  contatos: { 1: 1.9, 2: 0.2 },
+  contatos: { 1: 1.8, 2: 0.1 },
   vinculos: { 1: 1.1, 2: 0.1 },
   negocios: { 1: 6.7, 2: 0.2 },
 };
