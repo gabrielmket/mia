@@ -32,6 +32,7 @@ import { z } from "zod";
 
 import { audit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { desfechosParaAuditoria } from "./desfechos-na-auditoria";
 import { FERRAMENTAS, FERRAMENTA_POR_NOME } from "./ferramentas";
 // A lista de pessoas de uma importação não vai para a auditoria.
 import { argumentosParaAuditoria } from "./importacao/auditoria";
@@ -192,6 +193,28 @@ export function criarServidorDePlataforma(token: TokenDePlataforma, requestId: s
       // trilha de linhas sem decisão — que é como uma trilha deixa de ser
       // lida, e aí a escrita que importa se esconde no meio.
       if (escopo) {
+        // A AUDITORIA NUNCA MUDA A RESPOSTA DE UMA ESCRITA (MIA-772). A
+        // escrita já aconteceu: se a conta do desfecho falhar, a linha sai sem
+        // `resultado` e o agente recebe o que a escrita fez. Sem a guarda, o
+        // erro cairia no `catch` de baixo e o agente leria "falhou" de algo que
+        // gravou. A guarda fica aqui, e não dentro da função, porque a promessa
+        // é deste servidor: ela vale para qualquer falha da conta, inclusive
+        // uma que a função não previu, e a função segue pura. A mesma guarda
+        // vale para os argumentos (M9, dívida 33): se a redação ou o resumo
+        // lançar, a linha sai com `{ redacao_falhou: true }`, nunca com os
+        // argumentos crus (nas importações eles são a lista de pessoas).
+        let desfechos: ReturnType<typeof desfechosParaAuditoria> = null;
+        try {
+          desfechos = desfechosParaAuditoria(resultado);
+        } catch {
+          // Fica `null`: a linha sai com os argumentos e sem `resultado`.
+        }
+        let argumentos: unknown;
+        try {
+          argumentos = resumoParaAuditoria(argumentosParaAuditoria(ferramenta, args));
+        } catch {
+          argumentos = { redacao_falhou: true };
+        }
         void audit({
           action: "plataforma.mcp_executado",
           actorUserId: autorUserId,
@@ -214,8 +237,12 @@ export function criarServidorDePlataforma(token: TokenDePlataforma, requestId: s
             // redação (lista branca, só contagens), e é ela que vale
             // (`importacao/auditoria.ts`). O resumo vem DEPOIS, por cima do
             // que a redação deixou passar.
-            argumentos: resumoParaAuditoria(argumentosParaAuditoria(ferramenta, args)),
+            argumentos,
             duracao_ms: Date.now() - inicio,
+            // O DESFECHO, para separar a chamada que mudou da que achou tudo
+            // como estava: só a contagem dos `desfecho` da resposta e o
+            // `ja_estava` do topo, nada copiado dela (`desfechos-na-auditoria.ts`).
+            ...(desfechos ? { resultado: desfechos } : {}),
           },
         });
       }

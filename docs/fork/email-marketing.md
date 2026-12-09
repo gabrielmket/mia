@@ -254,6 +254,14 @@ rota na catraca, "A catraca do e-mail marketing (MIA-609)".
 cliente. Duas operações novas no token: `importar_consentimentos` e
 `criar_campanha_de_email`.
 
+As duas importações (`plataforma_importar_consentimentos` e
+`plataforma_importar_supressao`) respondem `desfecho` no topo, ao lado das
+contagens de sempre (MIA-772): `importou` quando gravou ao menos uma linha,
+`ja_estava` quando nada foi gravado porque já estava lá (repetir a mesma chamada
+dá isso) e `nao_importou` quando nada foi gravado nem já estava (toda linha
+recusada, sem contato ou descadastrada). A linha `plataforma.mcp_executado`
+delas leva esse desfecho em `resultado`. A rota da tela não muda.
+
 ## 12. Para quem mexe no código
 
 | peça | arquivo |

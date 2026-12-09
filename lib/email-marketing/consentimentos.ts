@@ -18,6 +18,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { audit } from "@/lib/audit";
+import { logger } from "@/lib/logger";
 
 import {
   comEmpresa,
@@ -176,7 +177,8 @@ export async function garantirVersoesDoTexto(
         saida.push({
           versao: v.versao,
           desfecho: "recusado",
-          motivo: "Esta versão foi arquivada e o código não volta. Crie outra, com outro código (ex.: v3).",
+          motivo:
+            "Esta versão foi arquivada e o código não volta. Crie outra, com outro código (ex.: v3).",
         });
       } else if (
         String(atual.texto).trim() === v.texto &&
@@ -312,12 +314,8 @@ export async function registrarAceite(
     registradoPor: p.registradoPor,
     porta: p.porta,
   });
-  const { error } = await db
-    .from("contacts")
-    .update({ consent })
-    .eq("organization_id", p.organizationId)
-    .eq("id", c.id);
-  if (error) throw new Error(`não consegui gravar o consentimento: ${error.message}`);
+  // D15: o registro vem ANTES do `consent`. Registro sem `consent` é só
+  // história a mais; contato liberado sem registro é aceite sem prova.
   const { error: erroRegistro } = await db.from("mia_email_consentimentos").insert({
     organization_id: p.organizationId,
     contact_id: c.id,
@@ -334,6 +332,12 @@ export async function registrarAceite(
   });
   if (erroRegistro)
     throw new Error(`não consegui gravar o registro do consentimento: ${erroRegistro.message}`);
+  const { error } = await db
+    .from("contacts")
+    .update({ consent })
+    .eq("organization_id", p.organizationId)
+    .eq("id", c.id);
+  if (error) throw new Error(`não consegui gravar o consentimento: ${error.message}`);
   void audit({
     action: "lgpd.consent_changed",
     actorUserId: p.registradoPor,
@@ -393,7 +397,9 @@ export async function registrarRecusa(
     .eq("organization_id", p.organizationId)
     .eq("id", c.id);
   if (error) throw new Error(`não consegui gravar a recusa: ${error.message}`);
-  await db.from("mia_email_consentimentos").insert({
+  // D15: a supressão e o `consent` já gravaram (a recusa vale). O registro que
+  // falha não desfaz nada, mas não fica mudo.
+  const { error: erroRegistro } = await db.from("mia_email_consentimentos").insert({
     organization_id: p.organizationId,
     contact_id: c.id,
     email_hash: hash,
@@ -404,6 +410,13 @@ export async function registrarRecusa(
     registrado_por: p.registradoPor,
     registrado_pelo: p.porta,
   });
+  if (erroRegistro) {
+    logger.error("[email-marketing] registro da recusa não gravado", {
+      organization_id: p.organizationId,
+      contact_id: c.id,
+      error: erroRegistro.message,
+    });
+  }
   void audit({
     action: "lgpd.consent_changed",
     actorUserId: p.registradoPor,
@@ -528,13 +541,11 @@ export async function importarAceites(
         registradoPor: entrada.registradoPor,
         porta: entrada.porta,
       });
-      const { error: e1 } = await db
-        .from("contacts")
-        .update({ consent })
-        .eq("organization_id", entrada.organizationId)
-        .eq("id", c.id);
-      if (e1) throw new Error(`consentimento da linha ${i + 1}: ${e1.message}`);
-      await db.from("mia_email_consentimentos").insert({
+      // D15: o registro vem ANTES do `consent`. Se o `consent` falhar e a
+      // planilha rodar de novo, o registro repetido é só história a mais. O
+      // contrário (contato liberado sem registro) é aceite sem prova, e a
+      // segunda rodada o contaria em `ja_estavam` sem nunca gravar o registro.
+      const { error: e0 } = await db.from("mia_email_consentimentos").insert({
         organization_id: entrada.organizationId,
         contact_id: c.id,
         email_hash: hash,
@@ -548,6 +559,13 @@ export async function importarAceites(
         registrado_por: entrada.registradoPor,
         registrado_pelo: entrada.porta,
       });
+      if (e0) throw new Error(`registro do aceite da linha ${i + 1}: ${e0.message}`);
+      const { error: e1 } = await db
+        .from("contacts")
+        .update({ consent })
+        .eq("organization_id", entrada.organizationId)
+        .eq("id", c.id);
+      if (e1) throw new Error(`consentimento da linha ${i + 1}: ${e1.message}`);
       r.gravadas += 1;
     }
   }

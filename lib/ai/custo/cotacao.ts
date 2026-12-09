@@ -14,9 +14,29 @@
  * margem. Mostrar só a de mercado faria o preço nascer 10% otimista.
  */
 
-/** Piso e teto de sanidade: protege contra resposta quebrada, não contra câmbio real. */
-const MIN = 0.5;
-const MAX = 100;
+/**
+ * Piso e teto de sanidade: protege contra resposta quebrada, não contra câmbio
+ * real. São os mesmos do CHECK `platform_fx_rates_valor_check` (0241): a origem e
+ * a correção à mão passam pela mesma faixa, e fora dela a recusa é nossa (422),
+ * não o erro do banco.
+ */
+export const PISO_DA_COTACAO = 0.5;
+export const TETO_DA_COTACAO = 100;
+
+/**
+ * A `fonte` de um dia corrigido à mão no painel de plataforma (Uso de IA, saldo
+ * do provedor). O cron grava a dele e nunca passa por cima de um dia com outra.
+ */
+export const FONTE_MANUAL = "manual";
+
+/**
+ * O dia da cotação, "AAAA-MM-DD" em UTC, como todo carimbo deste repo e como
+ * `llm_calls.created_at`. O cron e a correção à mão usam esta régua, e por isso
+ * os dois caem na mesma linha de `platform_fx_rates`.
+ */
+export function diaDaCotacao(instante: Date): string {
+  return instante.toISOString().slice(0, 10);
+}
 
 export interface CotacaoDoDia {
   dia: string;
@@ -37,7 +57,7 @@ export function lerCotacaoDaOrigem(payload: unknown): number | null {
   // o spread do cartão, e o número que decide margem é o EFETIVO, não este.
   const bruto = (bloco as Record<string, unknown>)["bid"];
   const valor = typeof bruto === "string" ? Number(bruto) : typeof bruto === "number" ? bruto : NaN;
-  if (!Number.isFinite(valor) || valor <= MIN || valor >= MAX) return null;
+  if (!Number.isFinite(valor) || valor <= PISO_DA_COTACAO || valor >= TETO_DA_COTACAO) return null;
   // Quatro casas: é o que a coluna guarda, e arredondar aqui evita que a mesma
   // cotação vire duas por causa de dízima.
   return Math.round(valor * 10_000) / 10_000;
