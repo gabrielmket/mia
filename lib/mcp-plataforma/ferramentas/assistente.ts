@@ -30,7 +30,7 @@ import { TIPOS_DE_PROPOSTA } from "@/lib/assistente/propostas/tipos";
 import { garantirConhecimento, TETO_DE_ITENS, TETO_DO_TEXTO } from "@/lib/assistente/conhecimento";
 import { PAPEIS_DO_ASSISTENTE, SITUACOES_DE_CHAMADO } from "@/lib/assistente/tipos";
 // FORK MIA (.93): o "Me mostra como" e as trilhas na leitura do assistente.
-import { definirMeMostraComo, resumoDasTrilhasDaEmpresa } from "@/lib/assistente/trilhas/progresso";
+import { definirMeMostraComo, lerConfigDasTrilhasParaGravar, resumoDasTrilhasDaEmpresa } from "@/lib/assistente/trilhas/progresso";
 import { audit } from "@/lib/audit";
 
 import { Recusa } from "../recusa";
@@ -158,6 +158,12 @@ export const FERRAMENTAS_DO_ASSISTENTE: readonly FerramentaDePlataforma[] = [
         depois.resumo_da_manha_padrao !== antes.resumoDaManhaPadrao ||
         !mesmoConjunto(depois.tipos_de_proposta, antes.tiposDePropostas) ||
         depois.pode_pedir !== antes.podePedir;
+      // FORK MIA (M7·b, MIA-778): com o "Me mostra como" no pedido, as trilhas
+      // são lidas ANTES de gravar `mia_assistente_config`. A leitura que falha
+      // lança aqui e nada é gravado; depois do `upsert`, a configuração ficaria
+      // gravada sem `assistente.configurado`.
+      const meMostraComoAntes =
+        typeof args.me_mostra_como === "boolean" ? (await lerConfigDasTrilhasParaGravar(c.admin, c.orgId)).meMostraComo : undefined;
       if (configMudou) {
         const { error } = await c.admin.from("mia_assistente_config").upsert(
           {
@@ -171,7 +177,12 @@ export const FERRAMENTAS_DO_ASSISTENTE: readonly FerramentaDePlataforma[] = [
         if (error) throw new Error(`não consegui gravar a configuração do assistente: ${error.message}`);
       }
       // FORK MIA (.93): o "Me mostra como" mora na configuração das trilhas (9090).
-      const meMostraComo = await definirMeMostraComo(c.admin, { organizationId: c.orgId, valor: args.me_mostra_como, autorUserId: c.autorUserId });
+      const meMostraComo = await definirMeMostraComo(c.admin, {
+        organizationId: c.orgId,
+        valor: args.me_mostra_como,
+        autorUserId: c.autorUserId,
+        antes: meMostraComoAntes,
+      });
       const mudou = configMudou || meMostraComo.antes !== meMostraComo.depois;
       if (mudou) {
         void audit({
