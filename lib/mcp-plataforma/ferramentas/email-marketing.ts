@@ -83,6 +83,24 @@ async function semRecusaCrua<T>(fazer: () => Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * O DESFECHO de uma importação (consentimentos e supressão), no topo da
+ * resposta, como as outras escritas do MCP: `importou` quando gravou ao menos
+ * uma linha; `ja_estava` quando nada foi gravado porque o que veio já estava lá;
+ * `nao_importou` quando nada foi gravado e nada já estava (toda linha recusada,
+ * sem contato ou descadastrada). Este último não é `ja_estava` de propósito:
+ * dizer "já estava" de um aceite que nunca entrou faria o agente seguir achando
+ * que a base está pronta. Com o desfecho, a linha `plataforma.mcp_executado`
+ * separa a importação que mudou a empresa da repetida (MIA-772, sobra da M5).
+ * As contagens da resposta não mudam, e a rota da tela não passa por aqui.
+ */
+export type DesfechoDaImportacao = "importou" | "ja_estava" | "nao_importou";
+
+export function desfechoDaImportacao(gravadas: number, jaEstavam: number): DesfechoDaImportacao {
+  if (gravadas > 0) return "importou";
+  return jaEstavam > 0 ? "ja_estava" : "nao_importou";
+}
+
 /** Os e-mails para os quais o TESTE do MCP pode ir: a equipe do cliente e quem criou o token. */
 async function enderecosDaEquipe(ctx: ContextoDaFerramenta, orgId: string): Promise<Set<string>> {
   const membros = await lerMembros(ctx.admin, orgId);
@@ -413,7 +431,9 @@ export const FERRAMENTAS_DE_EMAIL_MARKETING: readonly FerramentaDePlataforma[] =
       "Importa ACEITES de e-mail marketing de outra ferramenta, uma linha por pessoa: e-mail, data do aceite, ORIGEM (obrigatória: de onde veio), " +
       "versão do texto aceito e evidência. Grava o aceite no contato com aquele e-mail (contato que não existe não é criado) e um registro para " +
       "cada um. Quem está na lista de supressão continua fora (descadastro não volta por importação). " +
-      "ATENÇÃO: aceite importado LIBERA o envio para a pessoa; só importe aceite que a empresa consegue provar. O QUE NÃO FAZ: não cria contato e não manda e-mail.",
+      "ATENÇÃO: aceite importado LIBERA o envio para a pessoa; só importe aceite que a empresa consegue provar. " +
+      "Responde `desfecho`: importou (gravou ao menos um), ja_estava (nada novo; repetir a chamada dá isso) ou nao_importou (nenhum gravado nem já lá: veja `recusadas`). " +
+      "O QUE NÃO FAZ: não cria contato e não manda e-mail.",
     inputSchema: {
       organization_id: ORGANIZACAO,
       linhas: z
@@ -453,7 +473,7 @@ export const FERRAMENTAS_DE_EMAIL_MARKETING: readonly FerramentaDePlataforma[] =
         versao?: string | null;
         evidencia?: string | null;
       }>;
-      return semRecusaCrua(() =>
+      const r = await semRecusaCrua(() =>
         importarAceites(ctx.admin, {
           organizationId: org.id,
           linhas: linhas.map((l) => ({
@@ -469,6 +489,7 @@ export const FERRAMENTAS_DE_EMAIL_MARKETING: readonly FerramentaDePlataforma[] =
           requestId: ctx.requestId,
         }),
       );
+      return { desfecho: desfechoDaImportacao(r.gravadas, r.ja_estavam), ...r };
     },
   },
   {
@@ -476,6 +497,7 @@ export const FERRAMENTAS_DE_EMAIL_MARKETING: readonly FerramentaDePlataforma[] =
     description:
       'Importa a LISTA DE SUPRESSÃO da ferramenta anterior (descadastros, rejeições): cada endereço entra como "importada" e nunca mais recebe ' +
       'e-mail marketing desta empresa, mesmo com aceite. Só acrescenta (a lista não encolhe por aqui); o endereço repetido conta como "já estava". ' +
+      "Responde `desfecho`: importou, ja_estava (nada novo) ou nao_importou (nenhum endereço válido). " +
       "QUANDO USAR: antes da primeira campanha de quem já mandava e-mail por outra ferramenta. O QUE NÃO FAZ: não tira ninguém da lista (só a própria pessoa volta).",
     inputSchema: {
       organization_id: ORGANIZACAO,
@@ -499,7 +521,7 @@ export const FERRAMENTAS_DE_EMAIL_MARKETING: readonly FerramentaDePlataforma[] =
     operacao: "implantar_configuracao",
     handler: async (ctx, args) => {
       const { org } = await alvo(ctx, args);
-      return semRecusaCrua(() =>
+      const r = await semRecusaCrua(() =>
         importarSupressao(ctx.admin, {
           organizationId: org.id,
           enderecos: args.enderecos as string[],
@@ -507,6 +529,7 @@ export const FERRAMENTAS_DE_EMAIL_MARKETING: readonly FerramentaDePlataforma[] =
           criadoPor: ctx.autorUserId,
         }),
       );
+      return { desfecho: desfechoDaImportacao(r.acrescentadas, r.ja_estavam), ...r };
     },
   },
   {

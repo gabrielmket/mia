@@ -193,7 +193,19 @@ export function criarServidorDePlataforma(token: TokenDePlataforma, requestId: s
       // trilha de linhas sem decisão — que é como uma trilha deixa de ser
       // lida, e aí a escrita que importa se esconde no meio.
       if (escopo) {
-        const desfechos = desfechosParaAuditoria(resultado);
+        // A AUDITORIA NUNCA MUDA A RESPOSTA DE UMA ESCRITA (MIA-772). A
+        // escrita já aconteceu: se a conta do desfecho falhar, a linha sai sem
+        // `resultado` e o agente recebe o que a escrita fez. Sem a guarda, o
+        // erro cairia no `catch` de baixo e o agente leria "falhou" de algo que
+        // gravou. A guarda fica aqui, e não dentro da função, porque a promessa
+        // é deste servidor: ela vale para qualquer falha da conta, inclusive
+        // uma que a função não previu, e a função segue pura.
+        let desfechos: ReturnType<typeof desfechosParaAuditoria> = null;
+        try {
+          desfechos = desfechosParaAuditoria(resultado);
+        } catch {
+          // Fica `null`: a linha sai com os argumentos e sem `resultado`.
+        }
         void audit({
           action: "plataforma.mcp_executado",
           actorUserId: autorUserId,
