@@ -41,6 +41,18 @@ export const OPERACAO_RESPONDER_CHAMADOS = "responder_chamados";
 
 const PAPEL = z.enum(PAPEIS_DO_ASSISTENTE);
 
+/**
+ * FORK MIA (M6, MIA-767): duas listas são a mesma escolha quando têm os mesmos
+ * itens, em qualquer ordem. `null` (todos os tipos de proposta) só é igual a
+ * `null`.
+ */
+function mesmoConjunto(a: readonly string[] | null, b: readonly string[] | null): boolean {
+  if (a === null || b === null) return a === b;
+  const sa = new Set(a);
+  const sb = new Set(b);
+  return sa.size === sb.size && [...sa].every((item) => sb.has(item));
+}
+
 function inicioDoMes(agora: Date): string {
   return new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), 1)).toISOString();
 }
@@ -55,6 +67,7 @@ export const FERRAMENTAS_DO_ASSISTENTE: readonly FerramentaDePlataforma[] = [
       "Desde a .94, também os TIPOS DE PROPOSTA que o assistente prepara na empresa (`tipos_de_proposta`: as três do modelo e as nove do dia a dia; null volta a todos) " +
       "e se quem não aprova pode PEDIR a quem aprova com o cartão pronto (`pode_pedir`, padrão ligado). " +
       "Só o que vier no pedido muda; o resto continua. Pode ser chamada de novo sem efeito colateral. " +
+      'Repetir o mesmo pedido responde `desfecho: "ja_estava"` e não grava nem audita. Se a leitura da configuração falhar, nada é gravado. ' +
       "Desde a .93, `me_mostra_como` liga ou desliga a guia que destaca cada passo na tela (as trilhas; padrão ligado). " +
       "O QUE NÃO FAZ: não escreve a base própria (isso é plataforma_garantir_conhecimento_do_assistente), não muda o resumo de quem já escolheu o seu, " +
       "não liga nem desliga uma trilha só (isso é plataforma_configurar_trilhas) e não liga nada da lista do \"nunca\" (número, cobrança, convite, usuários, chaves, apagar, publicar, mensagem a cliente).",
@@ -108,11 +121,17 @@ export const FERRAMENTAS_DO_ASSISTENTE: readonly FerramentaDePlataforma[] = [
     operacao: "implantar_configuracao",
     handler: async (ctx, args) => {
       const { c } = await alvo(ctx, args);
-      const { data: atual } = await c.admin
+      const { data: atual, error: erroDaLeitura } = await c.admin
         .from("mia_assistente_config")
         .select(COLUNAS_DA_CONFIG)
         .eq("organization_id", c.orgId)
         .maybeSingle();
+      // FORK MIA (M6, MIA-767): leitura que falha NÃO vira o padrão. Seguir com
+      // o padrão gravaria por cima, em todo campo que não veio no pedido, o que
+      // a empresa tinha. Recusa antes de qualquer gravação.
+      if (erroDaLeitura) {
+        throw new Error(`não consegui ler a configuração do assistente: ${erroDaLeitura.message}. Nada foi gravado; chame de novo.`);
+      }
       const antes = configDaLinha(atual as Record<string, unknown> | null);
       const depois = {
         ligado: typeof args.ligado === "boolean" ? args.ligado : antes.ligado,
@@ -129,28 +148,44 @@ export const FERRAMENTAS_DO_ASSISTENTE: readonly FerramentaDePlataforma[] = [
               : antes.tiposDePropostas,
         pode_pedir: typeof args.pode_pedir === "boolean" ? args.pode_pedir : antes.podePedir,
       };
-      const { error } = await c.admin.from("mia_assistente_config").upsert(
-        {
-          organization_id: c.orgId,
-          ...depois,
-          updated_by: c.autorUserId,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "organization_id" },
-      );
-      if (error) throw new Error(`não consegui gravar a configuração do assistente: ${error.message}`);
+      // FORK MIA (M6, MIA-767): grava só o que mudou. Linha ausente é o padrão
+      // (o mesmo que `lerConfigDoAssistente` lê), então o pedido igual ao padrão
+      // numa empresa sem linha não cria a linha.
+      const configMudou =
+        depois.ligado !== antes.ligado ||
+        !mesmoConjunto(depois.papeis, antes.papeis) ||
+        depois.perguntas_por_pessoa_por_dia !== antes.perguntasPorPessoaPorDia ||
+        depois.resumo_da_manha_padrao !== antes.resumoDaManhaPadrao ||
+        !mesmoConjunto(depois.tipos_de_proposta, antes.tiposDePropostas) ||
+        depois.pode_pedir !== antes.podePedir;
+      if (configMudou) {
+        const { error } = await c.admin.from("mia_assistente_config").upsert(
+          {
+            organization_id: c.orgId,
+            ...depois,
+            updated_by: c.autorUserId,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "organization_id" },
+        );
+        if (error) throw new Error(`não consegui gravar a configuração do assistente: ${error.message}`);
+      }
       // FORK MIA (.93): o "Me mostra como" mora na configuração das trilhas (9090).
       const meMostraComo = await definirMeMostraComo(c.admin, { organizationId: c.orgId, valor: args.me_mostra_como, autorUserId: c.autorUserId });
-      void audit({
-        actorUserId: c.autorUserId,
-        action: "assistente.configurado",
-        organizationId: c.orgId,
-        resourceType: "mia_assistente_config",
-        resourceId: c.orgId,
-        requestId: c.requestId,
-        metadata: { ...depois, me_mostra_como: meMostraComo.depois, via: "mcp_plataforma" },
-      });
+      const mudou = configMudou || meMostraComo.antes !== meMostraComo.depois;
+      if (mudou) {
+        void audit({
+          actorUserId: c.autorUserId,
+          action: "assistente.configurado",
+          organizationId: c.orgId,
+          resourceType: "mia_assistente_config",
+          resourceId: c.orgId,
+          requestId: c.requestId,
+          metadata: { ...depois, me_mostra_como: meMostraComo.depois, via: "mcp_plataforma" },
+        });
+      }
       return {
+        desfecho: mudou ? "atualizou" : "ja_estava",
         configuracao: depois,
         antes: {
           ligado: antes.ligado,
