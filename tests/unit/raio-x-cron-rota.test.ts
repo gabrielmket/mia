@@ -78,8 +78,11 @@ beforeEach(() => {
 describe("a rota do cron do raio-X", () => {
   it("sem o segredo, 403, e o ciclo não roda", async () => {
     estado.autorizado = false;
-    for (const handler of [GET, POST]) {
-      const res = await handler(pedido("GET"));
+    for (const [handler, metodo] of [
+      [GET, "GET"],
+      [POST, "POST"],
+    ] as const) {
+      const res = await handler(pedido(metodo));
       expect(res.status).toBe(403);
     }
     expect(estado.chamadas).toBe(0);
