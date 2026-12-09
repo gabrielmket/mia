@@ -20,6 +20,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { audit } from "@/lib/audit";
+import { logger } from "@/lib/logger";
 
 import { lerConfiguracao, lerEmpresa, type EmpresaDoEmail } from "./banco";
 import { consentComAceite, consentComRecusa, recusouMarketing } from "./consentimento";
@@ -200,24 +201,30 @@ export async function descadastrar(
     }
   }
   if (q.contactId && (!antes || opcoes.tambemWhatsapp)) {
-    const { data } = await db
+    // D15: a leitura que falha não pode virar `consent` vazio. A recusa do
+    // WhatsApp e o histórico do aceite moram no mesmo objeto, e gravar por cima
+    // de `{}` apaga os dois. A supressão (acima) já entrou: sair da lista nunca
+    // depende desta leitura.
+    const { data, error: erroLeitura } = await db
       .from("contacts")
       .select("consent")
       .eq("organization_id", q.empresa.id)
       .eq("id", q.contactId)
       .maybeSingle();
+    if (erroLeitura) throw new Error(`não consegui ler o contato: ${erroLeitura.message}`);
     const consent = consentComRecusa((data as { consent?: unknown } | null)?.consent, {
       quando: new Date().toISOString(),
       porta: "pagina_de_preferencias",
       registradoPor: null,
       tambemWhatsapp: opcoes.tambemWhatsapp,
     });
-    await db
+    const { error: erroConsent } = await db
       .from("contacts")
       .update({ consent })
       .eq("organization_id", q.empresa.id)
       .eq("id", q.contactId);
-    await db.from("mia_email_consentimentos").insert({
+    if (erroConsent) throw new Error(`não consegui gravar a recusa: ${erroConsent.message}`);
+    const { error: erroRegistro } = await db.from("mia_email_consentimentos").insert({
       organization_id: q.empresa.id,
       contact_id: q.contactId,
       email_hash: q.emailHash,
@@ -227,6 +234,13 @@ export async function descadastrar(
       aceitou_medicao: false,
       registrado_pelo: "pagina_de_preferencias",
     });
+    if (erroRegistro) {
+      logger.error("[email-marketing] registro da recusa não gravado", {
+        organization_id: q.empresa.id,
+        contact_id: q.contactId,
+        error: erroRegistro.message,
+      });
+    }
   }
   if (!antes || opcoes.tambemWhatsapp) {
     void audit({
@@ -255,14 +269,18 @@ export async function voltarAReceberPeloTitular(
   if (q.teste || !q.emailHash || !q.email) return { voltou: false };
   const s = await supressaoDoEmail(db, q.empresa.id, q.emailHash);
   if (s?.motivo === "rejeicao") return { voltou: false };
-  if (s) await voltarAReceber(db, q.empresa.id, q.emailHash);
   if (q.contactId) {
-    const { data } = await db
+    // D15: tudo do contato grava ANTES de a supressão sair, e a leitura que
+    // falha para tudo. Ela não pode virar `consent` vazio: a recusa de
+    // marketing do WhatsApp (`consent.marketing.declined_at`) mora no mesmo
+    // objeto, e quem volta a querer e-mail não voltou a querer WhatsApp.
+    const { data, error: erroLeitura } = await db
       .from("contacts")
       .select("consent")
       .eq("organization_id", q.empresa.id)
       .eq("id", q.contactId)
       .maybeSingle();
+    if (erroLeitura) throw new Error(`não consegui ler o contato: ${erroLeitura.message}`);
     const atual = (data as { consent?: unknown } | null)?.consent;
     const agora = new Date().toISOString();
     const consent = consentComAceite(atual, {
@@ -274,12 +292,8 @@ export async function voltarAReceberPeloTitular(
       registradoPor: null,
       porta: "pagina_de_preferencias",
     });
-    await db
-      .from("contacts")
-      .update({ consent })
-      .eq("organization_id", q.empresa.id)
-      .eq("id", q.contactId);
-    await db.from("mia_email_consentimentos").insert({
+    // O registro antes do `consent`: contato liberado sem registro é aceite sem prova.
+    const { error: erroRegistro } = await db.from("mia_email_consentimentos").insert({
       organization_id: q.empresa.id,
       contact_id: q.contactId,
       email_hash: q.emailHash,
@@ -292,7 +306,17 @@ export async function voltarAReceberPeloTitular(
       evidencia: "A própria pessoa, pelo link de um e-mail recebido",
       registrado_pelo: "pagina_de_preferencias",
     });
+    if (erroRegistro)
+      throw new Error(`não consegui gravar o registro do consentimento: ${erroRegistro.message}`);
+    const { error: erroConsent } = await db
+      .from("contacts")
+      .update({ consent })
+      .eq("organization_id", q.empresa.id)
+      .eq("id", q.contactId);
+    if (erroConsent) throw new Error(`não consegui gravar o consentimento: ${erroConsent.message}`);
   }
+  // A supressão sai por último: se algo acima falhou, a pessoa continua fora.
+  if (s) await voltarAReceber(db, q.empresa.id, q.emailHash);
   void audit({
     action: "email_marketing.reinscricao",
     organizationId: q.empresa.id,
