@@ -14,7 +14,10 @@ import { resolveMetaCreds } from "./credentials";
  * conectado e verde na tela.
  *
  * O fallback para o ambiente continua, e é o que mantém de pé a instalação de
- * número único que nunca conectou pela tela.
+ * número único que nunca conectou pela tela. Ele vale só para "não há linha".
+ * Quando o banco não responde, a função LANÇA: `null` quer dizer "sem canal", e
+ * quem chama pausa a campanha ou responde "Nenhum canal oficial conectado." —
+ * com o canal verde na tela (D22).
  *
  * ── Por que ela CRIA o client em vez de receber um ──────────────────────────
  *
@@ -57,10 +60,15 @@ export async function credenciaisDaOrg(
       .order("created_at", { ascending: true })
       .limit(1);
 
-  const { data } = await queryTolerantToMissingArchived(
+  const { data, error } = await queryTolerantToMissingArchived(
     () => base().is(ARCHIVED_AT, null).maybeSingle(),
     () => base().maybeSingle(),
   );
+  // A leitura que falha lança ANTES de olhar o ambiente: o ambiente é outra
+  // conta, e cair nele mandaria o modelo, a mídia ou o disparo da empresa por ela.
+  if (error) {
+    throw new Error(`não consegui ler o canal oficial da organização: ${error.message}`);
+  }
 
   const wabaId = (data?.meta_waba_id as string | null) ?? process.env.META_WABA_ID ?? "";
   const phoneNumberId =
