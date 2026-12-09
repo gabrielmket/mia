@@ -129,6 +129,9 @@ entra na fila de remoção do upstream (`storage_redaction_queue`).
 O arquivo enviado só é apagado quando a gravação não aconteceu; depois de gravar, o
 arquivo fica, mesmo se a resposta falhar.
 
+"Marcar feita" que gravou responde sucesso mesmo se a releitura falhar, porque repetir
+fecharia o ciclo seguinte.
+
 ## 6. O agente de IA propõe, a pessoa confirma
 
 O agente do WhatsApp ganhou duas capacidades, no pacote **Reter**:
