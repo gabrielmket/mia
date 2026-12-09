@@ -59,8 +59,9 @@ import {
   sincronizarSaudeDaConexao,
 } from "@/lib/channels/health";
 import { restartsEsgotados } from "@/lib/channels/starting-preso";
-// FORK MIA (MIA-648): o "não recebe" do número por QR, pelo atraso das entradas.
+// FORK MIA (MIA-648, MIA-814): o "não recebe" do número por QR, pelo atraso e pelo silêncio das entradas.
 import { completarComAEntrada } from "@/lib/channels/entrada-atrasada";
+import { medirSilencio } from "@/lib/channels/entrada-calada";
 import { normalizarIdioma, type Idioma } from "@/lib/i18n/idiomas";
 import { ehNomeDeSessaoE2E } from "@/lib/channels/sessoes-e2e";
 import { logger } from "@/lib/logger";
@@ -226,6 +227,8 @@ async function handle(req: NextRequest): Promise<Response> {
       // (`sent_at` contra `created_at`). Aqui, e não na entrada, porque o
       // `motivoParaGravar` abaixo limparia a cada rodada um defeito que a
       // sonda não confirmasse. Régua e porquê em `lib/channels/entrada-atrasada.ts`.
+      // E o número que PAROU de receber (MIA-814): `medirSilencio`, passado
+      // daqui porque lê módulo de servidor (`lib/channels/entrada-calada.ts`).
       const saude = await completarComAEntrada(
         admin,
         s,
@@ -233,6 +236,8 @@ async function handle(req: NextRequest): Promise<Response> {
           organizationId: s.organization_id,
           sessionRef,
         }),
+        Date.now(),
+        medirSilencio,
       );
       verificadas++;
 

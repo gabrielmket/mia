@@ -220,13 +220,17 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (tabela: string) => {
       const cadeia: Record<string, unknown> = {};
-      for (const m of ["select", "is", "eq", "gte", "order"]) cadeia[m] = () => cadeia;
+      // `not`, `lte` e o `event_log`: a régua do silêncio (MIA-814) lê também.
+      for (const m of ["select", "is", "eq", "not", "gte", "lte", "order"]) cadeia[m] = () => cadeia;
       cadeia.update = (patch: Record<string, unknown>) => {
         updates.push({ tabela, patch });
         return cadeia;
       };
       cadeia.upsert = async () => ({ data: null, error: null });
-      cadeia.limit = async () => ({ data: tabela === "messages" ? entradas : sessoes, error: null });
+      cadeia.limit = async () => ({
+        data: tabela === "messages" ? entradas : tabela === "event_log" ? [] : sessoes,
+        error: null,
+      });
       cadeia.maybeSingle = async () => ({ data: tabela === "organizations" ? { locale: "pt-BR" } : null, error: null });
       return cadeia;
     },
@@ -302,6 +306,31 @@ describe("a rota do vigia (channel-health) com o número por QR", () => {
     entradas = [];
     expect(await rodar()).toBe(200);
     expect(motivosGravados()).toEqual([]);
+  });
+
+  it("⭐ (MIA-814) número em dia pelo atraso, mas calado 10 h úteis fora do normal: grava o mesmo motivo", async () => {
+    // Relógio parado numa quarta às 18h de São Paulo: as horas úteis dependem da hora.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const agora = Date.parse("2026-12-09T18:00:00-03:00");
+      vi.setSystemTime(agora);
+      sessoes = [sessaoPorQr()];
+      // Uma entrada em dia a cada 40 min, das 8h às 19h40, nos dias úteis até hoje às 8h.
+      entradas = [];
+      for (let t = agora - min(10 * 60); t >= agora - 14 * 24 * 3_600_000; t -= min(40)) {
+        const local = new Date(t - 3 * 3_600_000);
+        const h = local.getUTCHours();
+        if (local.getUTCDay() !== 0 && h >= 8 && h < 20) {
+          entradas.push({ sent_at: new Date(t - 5_000).toISOString(), created_at: new Date(t).toISOString() });
+        }
+      }
+      expect(await rodar()).toBe(200);
+      expect(motivosGravados()).toEqual([DETALHE_NAO_RECEBE]);
+      const [, , saude] = sincronizou.mock.calls[0]!;
+      expect(saude).toMatchObject({ status: "WORKING", detail: DETALHE_NAO_RECEBE, entradaAtrasada: true });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("o número volta a receber em dia: o vigia limpa o motivo que ele gravou", async () => {
