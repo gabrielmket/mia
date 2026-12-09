@@ -23,7 +23,13 @@ import { audit } from "@/lib/audit";
 import { logger } from "@/lib/logger";
 
 import { lerConfiguracao, lerEmpresa, type EmpresaDoEmail } from "./banco";
-import { consentComAceite, consentComRecusa, recusouMarketing } from "./consentimento";
+import {
+  consentComAceite,
+  consentComRecusa,
+  consentimentoVigente,
+  lerConsentimentoDeEmail,
+  recusouMarketing,
+} from "./consentimento";
 import {
   comEmpresa,
   TEXTO_PADRAO_DO_CONSENTIMENTO,
@@ -200,7 +206,8 @@ export async function descadastrar(
         .is("descadastrado_em", null);
     }
   }
-  if (q.contactId && (!antes || opcoes.tambemWhatsapp)) {
+  let recusaGravada = false;
+  if (q.contactId) {
     // D15: a leitura que falha não pode virar `consent` vazio. A recusa do
     // WhatsApp e o histórico do aceite moram no mesmo objeto, e gravar por cima
     // de `{}` apaga os dois. A supressão (acima) já entrou: sair da lista nunca
@@ -212,37 +219,44 @@ export async function descadastrar(
       .eq("id", q.contactId)
       .maybeSingle();
     if (erroLeitura) throw new Error(`não consegui ler o contato: ${erroLeitura.message}`);
-    const consent = consentComRecusa((data as { consent?: unknown } | null)?.consent, {
-      quando: new Date().toISOString(),
-      porta: "pagina_de_preferencias",
-      registradoPor: null,
-      tambemWhatsapp: opcoes.tambemWhatsapp,
-    });
-    const { error: erroConsent } = await db
-      .from("contacts")
-      .update({ consent })
-      .eq("organization_id", q.empresa.id)
-      .eq("id", q.contactId);
-    if (erroConsent) throw new Error(`não consegui gravar a recusa: ${erroConsent.message}`);
-    const { error: erroRegistro } = await db.from("mia_email_consentimentos").insert({
-      organization_id: q.empresa.id,
-      contact_id: q.contactId,
-      email_hash: q.emailHash,
-      tipo: "recusa",
-      ocorrido_em: new Date().toISOString(),
-      origem: deOnde,
-      aceitou_medicao: false,
-      registrado_pelo: "pagina_de_preferencias",
-    });
-    if (erroRegistro) {
-      logger.error("[email-marketing] registro da recusa não gravado", {
+    const atual = (data as { consent?: unknown } | null)?.consent;
+    // D16: a supressão que já existe não prova a recusa. Se a leitura falhou
+    // no primeiro clique, a supressão entrou e o `consent` não; a repetição
+    // (do provedor ou da pessoa) grava a recusa que falta, uma vez só.
+    if (!antes || opcoes.tambemWhatsapp || !recusaDeEmailVigente(atual)) {
+      recusaGravada = true;
+      const consent = consentComRecusa(atual, {
+        quando: new Date().toISOString(),
+        porta: "pagina_de_preferencias",
+        registradoPor: null,
+        tambemWhatsapp: opcoes.tambemWhatsapp,
+      });
+      const { error: erroConsent } = await db
+        .from("contacts")
+        .update({ consent })
+        .eq("organization_id", q.empresa.id)
+        .eq("id", q.contactId);
+      if (erroConsent) throw new Error(`não consegui gravar a recusa: ${erroConsent.message}`);
+      const { error: erroRegistro } = await db.from("mia_email_consentimentos").insert({
         organization_id: q.empresa.id,
         contact_id: q.contactId,
-        error: erroRegistro.message,
+        email_hash: q.emailHash,
+        tipo: "recusa",
+        ocorrido_em: new Date().toISOString(),
+        origem: deOnde,
+        aceitou_medicao: false,
+        registrado_pelo: "pagina_de_preferencias",
       });
+      if (erroRegistro) {
+        logger.error("[email-marketing] registro da recusa não gravado", {
+          organization_id: q.empresa.id,
+          contact_id: q.contactId,
+          error: erroRegistro.message,
+        });
+      }
     }
   }
-  if (!antes || opcoes.tambemWhatsapp) {
+  if (!antes || opcoes.tambemWhatsapp || recusaGravada) {
     void audit({
       action: "email_marketing.descadastro",
       organizationId: q.empresa.id,
@@ -256,6 +270,11 @@ export async function descadastrar(
     });
   }
   return { saiu: true, jaTinhaSaido: !!antes };
+}
+
+/** Há recusa de e-mail no `consent`, sem aceite depois dela? */
+function recusaDeEmailVigente(consent: unknown): boolean {
+  return !!lerConsentimentoDeEmail(consent)?.declined_at && !consentimentoVigente(consent);
 }
 
 /**

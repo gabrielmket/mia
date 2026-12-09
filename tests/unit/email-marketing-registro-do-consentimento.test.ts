@@ -11,6 +11,10 @@
  *   página               a leitura do contato que falha para tudo antes de
  *                        qualquer gravação: a recusa de marketing do WhatsApp
  *                        (`consent.marketing.declined_at`) nunca some por isso
+ *   um clique (D16)      a leitura que falha no primeiro clique deixa a
+ *                        supressão sem a recusa no `consent`; a repetição grava
+ *                        a recusa e o registro uma vez só (antes, parava porque
+ *                        a supressão já existia e a prova nunca entrava)
  *
  * A falha vem de um envoltório no próprio teste (o da M6): `from(tabela)`
  * devolve `{ data: null, error }` na operação escolhida. Nenhum dado de gente
@@ -37,6 +41,9 @@ vi.mock("@/lib/auth/rate-limit", () => ({ authRateLimited: vi.fn(async () => fal
 
 const preferenciasRota =
   await import("@/app/api/v1/webhooks/email-marketing/preferencias/[token]/route");
+const descadastroRota =
+  await import("@/app/api/v1/webhooks/email-marketing/descadastro/[token]/route");
+const { audit } = await import("@/lib/audit");
 const { importarAceites, registrarAceite, registrarRecusa } =
   await import("@/lib/email-marketing/consentimentos");
 const { descadastrar, resolverQuemRecebe, voltarAReceberPeloTitular } =
@@ -231,6 +238,7 @@ async function quemRecebe(b: Banco) {
 
 beforeEach(() => {
   vi.mocked(logger.error).mockClear();
+  vi.mocked(audit).mockClear();
 });
 
 describe("importação de aceites: o registro grava antes do contato liberado", () => {
@@ -436,5 +444,81 @@ describe("pela rota da página de preferências", () => {
     expect(voltouPeloBanco(b)).toBe(0);
     expect(supressoes(b)).toHaveLength(1);
     expect(consentDoContato(b)).toEqual(CONSENT_COM_RECUSA_DO_WHATSAPP);
+  });
+});
+
+describe("descadastro de um clique: a repetição grava a recusa que faltou (D16)", () => {
+  const umClique = () =>
+    descadastroRota.POST(new NextRequest(`https://app.exemplo.invalid/x`, { method: "POST" }), {
+      params: Promise.resolve({ token: tokenDoDestinatario() }),
+    });
+  const recusasRegistradas = (b: Banco) => registros(b).filter((r) => r.tipo === "recusa");
+  const descadastrosAuditados = () =>
+    vi
+      .mocked(audit)
+      .mock.calls.filter(
+        (c) => (c[0] as { action?: string }).action === "email_marketing.descadastro",
+      );
+
+  it("⭐ a leitura falha no primeiro clique: 500 com a supressão; a repetição grava a recusa e o registro, e a terceira não duplica", async () => {
+    const b = montar({ consent: CONSENT_COM_ACEITE });
+    const f = comFalha(b, { tabela: "contacts", op: "select" });
+    estado.cliente = f.cliente;
+
+    const primeiro = await umClique();
+    expect(primeiro.status).toBe(500);
+    expect(supressoes(b)).toHaveLength(1);
+    expect(consentDoContato(b)).toEqual(CONSENT_COM_ACEITE);
+    expect(recusasRegistradas(b)).toHaveLength(0);
+
+    estado.cliente = b.cliente;
+    const segundo = await umClique();
+    expect(segundo.status).toBe(200);
+    const consent = consentDoContato(b);
+    expect(lerConsentimentoDeEmail(consent)?.declined_at).toBeTruthy();
+    expect(consentimentoVigente(consent)).toBe(false);
+    // O aceite antigo fica, para a história; o WhatsApp não muda pelo um clique.
+    expect(lerConsentimentoDeEmail(consent)?.granted_at).toBe(
+      CONSENT_COM_ACEITE.email_marketing.granted_at,
+    );
+    expect(recusouMarketing(consent)).toBe(false);
+    expect(recusasRegistradas(b)).toHaveLength(1);
+    expect(supressoes(b)).toHaveLength(1);
+    expect(descadastrosAuditados()).toHaveLength(1);
+
+    const terceiro = await umClique();
+    expect(terceiro.status).toBe(200);
+    expect(consentDoContato(b)).toEqual(consent);
+    expect(recusasRegistradas(b)).toHaveLength(1);
+    expect(descadastrosAuditados()).toHaveLength(1);
+  });
+
+  it("o primeiro clique gravou tudo: a repetição não grava a recusa de novo nem audita", async () => {
+    const b = montar({ consent: CONSENT_COM_ACEITE });
+
+    expect((await umClique()).status).toBe(200);
+    const consent = consentDoContato(b);
+    expect(lerConsentimentoDeEmail(consent)?.declined_at).toBeTruthy();
+    expect(recusasRegistradas(b)).toHaveLength(1);
+    const escritasDoPrimeiro = b.escritas.length;
+
+    expect((await umClique()).status).toBe(200);
+    expect(consentDoContato(b)).toEqual(consent);
+    expect(recusasRegistradas(b)).toHaveLength(1);
+    expect(supressoes(b)).toHaveLength(1);
+    expect(b.escritas).toHaveLength(escritasDoPrimeiro);
+    expect(descadastrosAuditados()).toHaveLength(1);
+  });
+
+  it("a supressão e a recusa já estavam: o clique não escreve nada", async () => {
+    const b = montar({
+      consent: CONSENT_COM_RECUSA_DO_WHATSAPP,
+      supressao: [supressaoDeDescadastro()],
+    });
+
+    expect((await umClique()).status).toBe(200);
+    expect(b.escritas).toEqual([]);
+    expect(consentDoContato(b)).toEqual(CONSENT_COM_RECUSA_DO_WHATSAPP);
+    expect(descadastrosAuditados()).toHaveLength(0);
   });
 });
