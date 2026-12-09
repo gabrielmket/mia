@@ -199,12 +199,21 @@ export function criarServidorDePlataforma(token: TokenDePlataforma, requestId: s
         // erro cairia no `catch` de baixo e o agente leria "falhou" de algo que
         // gravou. A guarda fica aqui, e não dentro da função, porque a promessa
         // é deste servidor: ela vale para qualquer falha da conta, inclusive
-        // uma que a função não previu, e a função segue pura.
+        // uma que a função não previu, e a função segue pura. A mesma guarda
+        // vale para os argumentos (M9, dívida 33): se a redação ou o resumo
+        // lançar, a linha sai com `{ redacao_falhou: true }`, nunca com os
+        // argumentos crus (nas importações eles são a lista de pessoas).
         let desfechos: ReturnType<typeof desfechosParaAuditoria> = null;
         try {
           desfechos = desfechosParaAuditoria(resultado);
         } catch {
           // Fica `null`: a linha sai com os argumentos e sem `resultado`.
+        }
+        let argumentos: unknown;
+        try {
+          argumentos = resumoParaAuditoria(argumentosParaAuditoria(ferramenta, args));
+        } catch {
+          argumentos = { redacao_falhou: true };
         }
         void audit({
           action: "plataforma.mcp_executado",
@@ -228,7 +237,7 @@ export function criarServidorDePlataforma(token: TokenDePlataforma, requestId: s
             // redação (lista branca, só contagens), e é ela que vale
             // (`importacao/auditoria.ts`). O resumo vem DEPOIS, por cima do
             // que a redação deixou passar.
-            argumentos: resumoParaAuditoria(argumentosParaAuditoria(ferramenta, args)),
+            argumentos,
             duracao_ms: Date.now() - inicio,
             // O DESFECHO, para separar a chamada que mudou da que achou tudo
             // como estava: só a contagem dos `desfecho` da resposta e o
