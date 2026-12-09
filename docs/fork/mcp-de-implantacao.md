@@ -24,7 +24,9 @@ Três regras valem para todas as ferramentas:
   salvo quando um parâmetro pede isso com todas as letras.
 
 O ator de cada escrita é **quem criou o token**. A auditoria guarda a pessoa, o
-token, a ferramenta e os argumentos (`plataforma.mcp_executado`).
+token, a ferramenta e os argumentos (`plataforma.mcp_executado`) e, desde a M5, a
+contagem dos desfechos que a ferramenta respondeu (`resultado.desfechos`), para
+separar a chamada que mudou da que achou tudo como estava.
 
 O id do token de plataforma vai sempre na `metadata` (`token_id` na linha
 `plataforma.mcp_executado`, `token_de_plataforma_id` nas linhas de domínio dos planos e

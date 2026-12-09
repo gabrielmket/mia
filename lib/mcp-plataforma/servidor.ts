@@ -32,6 +32,7 @@ import { z } from "zod";
 
 import { audit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { desfechosParaAuditoria } from "./desfechos-na-auditoria";
 import { FERRAMENTAS, FERRAMENTA_POR_NOME } from "./ferramentas";
 // A lista de pessoas de uma importação não vai para a auditoria.
 import { argumentosParaAuditoria } from "./importacao/auditoria";
@@ -192,6 +193,7 @@ export function criarServidorDePlataforma(token: TokenDePlataforma, requestId: s
       // trilha de linhas sem decisão — que é como uma trilha deixa de ser
       // lida, e aí a escrita que importa se esconde no meio.
       if (escopo) {
+        const desfechos = desfechosParaAuditoria(resultado);
         void audit({
           action: "plataforma.mcp_executado",
           actorUserId: autorUserId,
@@ -216,6 +218,10 @@ export function criarServidorDePlataforma(token: TokenDePlataforma, requestId: s
             // que a redação deixou passar.
             argumentos: resumoParaAuditoria(argumentosParaAuditoria(ferramenta, args)),
             duracao_ms: Date.now() - inicio,
+            // O DESFECHO, para separar a chamada que mudou da que achou tudo
+            // como estava: só a contagem dos `desfecho` da resposta e o
+            // `ja_estava` do topo, nada copiado dela (`desfechos-na-auditoria.ts`).
+            ...(desfechos ? { resultado: desfechos } : {}),
           },
         });
       }
