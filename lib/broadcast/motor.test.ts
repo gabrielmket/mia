@@ -23,6 +23,8 @@ interface EstadoDoBanco {
   pendentes: Array<{ id: string; phone_e164: string; valores: Record<string, string> }>;
   lancamentos: Array<Record<string, unknown>>;
   atualizacoes: Array<{ id: string; patch: Record<string, unknown> }>;
+  /** O que cada passo fez, na ordem: `reserva:r0`, `envia:…`, `completa:r0`, `debita:r0`. */
+  eventos: string[];
   /** Simula o índice único da 0244: (org, ref_kind, ref_id) não repete. */
   cobrados: Set<string>;
 }
@@ -59,6 +61,7 @@ function bancoFalso(estado: EstadoDoBanco): SupabaseClient {
             if (estado.cobrados.has(chave)) return { error: { code: "23505", message: "dup" } };
             estado.cobrados.add(chave);
             estado.lancamentos.push(linha);
+            estado.eventos.push(`debita:${String(linha.ref_id)}`);
             return { error: null };
           },
         };
@@ -86,12 +89,30 @@ function bancoFalso(estado: EstadoDoBanco): SupabaseClient {
               }),
             };
           },
+          // Dois caminhos do `update`:
+          //   · a RESERVA, `.eq("id").eq("status", "pendente").select().maybeSingle()`,
+          //     que só passa a linha que ainda está pendente e a devolve;
+          //   · o de completar (ou marcar `falhou`), `.eq("id")` aguardado.
           update: (patch: Record<string, unknown>) => ({
-            eq: async (_c: string, id: string) => {
-              estado.atualizacoes.push({ id, patch });
-              estado.pendentes = estado.pendentes.filter((p) => p.id !== id);
-              return { error: null };
-            },
+            eq: (_c: string, id: string) => ({
+              eq: (_c2: string, status: string) => ({
+                select: () => ({
+                  maybeSingle: async () => {
+                    const linha = estado.pendentes.find((p) => p.id === id);
+                    if (status !== "pendente" || !linha) return { data: null, error: null };
+                    estado.pendentes = estado.pendentes.filter((p) => p.id !== id);
+                    estado.eventos.push(`reserva:${id}`);
+                    return { data: { id }, error: null };
+                  },
+                }),
+              }),
+              then: (resolver: (r: unknown) => unknown, rejeitar?: (e: unknown) => unknown) => {
+                estado.atualizacoes.push({ id, patch });
+                estado.pendentes = estado.pendentes.filter((p) => p.id !== id);
+                if ("external_id" in patch) estado.eventos.push(`completa:${id}`);
+                return Promise.resolve({ error: null }).then(resolver, rejeitar);
+              },
+            }),
           }),
         };
       }
@@ -124,14 +145,18 @@ function estadoCom(qtd: number, creditoCents: number): EstadoDoBanco {
       ? [{ tipo: "credito", amount_cents: creditoCents, ref_kind: "recarga_manual", ref_id: null }]
       : [],
     atualizacoes: [],
+    eventos: [],
     cobrados: new Set(),
   };
 }
 
 describe("o motor cobra o que a Meta aceitou", () => {
-  it("envia, marca e debita — nessa ordem", async () => {
+  it("reserva, envia, completa e debita — nessa ordem", async () => {
     const estado = estadoCom(2, 10_000);
-    const enviar = vi.fn(async () => "wamid.1");
+    const enviar = vi.fn(async (input: { to: string }) => {
+      estado.eventos.push(`envia:${input.to}`);
+      return "wamid.1";
+    });
     const r = await rodarCampanha(bancoFalso(estado), campanha(12), {
       enviar,
       qualidade: async () => "GREEN",
@@ -145,6 +170,19 @@ describe("o motor cobra o que a Meta aceitou", () => {
       debitos[0]!.ref_id,
       "o débito aponta para a LINHA do destinatário — é o que permite a retentativa saber que já cobrou",
     ).toBe("r0");
+    expect(
+      estado.eventos,
+      "a linha é reservada ANTES de enviar: sem isso, a marca que falha ou a rodada em paralelo mandam em dobro",
+    ).toEqual([
+      "reserva:r0",
+      "envia:5531999990000",
+      "completa:r0",
+      "debita:r0",
+      "reserva:r1",
+      "envia:5531999990001",
+      "completa:r1",
+      "debita:r1",
+    ]);
   });
 
   it("os valores do destinatário mandam sobre os da campanha", async () => {
