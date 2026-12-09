@@ -276,16 +276,21 @@ export async function conferirObjetivo(
  * valor, lê por `lerConfigDasTrilhasParaGravar` (a leitura que falha lança e
  * nada é gravado) e não grava o igual. Grava só a coluna dele: as trilhas
  * desligadas e a recomendada (de `plataforma_configurar_trilhas`) ficam como estão.
+ *
+ * FORK MIA (M7·b, MIA-778): `antes` é o valor que quem chama já leu por
+ * `lerConfigDasTrilhasParaGravar`. `plataforma_configurar_assistente` lê ANTES
+ * de gravar `mia_assistente_config`: se a leitura das trilhas falha, nada fica
+ * gravado sem auditoria. Sem `antes`, lê aqui, como antes.
  */
 export async function definirMeMostraComo(
   db: Pick<SupabaseClient, "from">,
-  entrada: { organizationId: string; valor: unknown; autorUserId: string },
+  entrada: { organizationId: string; valor: unknown; autorUserId: string; antes?: boolean },
 ): Promise<{ antes: boolean; depois: boolean }> {
   if (typeof entrada.valor !== "boolean") {
     const antes = (await lerConfigDasTrilhas(db, entrada.organizationId)).meMostraComo;
     return { antes, depois: antes };
   }
-  const antes = (await lerConfigDasTrilhasParaGravar(db, entrada.organizationId)).meMostraComo;
+  const antes = entrada.antes ?? (await lerConfigDasTrilhasParaGravar(db, entrada.organizationId)).meMostraComo;
   if (antes === entrada.valor) return { antes, depois: antes };
   const { error } = await db.from("mia_assistente_trilhas_config").upsert(
     {
