@@ -144,12 +144,16 @@ export interface SessaoParaMedir {
  * A régua do silêncio (`medirSilencio`, em `./entrada-calada.ts`), do jeito que
  * esta sonda a usa: `calado` acusa, `sem_medida` não acusa nem solta, o resto
  * deixa a saúde como veio. Tipo estrutural, para não importar aquele módulo.
+ * A união dos veredictos fica aqui: uma grafia errada não passa no tsc, e
+ * `medirSilencio` só cabe neste tipo se devolver um destes.
  */
+export type VeredictoDoSilencio = "calado" | "normal" | "sem_normal" | "fora" | "sem_medida";
+
 export type MedirSilencio = (
   admin: SupabaseClient,
   sessao: SessaoParaMedir,
   agoraMs: number,
-) => Promise<{ veredicto: string }>;
+) => Promise<{ veredicto: VeredictoDoSilencio }>;
 
 /**
  * Completa o que a sonda do transporte disse com o que o banco mostra.
@@ -203,7 +207,7 @@ export async function completarComAEntrada(
   // existem. Uma entrada em dia solta (o silêncio recomeça nela); uma atrasada
   // depois da acusação segue acusando pela régua de cima (`jaAcusado`).
   if (!medirSilencio) return saude;
-  let silencio: { veredicto: string };
+  let silencio: { veredicto: VeredictoDoSilencio };
   try {
     silencio = await medirSilencio(admin, sessao, agoraMs);
   } catch {

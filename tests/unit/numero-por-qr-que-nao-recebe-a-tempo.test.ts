@@ -274,7 +274,10 @@ const motivosGravados = () =>
   updates.filter((u) => u.tabela === "channel_sessions" && "status_reason" in u.patch).map((u) => u.patch.status_reason);
 
 describe("a rota do vigia (channel-health) com o número por QR", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    // O contexto da empresa fica guardado 4 min (MIA-814): cada caso começa sem ele.
+    const { esquecerContextosDasEmpresas } = await import("@/lib/channels/entrada-calada");
+    esquecerContextosDasEmpresas();
     vi.clearAllMocks();
     sessoes = [];
     entradas = [];
