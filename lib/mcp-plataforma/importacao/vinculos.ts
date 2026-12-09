@@ -46,7 +46,9 @@ import {
   pareceUuid,
   registrarImportacao,
   requestIdDe,
+  semCorte,
   texto,
+  type RespostaDaFatia,
 } from "./base";
 import { redigirLote } from "./auditoria";
 import {
@@ -333,37 +335,11 @@ function semRepetir(valores: Iterable<string>): string[] {
  *
  * Se a leitura do lote falhar, a chamada inteira segue item a item, como antes.
  * Fatia que volta no teto de linhas do PostgREST conta como falha
- * (`LINHAS_POR_RESPOSTA_DO_POSTGREST`).
+ * (`LINHAS_POR_RESPOSTA_DO_POSTGREST`, em `base.ts`).
  *
  * O que ela não cobre, como a busca por item também não cobria: outro caminho
  * gravar na mesma pessoa enquanto a chamada roda.
  */
-/**
- * O teto de linhas por resposta do PostgREST: `max_rows = 1000` em
- * `supabase/config.toml`. Passou dele, a resposta vem CORTADA, sem erro e sem
- * aviso, e `buscaEmLotes` não pagina. Uma fatia que volta com tantas linhas
- * pode ter perdido algumas, e uma linha perdida aqui é pior que uma leitura que
- * falha: o vínculo que existe e não veio vira "vínculo novo", e a gravação
- * passa por cima do cargo, do setor e do papel que "completar" preservaria. O
- * caso é a pessoa com vínculo em muitas empresas (o contador, o sócio de várias),
- * numa fatia de 100 pessoas. Por isso a fatia no teto conta como leitura que
- * falhou, e a chamada segue item a item, que lê uma linha por consulta.
- */
-const LINHAS_POR_RESPOSTA_DO_POSTGREST = 1000;
-
-type RespostaDaFatia<T> = { data: T[] | null; error: { message: string } | null };
-
-/** A consulta de uma fatia, que devolve erro quando a resposta chega no teto do PostgREST. */
-function semCorte<T>(consulta: (lote: string[]) => PromiseLike<RespostaDaFatia<T>>) {
-  return async (lote: string[]): Promise<RespostaDaFatia<T>> => {
-    const r = await consulta(lote);
-    if (!r.error && (r.data?.length ?? 0) >= LINHAS_POR_RESPOSTA_DO_POSTGREST) {
-      return { data: null, error: { message: `a fatia voltou com ${r.data!.length} linhas, no teto do PostgREST` } };
-    }
-    return r;
-  };
-}
-
 class LeituraDoLote implements Leitor {
   private readonly contatosSujos = new Set<string>();
   private readonly pessoasSujas = new Set<string>();
