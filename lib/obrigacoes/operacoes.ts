@@ -59,6 +59,19 @@ export class ErroDeObrigacao extends Error {
   }
 }
 
+/**
+ * A gravação já aconteceu e um passo DEPOIS dela falhou (a releitura do item).
+ * Não estende `ErroDeObrigacao` de propósito: a rota responde o texto genérico
+ * de hoje, e quem chama não pode tratar isto como "não gravou" (o banco já
+ * aponta para o arquivo enviado; apagá-lo deixaria o item sem documento).
+ */
+export class ErroDepoisDaGravacao extends Error {
+  constructor(readonly causa: unknown) {
+    super("A gravação aconteceu, mas a releitura do item falhou.", { cause: causa });
+    this.name = "ErroDepoisDaGravacao";
+  }
+}
+
 export interface ContextoDaOperacao {
   db: Db;
   org: string;
@@ -393,7 +406,12 @@ export async function receberObrigacao(
     p_proposta: entrada.proposta_id ?? null,
   });
   if (error) traduzirErroDoCiclo(error);
-  return { item: await exigir(ctx, id), renovou };
+  // Daqui em diante o ciclo já fechou: uma releitura que falha não é "não gravou".
+  try {
+    return { item: await exigir(ctx, id), renovou };
+  } catch (err) {
+    throw new ErroDepoisDaGravacao(err);
+  }
 }
 
 /** Marcar a atividade como feita: o próximo ciclo nasce sozinho. */
