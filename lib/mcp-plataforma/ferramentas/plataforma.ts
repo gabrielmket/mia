@@ -33,7 +33,7 @@ import { lerModulosOpcionaisDaEmpresa } from "@/lib/implantacao/modulos-da-empre
 import type { FerramentaDePlataforma } from "../tipos";
 // FORK MIA (.90): a jornada de assinatura (docs/fork/jornada-de-assinatura.md).
 import { moduloLigado } from "@/lib/instalacao/modulos";
-import { MODULO_QUE_EXIGE_A_INSTALACAO } from "@/lib/planos-mia/catalogo";
+import { MODULO_QUE_EXIGE_A_INSTALACAO, ROTULO_DO_MODULO_DO_PLANO } from "@/lib/planos-mia/catalogo";
 import { lerDetalheDaEmpresa } from "@/lib/planos-mia/empresas-do-cadastro";
 import { lerPlanosComModulos } from "@/lib/planos-mia/leitura";
 import { modulosPeloPlano } from "@/lib/planos-mia/modulos";
@@ -348,16 +348,32 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
     name: "plataforma_listar_modulos",
     description:
       "Os módulos que se vendem separado, com o que cada um destrava. Use para " +
-      "saber a chave antes de liberar.",
+      "saber a chave antes de liberar. " +
+      // FORK MIA (MIA-759): a lista traz toda chave que plataforma_liberar_modulo aceita.
+      "`crm_b2b` (Vendas B2B) vem marcado com `exige_o_modulo_da_instalacao`: só vale com o módulo da instalação ligado (Admin › Sistema) " +
+      "e para a empresa num plano sem ele, como plataforma_liberar_modulo avisa.",
     inputSchema: {},
     operacao: null,
+    // FORK MIA (MIA-759): o catálogo, sem ler o banco. A recusa da chave
+    // desconhecida em plataforma_liberar_modulo manda olhar esta lista, e
+    // `crm_b2b` faltava nela: o agente que seguia a recusa não achava a chave.
+    // Se o módulo da instalação está desligado, o aviso sai ao liberar.
     handler: async () => ({
-      modulos: MODULOS.map((m) => ({
-        chave: m.chave,
-        rotulo: m.rotulo,
-        descricao: m.descricao,
-        telas: m.telas,
-      })),
+      modulos: [
+        ...MODULOS.map((m) => ({
+          chave: m.chave,
+          rotulo: m.rotulo,
+          descricao: m.descricao,
+          telas: m.telas,
+        })),
+        {
+          chave: MODULO_QUE_EXIGE_A_INSTALACAO,
+          rotulo: ROTULO_DO_MODULO_DO_PLANO[MODULO_QUE_EXIGE_A_INSTALACAO].rotulo,
+          descricao: ROTULO_DO_MODULO_DO_PLANO[MODULO_QUE_EXIGE_A_INSTALACAO].descricao,
+          telas: [] as string[],
+          exige_o_modulo_da_instalacao: true,
+        },
+      ],
     }),
   },
 
@@ -569,7 +585,9 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
       // FORK MIA (.90): a origem "pela Time" e o módulo que o plano também liga.
       "A liberação daqui é a origem \"pela Time\": fica mesmo quando a empresa troca de plano. Se o plano da empresa já liga o mesmo módulo, a resposta " +
       "avisa. `crm_b2b` (Vendas B2B) também se libera aqui: vale para a empresa que está num plano sem ele (com a cobrança ligada); para a isenta, quem " +
-      "decide é o módulo da instalação.",
+      "decide é o módulo da instalação. " +
+      // FORK MIA (MIA-759): tirar sem efeito diz que já estava.
+      "Tirar o que não estava liberado pela Time responde `ja_estava: true` e não grava nada.",
     inputSchema: {
       organization_id: z.string().uuid(),
       modulo: z.string().trim().min(1).max(60).describe("A chave do módulo."),
@@ -595,20 +613,35 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
         // responderia "nunca teve" a quem for perguntar por que a tela sumiu,
         // que é outra história, e a errada. Só alcança a liberação VIVA (o
         // índice único é parcial; revogadas podem se repetir).
-        const { error } = await admin
+        // FORK MIA (MIA-759): `.select("id")` devolve as linhas revogadas.
+        // Nenhuma quer dizer que não havia liberação viva pela Time, e quem
+        // chamou precisa saber disso (o lado de liberar já diz `ja_estava`):
+        // o agente que repete a implantação não distinguia "tirei" de "nunca
+        // esteve aqui". O UPDATE sem linha não grava nada.
+        const { data: tiradas, error } = await admin
           .from("mia_modulos_contratados")
           .update({ revoked_at: new Date().toISOString(), revoked_by: autorUserId })
           .eq("organization_id", orgId)
           .eq("modulo", chave)
-          .is("revoked_at", null);
+          .is("revoked_at", null)
+          .select("id");
         if (error) throw new Error(`não consegui tirar o módulo: ${error.message}`);
+        const jaEstava = Array.isArray(tiradas) && tiradas.length === 0;
         // FORK MIA (.90): o plano pode continuar ligando o mesmo módulo.
         const doPlano = (await modulosPeloPlano(admin, orgId)).some((m) => m === chave);
         return {
           modulo: chave,
           liberado: false,
+          ...(jaEstava ? { ja_estava: true } : {}),
           origem: "pela Time",
-          ...(doPlano ? { aviso: "A liberação pela Time saiu, mas o plano da empresa liga este módulo: ele continua ligado pelo plano." } : {}),
+          // FORK MIA (MIA-759): sem linha revogada, nada saiu; o aviso não diz que saiu.
+          ...(doPlano
+            ? {
+                aviso: jaEstava
+                  ? "Não havia liberação pela Time; o plano da empresa liga este módulo e ele continua ligado pelo plano."
+                  : "A liberação pela Time saiu, mas o plano da empresa liga este módulo: ele continua ligado pelo plano.",
+              }
+            : {}),
         };
       }
 
