@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { estornar } from "@/lib/broadcast/motor";
+import { estornar, lerDebitoDaMensagem } from "@/lib/broadcast/motor";
 import { desfechoDaMeta, proximoDesfecho, type StatusDoDestinatario } from "@/lib/broadcast/desfecho";
 import { logger } from "@/lib/logger";
 
@@ -146,14 +146,7 @@ export async function estornarSeCobrada(
   // Cortesia (preço zero) nunca gera débito: não há o que conferir nem limpar.
   if (input.precoCents <= 0) return "sem_debito";
 
-  const { data: debito, error: erroDoDebito } = await db
-    .from("tenant_wallet_ledger")
-    .select("id, amount_cents")
-    .eq("organization_id", input.organizationId)
-    .eq("ref_kind", "broadcast_message")
-    .eq("ref_id", input.recipientId)
-    .eq("tipo", "debito")
-    .maybeSingle();
+  const { data: debito, error: erroDoDebito } = await lerDebitoDaMensagem(db, input);
   if (erroDoDebito) {
     logger.error("[broadcast] não consegui conferir o débito antes do estorno", {
       recipient_id: input.recipientId,
