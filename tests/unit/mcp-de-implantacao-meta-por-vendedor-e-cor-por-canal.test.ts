@@ -19,7 +19,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { cenarioDaImplantacao, clienteMcp, AUTOR, ORG, OUTRA_ORG, TODAS_AS_OPERACOES } from "@/tests/helpers/implantacao-em-memoria";
 import type { Linha } from "@/tests/helpers/banco-em-memoria";
@@ -196,6 +196,46 @@ describe("a meta de vendas por vendedor (9410) · plataforma_configurar_empresa,
     expect(metas(c)[0]).toMatchObject({ periodo: `${mes}-01` });
     const v = await ok(c, "plataforma_ver_configuracao", { secoes: ["metas"] });
     expect(v.dados.metas).toMatchObject({ mes, por_vendedor: [expect.objectContaining({ alvo: 5 })] });
+  });
+
+  describe("MIA-650: o fuso gravado torto (de antes da régua) não derruba o mês corrente", () => {
+    // 31/10 às 23h30 em Brasília, já 01/11 em UTC.
+    const VIRADA = new Date("2026-11-01T02:30:00Z");
+
+    async function comFusoTorto() {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(VIRADA);
+      const c = await preparar();
+      c.tabela("organizations").find((o) => o.id === ORG)!.timezone = "America/Sao Paolo";
+      return c;
+    }
+
+    afterEach(() => vi.useRealTimers());
+
+    it("⭐ a leitura das metas sem `mes` lê o mês de Brasília", async () => {
+      const c = await comFusoTorto();
+      const v = await ok(c, "plataforma_ver_configuracao", { secoes: ["metas"] });
+      expect(v.dados.metas).toMatchObject({ mes: "2026-10" });
+    });
+
+    it("⭐ `metas_por_vendedor` sem `fuso` recebe a recusa que pede o fuso, e nada é gravado", async () => {
+      const c = await comFusoTorto();
+      const texto = await recusa(c, "plataforma_configurar_empresa", {
+        metas_por_vendedor: [{ vendedor: "ana@exemplo.invalid", indicador: "vendas_ganhas", alvo: 5 }],
+      });
+      expect(texto).toMatch(/fuso gravado na empresa não é um fuso horário válido/);
+      expect(texto).not.toMatch(/Invalid time zone/i);
+      expect(metas(c)).toEqual([]);
+    });
+
+    it("com `fuso` junto, grava no mês do fuso pedido", async () => {
+      const c = await comFusoTorto();
+      await ok(c, "plataforma_configurar_empresa", {
+        fuso: "America/Sao_Paulo",
+        metas_por_vendedor: [{ vendedor: "ana@exemplo.invalid", indicador: "vendas_ganhas", alvo: 5 }],
+      });
+      expect(metas(c)[0]).toMatchObject({ periodo: "2026-10-01" });
+    });
   });
 
   it("RECUSA QUE ENSINA: nome de duas pessoas é ambíguo (o e-mail resolve), e nada é gravado", async () => {

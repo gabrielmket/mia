@@ -137,6 +137,10 @@ um índice que cubra o `dormente`, o nosso vira duplicado e pode sair (com o ok 
 A 9179 (MIA-461) pôs `idx_mia_messages_ultima_saida` sob a nossa `fn_mia_sinais_do_cartao` (a última saída
 de cada contato do quadro, `docs/fork/cartoes-e-fichas.md`): se a função ou o predicado mudar, o índice tem
 de acompanhar, e o invariante dela fica vermelho antes.
+A 9183 (MIA-649, dívida 33) pôs `idx_mia_api_tokens_hash_todos` (inteiro, em `token_hash`) sob a busca do token
+de API de `lib/mcp/auth.ts`, que não filtra `revoked_at` para poder dizer "revogado" e por isso não usa o parcial
+`idx_api_tokens_hash` do upstream: se o upstream passar a filtrar `revoked_at is null` ou criar um índice inteiro em
+`token_hash`, o invariante dela fica vermelho e o nosso pode sair (com o ok do Gabriel, regra 2).
 
 ```bash
 git diff --stat upstream/main vB -- supabase/baseline.sql supabase/migrations   # vazio se vB é o upstream puro
@@ -146,6 +150,7 @@ npx vitest run tests/unit/schema-mia-estende-nunca-redefine.test.ts tests/unit/c
 npx vitest run tests/unit/schema-mia-antes-do-upstream.test.ts   # o trecho da 9163 existe e roda antes do baseline.sql
 pnpm test:db tests/invariants/piso-ocioso-usa-os-indices.test.ts   # o portão do piso ocioso usa os índices da 9177
 pnpm test:db tests/invariants/sinais-do-cartao-usa-o-indice.test.ts   # os sinais do cartão: mesmas linhas da 9046 e o índice da 9179
+pnpm test:db tests/invariants/busca-do-token-de-api-usa-o-indice.test.ts   # a busca do token de API usa o índice da 9183
 ```
 
 ### R4. LGPD: anonimização e exportação cobrem as tabelas nossas
@@ -778,6 +783,7 @@ acrescenta, anonimização, débito por lote).
 3. `npx vitest run tests/unit/email-marketing-regras.test.ts tests/unit/email-marketing-rotas-publicas.test.ts`.
 4. Se o upstream mexeu em `lib/email/` (roteador, SMTP, Resend): `lib/email/ses.ts` não pode depender do que ele mudou.
 5. MCP (lê só): `plataforma_ver_email_marketing`, `plataforma_ver_campanhas_de_email`.
+6. Desde a MIA-609 o POST de `email-marketing/textos` grava pela `salvarVersaoDoTexto` de `lib/email-marketing/consentimentos.ts`, a mesma de `plataforma_garantir_textos_de_consentimento`; a classe de cada rota `email-marketing/*` está em `lib/mcp-plataforma/cobertura-das-rotas.ts`.
 
 **Riscos.** Tópicos de assunto ainda não existem. A imagem do bloco vai para o bucket privado
 `email-marketing-imagens`; imagem apagada da campanha não sai do bucket.
@@ -910,6 +916,23 @@ funções copiadas do upstream: o dono do contato, a distribuição do número e
 Desde a MIA-309, a operação `definir_teto_de_ia` (`plataforma_definir_teto_de_ia`, em
 `lib/mcp-plataforma/ferramentas/teto-de-ia.ts`): o teto de IA de uma empresa (`ai_budgets`), com a regra
 de `lib/ai/budget/mudanca-do-teto.ts`, a mesma que a rota `/api/v1/ai/budget` do upstream agora chama.
+Desde a MIA-607, a agenda da empresa (`lib/implantacao/agenda-da-empresa.ts`): os endereços salvos
+(`plataforma_garantir_enderecos_da_agenda`) e os dias fora da rotina, o feriado da empresa inclusive
+(`plataforma_garantir_dias_fora_da_rotina`), e as 25 rotas `agenda/*` com classe na catraca
+(`lib/mcp-plataforma/cobertura-das-rotas.ts`). Os prazos da agenda só se leem: a gravação exige sessão com
+MFA (`fn_agenda_settings`) e fica na tela (MIA-610).
+Desde a MIA-609, as versões do texto de consentimento do e-mail marketing
+(`plataforma_garantir_textos_de_consentimento`, pela mesma `salvarVersaoDoTexto` da rota
+`email-marketing/textos`, em `lib/email-marketing/consentimentos.ts`) e as 21 rotas do e-mail marketing
+(`email-marketing/*`, `campaigns/[id]/[acao]` e `campaign-suppressions/[id]`) com classe na catraca. O MCP
+continua sem disparar: confirmar, pausar, retomar e cancelar são do cliente, na tela.
+Desde a MIA-613, as 13 rotas da comanda, dos lançamentos, da fidelidade e dos honorários com classe na
+catraca, todas `dia_a_dia`, sem ferramenta nova: o MCP não abre, não finaliza, não estorna, não fatura,
+não lança e não paga. A cerca `tests/unit/mcp-nao-mexe-no-dinheiro-do-cliente.test.ts` segura isso.
+Desde a MIA-616, as 10 rotas que sobravam sem decisão (prévias, arquivo binário, agenda do celular,
+números de voz e cadências) com classe na catraca: 8 ficam na tela, com o motivo, e `cadencias` e
+`cadencias/configuracao` são `pendente` da MIA-20. Nenhuma ferramenta nova. As outras três da tarefa
+(`ai/knowledge/busca`, `ai/voz/preview` e `settings/sons`) ficaram com a classe do #258 e do #259.
 
 **Pontos de encaixe.** As **seis rotas do upstream** de onde a lógica foi tirada para uma função
 compartilhada, e as rotas espelhadas (seção 5): a cerca dos espelhos guarda a impressão de cada uma e
@@ -924,10 +947,10 @@ oferece `provedor` nem `modelo` (MIA-115). Desde a MIA-309, `app/api/v1/ai/budge
 `lib/ai/budget/mudanca-do-teto.ts`, que o MCP também usa; a rota só lê, chama a regra, grava e audita. A conferência de sobreposição entre o MCP de agentes da
 empresa e o nosso está em `mcp-de-implantacao.md`, "O MCP de agentes da empresa e o MCP de plataforma".
 
-**Protege.** `tests/unit/mcp-de-implantacao-ferramentas.test.ts`, `mcp-de-implantacao-espelhos.test.ts`, `mcp-de-implantacao-operacoes.test.ts`, `mcp-de-implantacao-ponta-a-ponta.test.ts`, `mcp-de-plataforma-escopo.test.ts`, `distribuicao-do-numero-pela-plataforma.test.ts`, `dono-do-contato-pela-plataforma.test.ts`, `avisos-da-equipe-pela-plataforma.test.ts` e `mcp-de-implantacao-avisos-da-equipe.test.ts` (MIA-469: a 9180, a ferramenta e a leitura com o telefone só no final), `mcp-de-implantacao-servidores-mcp-do-agente.test.ts` (os servidores MCP por agente, 9095), `mcp-de-implantacao-teto-de-ia.test.ts` (MIA-309: o teto pela regra do PATCH, a reexecução, as recusas e a operação própria; com `tests/unit/api-orcamento-de-ia.test.ts`, a rota do upstream depois da extração) e a família `mcp-de-implantacao-novidades-do-upstream-*.test.ts`. A trava da IA no token do MCP de agentes do upstream: o `describe` "edição pelo token do MCP" de `tests/unit/trava-da-ia-portas.test.ts` (chama o `edicao.ts` direto com ator de token, cada caso com o controle da plataforma, mais o esquema do rascunho; MIA-115/MIA-116).
+**Protege.** `tests/unit/mcp-de-implantacao-ferramentas.test.ts`, `mcp-de-implantacao-espelhos.test.ts`, `mcp-de-implantacao-operacoes.test.ts`, `mcp-de-implantacao-ponta-a-ponta.test.ts`, `mcp-de-plataforma-escopo.test.ts`, `distribuicao-do-numero-pela-plataforma.test.ts`, `dono-do-contato-pela-plataforma.test.ts`, `avisos-da-equipe-pela-plataforma.test.ts`, `mcp-de-implantacao-agenda-da-empresa.test.ts` (MIA-607) e `mcp-de-implantacao-avisos-da-equipe.test.ts` (MIA-469: a 9180, a ferramenta e a leitura com o telefone só no final), `mcp-de-implantacao-servidores-mcp-do-agente.test.ts` (os servidores MCP por agente, 9095), `mcp-de-implantacao-financeiro-proposta-obrigacao-agenda.test.ts` (MIA-539: o catálogo financeiro, ver e ajustar o modelo de proposta, tirar o tipo de obrigação e o título da agenda), `mcp-de-implantacao-duplicar-memoria-raio-x-incidente.test.ts` (MIA-546: duplicar agente, ajustar anotação da memória, ajustar raio-X e dar baixa em incidente), `mcp-de-implantacao-campanhas-de-whatsapp.test.ts` (MIA-547: o rascunho de campanha de WhatsApp, os textos salvos, a lista de exclusão e a prévia, com a porta do módulo `disparador`), `mcp-de-implantacao-broadcast-e-apresentacao.test.ts` (MIA-552: o rascunho do Broadcast oficial, com a porta do módulo `disparador`, e a apresentação do produto pela IA), `mcp-de-implantacao-teto-de-ia.test.ts` (MIA-309: o teto pela regra do PATCH, a reexecução, as recusas e a operação própria; com `tests/unit/api-orcamento-de-ia.test.ts`, a rota do upstream depois da extração), `mcp-de-implantacao-pessoas-planilha-art15-interface.test.ts` (MIA-553: a planilha da tela Importações, a pessoa pelo contato, as alíneas do art. 15 e o menu da pessoa), `mcp-de-implantacao-cold-call.test.ts` (MIA-562: o funil de cold call e o roteiro pelo espelho da rota, a reexecução, as duas recusas do módulo e a leitura em `plataforma_ver_funis`) e a família `mcp-de-implantacao-novidades-do-upstream-*.test.ts`. A trava da IA no token do MCP de agentes do upstream: o `describe` "edição pelo token do MCP" de `tests/unit/trava-da-ia-portas.test.ts` (chama o `edicao.ts` direto com ator de token, cada caso com o controle da plataforma, mais o esquema do rascunho; MIA-115/MIA-116).
 
 **Conferir.**
-1. `npx vitest run tests/unit/mcp-de-implantacao-espelhos.test.ts` (vermelho = o upstream mudou uma rota espelhada: releia o espelho e regrave a impressão).
+1. `npx vitest run tests/unit/mcp-de-implantacao-espelhos.test.ts` (vermelho = o upstream mudou uma rota espelhada: releia o espelho e regrave a impressão) Desde a MIA-607 a cerca guarda também `agenda/enderecos` e `agenda/excecoes`: vermelho nelas = releia `lib/implantacao/agenda-da-empresa.ts`.
 2. `npx vitest run tests/unit/mcp-de-implantacao-ferramentas.test.ts tests/unit/mcp-de-plataforma-escopo.test.ts`.
 3. Função nova do upstream na faixa fundida: existe `mcp-de-implantacao-novidades-do-upstream-<versão>.test.ts` para ela? (R5)
 4. MCP (lê só, na demonstração): `plataforma_ver_catalogo`, `plataforma_ver_implantacao`, `plataforma_ver_configuracao`.
@@ -998,7 +1021,8 @@ empresa parada), `app/app/layout.tsx`, `app/onboarding/layout.tsx`, `app/onboard
 (.99) `lib/lgpd/export-collector.ts` (`exportarDadosDeCobrancaDaEmpresa`, que chama `copiaDosDadosDeCobranca` em `export-collector-mia.ts`).
 
 **Protege.** `tests/unit/pagamento-no-inicio.test.ts`, `pagamento-inicial-servico.test.ts`,
-`pagamento-inicial-cartao-rota.test.ts`, `pagamento-inicial-fim-do-teste.test.ts`, `dados-fiscais-regras.test.ts`,
+`pagamento-inicial-cartao-rota.test.ts`, `pagamento-inicial-rotas.test.ts` (a guarda e as decisões das rotas e o CPF ou CNPJ que não muda depois do primeiro pagamento, MIA-664),
+`pagamento-inicial-fim-do-teste.test.ts`, `dados-fiscais-regras.test.ts`,
 `asaas-da-mia.test.ts`, `cartao-fora-dos-registros.test.ts`, `lgpd-dados-de-cobranca-da-empresa.test.ts`,
 `lgpd-empresa-redigida-exporta.test.ts`; invariante `tests/invariants/pagamento-no-inicio.test.ts`.
 
@@ -1308,7 +1332,20 @@ resto do sistema continua funcionando.
 **O que faz.** No fim de cada rodada, o vigia dos números (`channel-health`, a cada 5 min) regrava a linha dele
 em `mia_batimentos_de_cron`, e a `/api/v1/health` responde `vigia_dos_canais: { ultima_rodada_em, em_dia }`
 (menos de 15 min), sem mudar o `status`. É o sinal de que o vigia passou, que a rodada estável não dava
-(MIA-152). **Migrations** 9168. **Mora em** `lib/cron/batimento.ts`.
+(MIA-152). Desde a MIA-648 a sonda também acusa o número por QR "conectado" que recebe tudo atrasado (3 ou mais
+entradas em 48 h, todas com mais de 30 min entre `sent_at` e `created_at`) com o motivo `numero_nao_recebe_mensagens`
+do canal oficial, e o `session.status` ignora evento mais velho que o último aplicado e só carimba
+`last_status_change_at` quando o status muda. **Migrations** 9168, 9182. **Mora em** `lib/cron/batimento.ts`,
+`lib/channels/entrada-atrasada.ts` e `lib/waha/ordem-do-status.ts`.
+
+**Pontos de encaixe da MIA-648** (todos `FORK MIA (MIA-648)`): do upstream, `app/api/v1/cron/channel-health/route.ts`
+(`completarComAEntrada` em volta do `checkHealth`), `lib/channels/health.ts` (uma marca, no import: as chamadas
+`textoDaEntradaAtrasada` em `avisoDaConexao` e `quedaDesmentida` em `sincronizarSaudeDaConexao`; o campo
+`entradaAtrasada` de `SaudeObservada` é declarado em `entrada-atrasada.ts`, MIA-686), `lib/waha/ingest.ts` (uma
+marca, no import: em `handleSessionStatus`, o parâmetro `horaDoEvento`, `COLUNAS_DA_ORDEM_DO_STATUS` no select e as
+chamadas `eventoDeStatusVelhoIgnorado`, `camposDoStatus`, `soSeAHoraNaoForMaisVelha`, `gravouNaOrdem`,
+`motivoGravado` e `defeitosQueOStatusNaoMede`, MIA-686), `components/connections/DefeitoDoNumero.tsx` e `ConnectionsClient.tsx` (a frase do número por QR). Ao
+fundir a v1.136 do upstream (#5522, o mesmo carimbo só na mudança), fica uma versão só do carimbo.
 
 **Pontos de encaixe** (todos `FORK MIA (MIA-154)`): do upstream, `app/api/v1/cron/channel-health/route.ts` (o
 `registrarBatimento` antes do `return` final, e os dois passos em `PASSOS_DEPOIS_DO_PORTAO`),
@@ -1355,7 +1392,8 @@ Desde a MIA-304 o MCP do CRM (leituras de agente) e `/api/v1/prospecting/agents*
 provedor e modelo (`lib/prospecting/sem-modelo-ao-cliente.ts`; `git grep -n "FORK MIA (MIA-304)"`).
 
 **Pontos de encaixe** (`FORK MIA (9172)` e `FORK MIA (MIA-218)`): do upstream,
-`app/api/v1/ai/providers/route.ts` (o `ia` do GET e a trava do PATCH e do PUT),
+`app/api/v1/ai/providers/route.ts` (o `ia` do GET e a trava do PATCH e do PUT; desde a MIA-582 a regra mora
+em `lib/ai/providers-mia.ts` e a rota tem só o import e um trecho por verbo),
 `app/api/v1/admin/modelo-de-ia/route.ts` (`empresas` do GET e a trava do PUT),
 `lib/agent-engine/edge/llm/credentials.ts`, `app/api/v1/health/route.ts` (`lerIaDasEmpresas` e o bloco `ia`),
 `app/api/v1/cron/report-da-plataforma/route.ts` (seção 3b), `components/admin/modelo-de-ia/ModeloDeIa.tsx` (a
@@ -1378,14 +1416,17 @@ preenchido: quem segue recebe o par, a troca propaga, a escolha própria e o `pl
 e `app/api/v1/admin/modelo-de-ia/trava-da-visao.test.ts`. Da MIA-284:
 `tests/unit/prova-de-saldo-so-quem-configura-a-chave.test.tsx` (a prova paga de `/system/instalacao?provar=1`
 só sai para quem configura a chave, e quem pede sem o portão, inclusive a plataforma em suporte, recebe o
-retrato escondido de `retratoAoCliente`, sem `prova` e sem provedor, modelo e chave).
+retrato escondido de `retratoAoCliente`, sem `prova` e sem provedor, modelo e chave). Da MIA-698:
+`tests/unit/ia-da-plataforma-fora-da-resposta-ao-cliente.test.ts` (puro, sem banco: `estadoDaChaveAoCliente`,
+`retratoAoCliente` e `motivoDeIaAoCliente`; falha se `EstadoDaChave` ou `RetratoDaInstalacao` ganhar campo sem
+linha em `DESTINO_*`).
 
 **Conferir.**
 1. `git grep -n "FORK MIA (9172" -- app/api/v1/ai/providers/route.ts app/api/v1/admin/modelo-de-ia/route.ts lib/agent-engine/edge/llm/credentials.ts` (o núcleo vivo).
 2. `git grep -n "MIA-218" -- app/api/v1/health/route.ts app/api/v1/cron/report-da-plataforma/route.ts components/admin/modelo-de-ia/ModeloDeIa.tsx` (o aviso vivo).
 3. O upstream mexeu em `fn_seed_org_llm_defaults` ou criou um "padrão da instalação"? O gatilho `trg_ia_segue_a_plataforma` tem de continuar rodando antes do seed.
 4. O upstream mudou `escolheIa` ou a sessão de suporte? `plataformaEditaEmSuporte` continua exigindo plataforma, `scope = full`, sessão ativa, edição e `agency_id` vazio.
-5. `npx vitest run lib/ai/ia-da-empresa.test.ts lib/ai/trava-da-ia.test.ts app/api/v1/ai/providers/modo-suporte-escolhe-a-ia.test.ts app/api/v1/health/health-diz-se-ha-empresa-sem-ia.test.ts tests/unit/report-da-plataforma-ia-sem-chave.test.ts tests/unit/mcp-de-implantacao-ia-das-empresas.test.ts tests/unit/prova-de-saldo-so-quem-configura-a-chave.test.tsx`.
+5. `npx vitest run lib/ai/ia-da-empresa.test.ts lib/ai/trava-da-ia.test.ts app/api/v1/ai/providers/modo-suporte-escolhe-a-ia.test.ts app/api/v1/health/health-diz-se-ha-empresa-sem-ia.test.ts tests/unit/report-da-plataforma-ia-sem-chave.test.ts tests/unit/mcp-de-implantacao-ia-das-empresas.test.ts tests/unit/prova-de-saldo-so-quem-configura-a-chave.test.tsx tests/unit/ia-da-plataforma-fora-da-resposta-ao-cliente.test.ts` (o último também reprova no `pnpm typecheck` quando a fusão trouxe campo novo a `EstadoDaChave` ou `RetratoDaInstalacao`: decida `passa` ou `some` na linha nova de `DESTINO_*`).
 6. O agente publicado segue (MIA-309): `git grep -n "COLUNA_DA_IA_DA_PLATAFORMA\|agenteSegueAPlataforma" -- lib/agent-engine/agent/agent-config.ts` (**os dois pontos existem**: a coluna na lista e a regra no `mapAgentConfigRow`; sem um deles a troca na plataforma não chega ao agente publicado) e `npx vitest run tests/unit/agente-publicado-segue-a-plataforma.test.ts app/api/v1/admin/modelo-de-ia/trava-da-visao.test.ts`. Se o upstream mudou a consulta de algum carregador (`from ai_agents a`) ou passou a ler `v.provider`/`v.model`/`v.credential_id` fora de `mapAgentConfigRow`, o invariante `tests/invariants/agente-publicado-segue-a-plataforma.test.ts` acusa.
 
 **Riscos.** A empresa que virou escolha própria só volta a seguir a plataforma por migration (o botão ficou
@@ -1540,6 +1581,36 @@ fictício, passa sem mudança pelo schema, pelo editor e pelo executor), `lib/au
 
 ---
 
+### 35. A CI do fork: o typecheck dos arquivos tocados e os fluxos desligados · [`ci-do-fork.md`](ci-do-fork.md)
+**O que faz.** `pnpm typecheck:tocados` confere os tipos só dos `.ts`/`.tsx` que a branch mudou contra
+`origin/main`, com as regras do `tsconfig.typecheck.json`, e cabe no contêiner de 3 GB (o typecheck
+inteiro não cabe). O documento também registra os fluxos do upstream desligados no fork pela aba
+Actions (`release` e `acolhida`). **Migrations** nenhuma. **Mora em** `scripts/typecheck-tocados.sh`
+(escolhe os arquivos e divide em lotes) e `scripts/typecheck-tocados.mjs` (a API do TypeScript, só os
+tocados passam pelo checker).
+
+**Pontos de encaixe** (do upstream): o `package.json` (`typecheck:tocados` e a linha no `test:shell`). Lê
+o `tsconfig.typecheck.json` sem mexer nele.
+
+**Testes afetados** (MIA-581): `pnpm testes:afetados` roda as cercas inteiras e só os testes de unidade que
+importam, por qualquer cadeia (e por `vi.mock`), um arquivo que a branch mudou. **Mora em**
+`scripts/testes-afetados.sh`. **Pontos de encaixe:** o `package.json` (`testes:afetados` e a linha no
+`test:shell`). **Protege:** `tests/shell/testes-afetados.test.sh` (base inexistente sai 2; sem mudança
+escolhe 0; cadeia, `@/` e `vi.mock` entram, o resto não; teto e códigos 0/1/2 com um vitest falso).
+
+**Protege.** `tests/shell/typecheck-tocados.test.sh` (sai 0 sem `.ts` tocado, 1 com erro no tocado, 2
+com base inexistente; erro de arquivo não tocado não conta; mudança não commitada, arquivo novo, lotes e
+o `.d.ts` global).
+
+**Conferir.**
+1. `bash tests/shell/typecheck-tocados.test.sh` e `bash tests/shell/testes-afetados.test.sh`.
+2. Depois de fusão que mexa em `tsconfig.json`, `tsconfig.typecheck.json` ou na versão do `typescript`:
+   rodar `pnpm typecheck:tocados` sobre uma branch de MCP e comparar com o passo Typecheck da CI.
+
+**Riscos.** Não pega o erro em quem chama o que você mudou, se esse arquivo não foi tocado (a CI pega).
+
+---
+
 ## Tabela final: por função, o documento, as migrations e os testes principais
 
 | # | função | documento | migrations | testes principais |
@@ -1570,14 +1641,15 @@ fictício, passa sem mudança pelo schema, pelo editor e pelo executor), `lib/au
 | 24 | Consumo de IA por mês e por agente | `consumo-de-ia.md` | 9165 (o preço da Meta com vigência), 9173 (só o servidor grava o custo), 9175 (a sessão não lê custo, tokens, provedor nem modelo); lê a 0241 | `consumo-de-ia-por-mes-e-por-agente.test.ts`, `consumo-de-ia-telas-este-mes-e-mes-passado.test.tsx`, `orcamento-uma-regua-de-gasto.test.ts`, `consumo-de-ia-as-duas-telas-dao-o-mesmo-numero.test.ts`, `preco-da-meta-com-vigencia.test.ts`, `custo-de-ia-fora-da-escrita-da-sessao.test.ts`, `tests/invariants/custo-de-ia-a-sessao-nao-grava.test.ts`, `colunas-de-custo-fora-da-sessao.test.ts`, `tests/invariants/custo-de-ia-a-sessao-nao-le.test.ts` |
 | 25 | O fuso da organização nos relatórios | `fuso-da-organizacao.md` | 9166 | `fuso-dos-relatorios-uma-regra.test.ts`, `tests/invariants/fuso-invalido-nos-relatorios.test.ts` |
 | 26 | O realtime do sistema com a semente desligada | `realtime-do-sistema.md` | nenhuma | nenhum (conferência pela leitura do tenant) |
-| 27 | O batimento do vigia dos canais | `vigia-dos-canais.md` | 9168 | `vigia-dos-canais-bate-o-ponto.test.ts`, `health-diz-se-o-vigia-dos-canais-passou.test.ts`, `tests/invariants/batimento-dos-crons.test.ts` |
-| 28 | A IA de toda empresa segue a da plataforma | `ia-da-plataforma.md` | 9172 | `tests/invariants/ia-segue-a-plataforma.test.ts`, `modo-suporte-escolhe-a-ia.test.ts`, `health-diz-se-ha-empresa-sem-ia.test.ts`, `mcp-de-implantacao-ia-das-empresas.test.ts`, `ia-so-no-admin.test.ts`, `as-empresas-com-chave-propria-seguem-respondendo.test.ts`, `mcp-do-crm-sem-modelo-ao-cliente.test.ts`, `prospeccao-sem-modelo-ao-cliente.test.ts`, `agente-publicado-segue-a-plataforma.test.ts` (unidade e invariante), `prova-de-saldo-so-quem-configura-a-chave.test.tsx` |
+| 27 | O batimento do vigia dos canais | `vigia-dos-canais.md` | 9168, 9182 | `vigia-dos-canais-bate-o-ponto.test.ts`, `health-diz-se-o-vigia-dos-canais-passou.test.ts`, `tests/invariants/batimento-dos-crons.test.ts`, `numero-por-qr-que-nao-recebe-a-tempo.test.ts`, `status-da-sessao-na-ordem.test.ts`, `tests/invariants/hora-do-status-aplicado.test.ts` |
+| 28 | A IA de toda empresa segue a da plataforma | `ia-da-plataforma.md` | 9172 | `tests/invariants/ia-segue-a-plataforma.test.ts`, `modo-suporte-escolhe-a-ia.test.ts`, `health-diz-se-ha-empresa-sem-ia.test.ts`, `mcp-de-implantacao-ia-das-empresas.test.ts`, `ia-so-no-admin.test.ts`, `as-empresas-com-chave-propria-seguem-respondendo.test.ts`, `mcp-do-crm-sem-modelo-ao-cliente.test.ts`, `prospeccao-sem-modelo-ao-cliente.test.ts`, `agente-publicado-segue-a-plataforma.test.ts` (unidade e invariante), `prova-de-saldo-so-quem-configura-a-chave.test.tsx`, `ia-da-plataforma-fora-da-resposta-ao-cliente.test.ts` (falha se `EstadoDaChave` ou `RetratoDaInstalacao` ganhar campo sem linha em `DESTINO_*`) |
 | 29 | Aviso da queda do número | `aviso-da-queda.md` | nenhuma | `aviso-da-queda.test.ts`, `mcp-de-implantacao-aviso-da-queda.test.ts`, `health-diz-se-o-numero-de-avisos-esta-conectado.test.ts` |
 | 30 | O observador de risco lê a lista de empresas inteira | `observador-de-risco.md` | nenhuma | `risco-lista-de-empresas-le-todas-as-paginas.test.ts` |
 | 31 | O agendador espalha as rotas no minuto | `agendador-espalhado.md` | nenhuma | `agendador-espalha-as-rotas.test.ts`, `tests/shell/scheduler-entrypoint.test.sh` |
 | 32 | As fatias dos invariantes na CI | `fatias-dos-invariantes.md` | nenhuma | `fatia-por-peso.test.ts`, `invariants-majors-em-fatias.test.ts` |
 | 33 | A marca padrão desenha a MIA | `marca-padrao.md` | nenhuma | `marca-padrao-e-a-da-mia.test.ts`, `marca-do-produto.test.tsx`, `branding-icone-da-aba.test.ts` |
 | 34 | Aviso no grupo (fronteira com o aviso de caso do upstream) | `aviso-no-grupo.md` | nenhuma | `aviso-no-grupo-as-regras-de-hoje-seguem-iguais.test.ts`, `notify-group.test.ts`, `mcp-de-implantacao-aviso-no-grupo.test.ts` |
+| 35 | A CI do fork: typecheck dos tocados, testes afetados e fluxos desligados | `ci-do-fork.md` | nenhuma | `tests/shell/typecheck-tocados.test.sh`, `tests/shell/testes-afetados.test.sh` |
 
 Função nova do fork: crie `docs/fork/<nome>.md`, e **no mesmo PR** acrescente aqui a sua seção e a sua
 linha na tabela. A cerca acima reprova o PR que esquecer.

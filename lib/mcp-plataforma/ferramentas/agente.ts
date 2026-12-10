@@ -16,7 +16,8 @@ import { z } from "zod";
 import { TAMANHO_MAXIMO_DO_TEXTO } from "@/lib/agent-engine/agent/aviso-fora-do-horario";
 import { MAX_FAIXAS_POR_DIA } from "@/lib/agent-engine/agent/horario-da-ia";
 import { DEFAULT_SENTIMENT_THRESHOLD } from "@/lib/ai/prompts/sentiment";
-import { garantirAgente, pausarAgente, publicarAgente, type PedidoDeAgente } from "@/lib/implantacao/agente";
+import { garantirAgente, pausarAgente, publicarAgente, type AgenteGarantido, type PedidoDeAgente } from "@/lib/implantacao/agente";
+import { copiarAgenteSeFaltar, type AgenteCopiado } from "@/lib/implantacao/copiar-agente";
 import { TETO_DE_ETIQUETAS_DA_SKILL } from "@/lib/implantacao/skills-do-agente";
 import { LIMITE_MAXIMO_DE_VERSOES, LIMITE_PADRAO_DE_VERSOES, reverterAgente, verVersoesDoAgente } from "@/lib/implantacao/versoes-do-agente";
 import { LIMITE_DE_SERVIDORES_POR_AGENTE, MODOS_DE_AUTENTICACAO } from "@/lib/mcp/servidor-externo/do-agente/registro";
@@ -145,6 +146,26 @@ function redigirAgenteParaAuditoria(args: Record<string, unknown>): Record<strin
   };
 }
 
+/**
+ * MIA-546 — a resposta do garantir com a cópia: o agente que nasceu copiado é
+ * `criou` (o garantir o achou pelo nome e responderia `ja_estava`), e o aviso
+ * diz o que ficou da origem e o que conferir antes de publicar.
+ */
+function comACopia(garantido: AgenteGarantido, copia: AgenteCopiado, pedido: PedidoDeAgente): AgenteGarantido & { copia: AgenteCopiado } {
+  if (copia.desfecho === "ja_existia") {
+    garantido.avisos.push(`Já existe um agente chamado «${garantido.agente.nome}»: nada foi copiado, e o resto do pedido valeu para ele.`);
+    return { ...garantido, copia };
+  }
+  const agente = { ...garantido.agente, desfecho: "criou" as const };
+  const avisos = [...garantido.avisos, `«${agente.nome}» nasceu como cópia de «${copia.origem!.nome}», com a versão 1 em rascunho: nada foi ao ar.`];
+  if (copia.numero_da_origem && pedido.numero === undefined) {
+    avisos.push(
+      "A cópia ficou com o MESMO número da origem. Publicadas as duas no mesmo número, responde a de maior prioridade (ou um roteador decide). Para outra unidade, mande `numero`.",
+    );
+  }
+  return { ...garantido, agente, avisos, copia };
+}
+
 export const FERRAMENTAS_DE_AGENTE: readonly FerramentaDePlataforma[] = [
   {
     name: "plataforma_garantir_agente",
@@ -166,11 +187,24 @@ export const FERRAMENTAS_DE_AGENTE: readonly FerramentaDePlataforma[] = [
       `Até ${TETO_TOOLS_POR_AGENTE} capacidades por agente. Agente novo sem \`pacotes\` nasce com o pacote "vender". ` +
       "ORDEM RECOMENDADA: antes desta, crie o que o agente referencia: o funil (plataforma_garantir_funil), os materiais (plataforma_garantir_conhecimento) " +
       "e os follow-ups (plataforma_garantir_followup). O número pode ficar para depois: o rascunho nasce sem número. " +
+      // FORK MIA (MIA-546): o "Duplicar" da tela, pelo nome de destino.
+      "COPIAR (MIA-546): com `copiar_de` (nome ou id de um agente que já existe) e um `nome` que ainda não existe, o agente novo nasce como CÓPIA da origem, como o \"Duplicar\" da tela: " +
+      "o rascunho mais novo da origem (sem rascunho, a publicada) vira a versão 1 em rascunho da cópia, com prompt, capacidades, funis, materiais, follow-ups, horário e número; a IA é a atual da origem. " +
+      "Os outros campos do mesmo pedido valem por cima da cópia (ex.: `numero` e `prompt` da outra unidade). A chave é o NOME DE DESTINO: se ele já existe, nada é copiado e o resto do pedido vale para ele (repetir não cria duas cópias). " +
+      "A cópia não vai ao ar sozinha e conta no limite de agentes do plano. " +
       "O QUE NÃO FAZ: não publica, não troca o modelo de IA, não cria roteador (plataforma_garantir_roteador) e não arquiva agente.",
     inputSchema: {
       organization_id: ORGANIZACAO,
       nome: z.string().trim().min(1).max(120).describe('O nome do agente (ex.: "Bia"). É a chave: chamar de novo com o mesmo nome altera o mesmo agente.'),
       agente_id: z.string().uuid().optional().describe("O id de um agente que já existe. Só é preciso para RENOMEAR (o id acha o agente, `nome` é o nome novo)."),
+      // FORK MIA (MIA-546): a origem da cópia.
+      copiar_de: z
+        .string()
+        .trim()
+        .min(1)
+        .max(120)
+        .optional()
+        .describe('Nome ou id do agente a COPIAR quando `nome` ainda não existe (ex.: "Bia"). Se `nome` já existe, nada é copiado. Não vai junto com `agente_id`.'),
       descricao: z.string().trim().max(500).nullable().optional().describe("Para a equipe saber o que este agente faz."),
       prioridade: z.number().int().min(0).max(1000).optional().describe("Desempate entre agentes publicados no MESMO número: vence o maior. Padrão: 0."),
       prompt: z
@@ -413,8 +447,13 @@ export const FERRAMENTAS_DE_AGENTE: readonly FerramentaDePlataforma[] = [
     redigirParaAuditoria: redigirAgenteParaAuditoria,
     handler: async (ctx, args) => {
       const { c, org } = await alvo(ctx, args);
-      const { organization_id: _org, ...pedido } = args;
-      return garantirAgente(c, org, pedido as unknown as PedidoDeAgente);
+      const { organization_id: _org, copiar_de: copiarDe, ...pedido } = args;
+      const p = pedido as unknown as PedidoDeAgente;
+      if (typeof copiarDe !== "string") return garantirAgente(c, org, p);
+      // MIA-546: a cópia nasce ANTES, com o nome de destino; o garantir acha ela pelo nome e aplica o resto.
+      const copia = await copiarAgenteSeFaltar(c, { nome: p.nome, ...(p.agente_id ? { agente_id: p.agente_id } : {}), copiar_de: copiarDe });
+      const garantido = await garantirAgente(c, org, p);
+      return comACopia(garantido, copia, p);
     },
   },
 

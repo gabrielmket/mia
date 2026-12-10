@@ -43,6 +43,7 @@ import { FERRAMENTAS_DE_COBRANCA } from "./ferramentas/cobranca";
 import { FERRAMENTAS_DE_CUPONS_E_PARCEIROS } from "./ferramentas/cupons-e-parceiros";
 // FORK MIA (.101): o raio-X do atendimento (docs/fork/raio-x-do-atendimento.md).
 import { FERRAMENTAS_DO_RAIO_X } from "./ferramentas/raio-x";
+import { FERRAMENTAS_DE_INCIDENTES } from "./ferramentas/incidentes";
 // FORK MIA (.108): a trava de robô (docs/fork/trava-de-robo.md).
 import { FERRAMENTAS_DA_TRAVA_DE_ROBO } from "./ferramentas/trava-de-robo";
 import { FERRAMENTAS_DA_COEXISTENCIA } from "./ferramentas/coexistencia";
@@ -72,6 +73,8 @@ import { FERRAMENTAS_DE_OBRIGACOES } from "./ferramentas/obrigacoes";
 import { FERRAMENTAS_DE_PAINEIS } from "./ferramentas/paineis";
 import { FERRAMENTAS_DA_PLATAFORMA } from "./ferramentas/plataforma";
 import { FERRAMENTAS_DE_PRODUTOS } from "./ferramentas/produtos";
+// FORK MIA (MIA-536): o catálogo de serviços (módulo `catalogo_servicos`, upstream #3372).
+import { FERRAMENTAS_DE_SERVICOS } from "./ferramentas/servicos";
 import { FERRAMENTAS_DE_RELATORIOS } from "./ferramentas/relatorios";
 import { FERRAMENTAS_DE_ROTEADOR } from "./ferramentas/roteador";
 // As ferramentas de importação (docs/fork/mcp-de-migracao.md).
@@ -82,6 +85,18 @@ import { FERRAMENTAS_DA_IA_DAS_EMPRESAS } from "./ferramentas/ia-das-empresas";
 import { FERRAMENTAS_DO_TETO_DE_IA } from "./ferramentas/teto-de-ia";
 // FORK MIA (MIA-469): os avisos da equipe do cliente, o de caso e o de agendamento (docs/fork/mcp-de-implantacao.md).
 import { FERRAMENTAS_DOS_AVISOS_DA_EQUIPE } from "./ferramentas/avisos-da-equipe";
+// FORK MIA (MIA-539): o catálogo financeiro (contas, formas de pagamento, plano de contas).
+import { FERRAMENTAS_DO_FINANCEIRO } from "./ferramentas/financeiro";
+// FORK MIA (MIA-539): ver e ajustar um modelo de proposta, ao lado da importação dele.
+import { FERRAMENTAS_DE_MODELO_DE_PROPOSTA } from "./importacao/modelos-de-proposta";
+// FORK MIA (MIA-547): as campanhas de WhatsApp em rascunho, os textos salvos, a prévia e a lista de exclusão.
+import { FERRAMENTAS_DE_CAMPANHAS } from "./ferramentas/campanhas";
+// FORK MIA (MIA-552): o Broadcast pelo número oficial, em rascunho.
+import { FERRAMENTAS_DE_BROADCASTS } from "./ferramentas/broadcasts";
+// FORK MIA (MIA-602, dívida 25): o teto de respostas, o estilo e a voz da empresa, o teste do agente e a skill da plataforma.
+import { FERRAMENTAS_DA_CONFIGURACAO_DA_IA } from "./ferramentas/configuracao-da-ia";
+// FORK MIA (MIA-605, dívida 25): ajustar a equipe depois do convite, ligar as Propostas e as opções do catálogo.
+import { FERRAMENTAS_DA_CONFIGURACAO_DA_EMPRESA } from "./ferramentas/configuracao-da-empresa";
 import type { FerramentaDePlataforma } from "./tipos";
 
 export type { ContextoDaFerramenta, FerramentaDePlataforma } from "./tipos";
@@ -95,9 +110,14 @@ export const FERRAMENTAS: readonly FerramentaDePlataforma[] = [
   ...FERRAMENTAS_DE_EMPRESA,
   ...FERRAMENTAS_DE_FUNIL,
   ...FERRAMENTAS_DE_PRODUTOS,
+  ...FERRAMENTAS_DE_SERVICOS,
   ...FERRAMENTAS_DE_ETIQUETAS_E_MEMORIA,
   ...FERRAMENTAS_DE_CONHECIMENTO_E_FOLLOWUP,
   ...FERRAMENTAS_DE_AGENTE,
+  // FORK MIA (MIA-602): como a IA responde na empresa inteira, o Testar do agente e instalar skill da plataforma
+  ...FERRAMENTAS_DA_CONFIGURACAO_DA_IA,
+  // FORK MIA (MIA-605): a equipe depois do convite, as Propostas e as opções do catálogo
+  ...FERRAMENTAS_DA_CONFIGURACAO_DA_EMPRESA,
   // o roteador de intenção entre dois agentes do mesmo número (upstream 1.73: destino de funil por intenção)
   ...FERRAMENTAS_DE_ROTEADOR,
   ...FERRAMENTAS_DE_AUTOMACAO_E_AGENDA,
@@ -107,12 +127,16 @@ export const FERRAMENTAS: readonly FerramentaDePlataforma[] = [
   ...FERRAMENTAS_DE_EQUIPE_E_MENSAGENS,
   // documentos e obrigações com vencimento: catálogo, itens e leitura (docs/fork/obrigacoes.md)
   ...FERRAMENTAS_DE_OBRIGACOES,
+  // FORK MIA (MIA-539): o catálogo financeiro de um cliente, garantir e ver
+  ...FERRAMENTAS_DO_FINANCEIRO,
   // os painéis prontos e o link para o dono do negócio (item 8, migrations 9030 e 9031)
   ...FERRAMENTAS_DE_PAINEIS,
   // o montador de relatórios: os relatórios e o painel do segmento (item 9, migrations 9040 a 9042)
   ...FERRAMENTAS_DE_RELATORIOS,
   // a migração de outro CRM: empresas, contatos, negócios e materiais (docs/fork/mcp-de-migracao.md)
   ...FERRAMENTAS_DE_IMPORTACAO,
+  // FORK MIA (MIA-539): ver e ajustar o modelo de proposta (a importação dele está na lista acima)
+  ...FERRAMENTAS_DE_MODELO_DE_PROPOSTA,
   // as empresas de demonstração por segmento (docs/fork/cliente-modelo.md)
   ...FERRAMENTAS_DE_DEMONSTRACAO,
   ...FERRAMENTAS_DO_ASSISTENTE,
@@ -122,12 +146,18 @@ export const FERRAMENTAS: readonly FerramentaDePlataforma[] = [
   ...FERRAMENTAS_DAS_TRILHAS_DO_ASSISTENTE,
   // FORK MIA (.89): o disparo de e-mail marketing, do domínio ao rascunho; o MCP nunca dispara (docs/fork/email-marketing.md)
   ...FERRAMENTAS_DE_EMAIL_MARKETING,
+  // FORK MIA (MIA-547): as campanhas de WhatsApp em RASCUNHO, os textos salvos, a prévia do público e a lista de exclusão; o MCP nunca dispara (docs/fork/mcp-de-implantacao.md)
+  ...FERRAMENTAS_DE_CAMPANHAS,
+  // FORK MIA (MIA-552): o Broadcast pelo número oficial em RASCUNHO; o MCP nunca dispara nem cobra (docs/fork/mcp-de-implantacao.md)
+  ...FERRAMENTAS_DE_BROADCASTS,
   // FORK MIA (.90): a cobrança da jornada de assinatura: planos, assinaturas, link, prazo, isenção e os pedidos de cadastro (docs/fork/jornada-de-assinatura.md)
   ...FERRAMENTAS_DE_COBRANCA,
   // FORK MIA (.98): os cupons, os parceiros e os repasses do mês; o MCP nunca manda dinheiro (docs/fork/cupons-e-parceiros.md)
   ...FERRAMENTAS_DE_CUPONS_E_PARCEIROS,
   // FORK MIA (.101): o raio-X do atendimento: criar, ver, publicar para o dono e encerrar (docs/fork/raio-x-do-atendimento.md)
   ...FERRAMENTAS_DO_RAIO_X,
+  // FORK MIA (MIA-546): dar baixa num incidente de Admin › Incidentes (a leitura está em plataforma_ver_saude)
+  ...FERRAMENTAS_DE_INCIDENTES,
   // FORK MIA (.108): a trava de robô: ver os registros, configurar e desfazer (docs/fork/trava-de-robo.md)
   ...FERRAMENTAS_DA_TRAVA_DE_ROBO,
   // FORK MIA (.109): o produto no negócio: a palavra e as duas opções de um funil, e a palavra do segmento na implantação (docs/fork/produto-no-negocio.md)

@@ -13,6 +13,7 @@ import { configsDoPainel } from "@/lib/relatorios/link";
 import { funisDosRelatorios, lerPainel } from "@/lib/relatorios/servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { fusoUtilizavel } from "@/lib/tempo/fusos";
 
 import { PainelDoUsuario } from "./_painel";
 
@@ -78,7 +79,7 @@ export default async function PainelPage({
         exportar: podeExportar(activeOrg.role),
         valores: veValores(activeOrg.role),
       }}
-      link={link ? { url: link.url, validoAte: dataCurta(link.validoAte, activeOrg.timezone || "America/Sao_Paulo") } : null}
+      link={link ? { url: link.url, validoAte: dataCurta(link.validoAte, fusoUtilizavel(activeOrg.timezone)) } : null}
     />
   );
 }

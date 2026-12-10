@@ -107,7 +107,17 @@ export const OPERACOES: readonly OperacaoDePlataforma[] = [
       "de fechar como ganho o negócio sem item, e esconder o valor recorrente passa a contar o funil como avulso nas metas. " +
       // FORK MIA (MIA-469): os avisos da equipe do cliente.
       "E os avisos no WhatsApp da equipe (o de caso e o de agendamento): para onde vão e quem não recebe. O número que recebe vira " +
-      "interno: o que chegar dele deixa de virar contato e atendimento. Ligar um aviso faz o sistema mandar WhatsApp à equipe do cliente.",
+      "interno: o que chegar dele deixa de virar contato e atendimento. Ligar um aviso faz o sistema mandar WhatsApp à equipe do cliente. " +
+      // FORK MIA (MIA-535): os setores de atendimento e os grupos das respostas prontas.
+      "E os setores de atendimento e quem é de cada um: o roteamento lê na hora, e apagar um setor (só com confirmação) tira as pessoas dele. " +
+      // FORK MIA (MIA-547): as campanhas de WhatsApp em rascunho.
+      "E os RASCUNHOS de campanha de WhatsApp (texto, público, base legal e ritmo), os textos salvos de campanha e a lista de exclusão " +
+      "das campanhas: nada é disparado (preparar e iniciar são de uma pessoa, na tela), mas o rascunho gravado é o que a empresa " +
+      "dispara se não conferir; e o número posto na lista de exclusão deixa de receber campanha (tirar é só pela tela). " +
+      // FORK MIA (MIA-552): o Broadcast oficial em rascunho e a apresentação do produto pela IA.
+      "E os RASCUNHOS do Broadcast pelo número oficial (modelo e lista montada): nada é disparado nem cobrado (disparar e agendar são de uma " +
+      "pessoa, na tela), mas o rascunho gravado é o que a empresa dispara se não conferir. E a apresentação de um produto pela IA: ligada, " +
+      "o agente passa a mandar aquele texto quando apresenta o produto na conversa.",
   },
   {
     chave: "colocar_no_ar",
@@ -135,7 +145,11 @@ export const OPERACOES: readonly OperacaoDePlataforma[] = [
       "Manda e-mail de convite, com o papel que o token escolher, para entrar na empresa " +
       "de QUALQUER cliente. Quem aceita passa a ler as conversas e os dados dos clientes " +
       "daquela empresa. É a operação que entrega dado de terceiro, e a mais difícil de " +
-      "desfazer: um token vazado convida um e-mail de fora como administrador.",
+      "desfazer: um token vazado convida um e-mail de fora como administrador. " +
+      // FORK MIA (MIA-605): ajustar a equipe depois do convite.
+      "E ajusta a equipe: troca o papel de quem já é membro (inclusive para administrador), devolve o acesso de quem foi " +
+      "revogado, cancela convite e revoga o acesso de um membro (os dois últimos só com confirmação na chamada): um token " +
+      "vazado promove a administrador quem já está na equipe, ou tira o acesso de quem atende.",
   },
   // O fluxo de convite que justificava a ausência desta operação foi atravessado
   // com o cuidado que a tela tem: papel conferido, expiração do convite e linha em
@@ -284,6 +298,15 @@ export const OPERACOES: readonly OperacaoDePlataforma[] = [
       "Muda, em QUALQUER cliente, o teto mensal de gasto de IA (em dólar), o limiar do aviso e o modo: só acompanhar, avisar ou PARAR a IA no teto. É dinheiro e é atendimento: " +
       "um token vazado tira o freio de todas as empresas (a IA gasta sem limite, na conta da plataforma) ou arma a parada com um teto baixo, e a IA deixa de responder aos clientes " +
       "do cliente quando a carência de 72 horas acabar (ou na hora, se ele renunciar a ela). Não muda o teto do plano, não cobra nada e não apaga histórico de gasto. Marque só no token do Gabriel.",
+  },
+  // FORK MIA (MIA-546): dar baixa num incidente (Admin › Incidentes). Chave própria:
+  // não muda nada de cliente nenhum, mas tira da lista um alerta que a Time precisa ver.
+  {
+    chave: "resolver_incidentes",
+    rotulo: "Dar baixa em incidente",
+    raio:
+      "Marca como resolvido, com a nota de resolução, incidente de QUALQUER cliente ou da própria instalação (Admin › Incidentes). Não conserta nada " +
+      "e não fala com ninguém: um token vazado tira da lista um problema que continua acontecendo, e a Time deixa de olhar para ele.",
   },
 ] as const;
 

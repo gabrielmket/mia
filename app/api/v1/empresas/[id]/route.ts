@@ -51,7 +51,14 @@ export async function GET(_req: NextRequest, ctx: Ctx): Promise<Response> {
   const { id } = await ctx.params;
 
   const supabase = await createClient();
-  const empresa = await lerEmpresa(supabase, authz.org.orgId, id);
+  // Leitura que falhou é erro, nunca "não encontrada" (MIA-796, D18): a empresa
+  // não pode sumir da tela por uma falha passageira do banco.
+  let empresa: Awaited<ReturnType<typeof lerEmpresa>>;
+  try {
+    empresa = await lerEmpresa(supabase, authz.org.orgId, id);
+  } catch (e) {
+    return fail("db_error", e instanceof Error ? e.message : String(e), 500, { requestId });
+  }
   if (!empresa) {
     // Juntada a outra: a lápide diz para onde foi.
     const { data: lapide } = await supabase
@@ -143,7 +150,9 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
     metadata: { campos: Object.keys(dados) },
   });
 
-  const empresa = await lerEmpresa(supabase, authz.org.orgId, id);
+  // A gravação deu certo: a releitura que falha não vira erro. Responde sem a
+  // empresa, como quando ela não volta, e a tela relê pelas listas (D18).
+  const empresa = await lerEmpresa(supabase, authz.org.orgId, id).catch(() => null);
   return ok(empresa, { requestId });
 }
 

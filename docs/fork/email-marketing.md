@@ -246,11 +246,21 @@ a janela, o aquecimento, a trava de saúde e o saldo, e cobra os lotes terminado
 
 ## 11. Pelo MCP de plataforma
 
-Nove ferramentas (78 no total); ver
-[`mcp-de-implantacao.md`](mcp-de-implantacao.md), "O disparo de e-mail marketing".
+Nove ferramentas na .89 e a décima na MIA-609 (as versões do texto de consentimento,
+`plataforma_garantir_textos_de_consentimento`); ver
+[`mcp-de-implantacao.md`](mcp-de-implantacao.md), "O disparo de e-mail marketing", e a classe de cada
+rota na catraca, "A catraca do e-mail marketing (MIA-609)".
 **O MCP nunca dispara**: monta o rascunho e manda o teste só para a equipe do
 cliente. Duas operações novas no token: `importar_consentimentos` e
 `criar_campanha_de_email`.
+
+As duas importações (`plataforma_importar_consentimentos` e
+`plataforma_importar_supressao`) respondem `desfecho` no topo, ao lado das
+contagens de sempre (MIA-772): `importou` quando gravou ao menos uma linha,
+`ja_estava` quando nada foi gravado porque já estava lá (repetir a mesma chamada
+dá isso) e `nao_importou` quando nada foi gravado nem já estava (toda linha
+recusada, sem contato ou descadastrada). A linha `plataforma.mcp_executado`
+delas leva esse desfecho em `resultado`. A rota da tela não muda.
 
 ## 12. Para quem mexe no código
 
@@ -281,7 +291,7 @@ cron), `app/app/contacts/[id]/_client.tsx` (o consentimento na ficha) e
 |---|---|
 | `tests/unit/email-marketing-regras.test.ts` | os dez motivos, o plano com o aquecimento, o ritmo e a janela, a trava de saúde, o token, os cabeçalhos do descadastro de um clique, os seis registros e o provedor gratuito, a Assinatura V4 contra o vetor da Amazon e o aviso do SNS forjado |
 | `tests/unit/email-marketing-rotas-publicas.test.ts` | o descadastro de um clique (e o GET que não descadastra), a página de preferências (voltar só pela pessoa; rejeição e anonimizado não voltam), os avisos da Amazon (forjado: 403 e nada muda; rejeição, reclamação e três temporárias) e a demonstração que não chama a Amazon |
-| `tests/unit/mcp-de-implantacao-email-marketing.test.ts` | as nove ferramentas, o MCP que nunca dispara e o teste só para a equipe |
+| `tests/unit/mcp-de-implantacao-email-marketing.test.ts` | as dez ferramentas, o MCP que nunca dispara, o teste só para a equipe e (MIA-609) as versões do texto de consentimento: `ja_estava`, versão que não se edita e a recusa item a item |
 | `tests/invariants/email-marketing.test.ts` | isolamento, só o servidor grava, demonstração, supressão que só acrescenta, anonimização, débito por lote e a fila do worker |
 
 ### Lacunas conhecidas

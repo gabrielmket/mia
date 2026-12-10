@@ -361,10 +361,10 @@ const CONHECIDAS: readonly Conhecida[] = [
   {
     arquivo: "lib/email-marketing/consentimentos.ts",
     tabela: "mia_email_textos_de_consentimento",
-    quantas: 1,
+    quantas: 2,
     classe: "teto natural",
     motivo:
-      "`versoesDoTexto`: as versões do texto de consentimento de UMA empresa, uma por versão (`unique (organization_id, versao)`), escritas à mão.",
+      "`versoesDoTexto` e `garantirVersoesDoTexto` (MIA-609, as arquivadas também): as versões do texto de consentimento de UMA empresa, uma por versão (`unique (organization_id, versao)`), escritas à mão.",
   },
   {
     arquivo: "lib/email-marketing/motor.ts",

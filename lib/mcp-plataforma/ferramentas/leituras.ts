@@ -16,8 +16,10 @@ import { lerTextoDoAvisoForaDoHorario } from "@/lib/agent-engine/agent/aviso-for
 import { horarioGravadoDe, temHorarioDaIaDeclarado } from "@/lib/agent-engine/agent/horario-da-ia";
 import { janelaDeRespostaDe, retratoDoHorarioDaIa } from "@/lib/implantacao/horario-da-ia";
 import { LEAD_STAGES } from "@/lib/agent-engine/agent/lead-state";
+import { tituloDaAgenda } from "@/lib/agenda/apresentacao";
 import { CATEGORIAS_DE_TIPO, LOCAIS_DE_TIPO } from "@/lib/agenda/tipos-de-agendamento";
 import { DIRECOES_DO_SILENCIO } from "@/lib/automation/gatilhos-de-tempo";
+import { configDoFunil } from "@/lib/cold-call/regras";
 import { escolherVersoesDaTela } from "@/lib/ai/agents/versoes-da-tela";
 import { estadoDoAgente } from "@/lib/ai/agents/no-ar";
 import { DEFAULT_VISIBILITY_MODE } from "@/lib/auth/types";
@@ -34,17 +36,23 @@ import { acharPorNomeOuId } from "@/lib/implantacao/base";
 import { produtoNoNegocioDoFunil } from "./produto-no-negocio";
 import { lerAgentes, lerCamadaClinica, lerVersoes, limiarDeSentimentoDo, pendenciasDePublicacao } from "@/lib/implantacao/agente";
 import { lerTipos } from "@/lib/implantacao/agenda";
+import { lerDiasForaDaRotina, lerEnderecosSalvos, prazosEmVigor, prazosLidos } from "@/lib/implantacao/agenda-da-empresa";
 import { lerModeloDoAvisoDaEquipe, lerModelosAprovados, lerModelosPorId, modeloDoLembreteLido } from "@/lib/implantacao/modelos-aprovados";
 import { lerLugaresPorTipo, lerListaDeEspera } from "@/lib/implantacao/lista-de-espera";
 import { lerConexoesDeBancoExterno, retratoDaConexao } from "@/lib/implantacao/banco-externo";
 import { diasDaProspeccaoDe, lerAjustesDosCanais, lerCanais, lerPausasAgendadas } from "@/lib/implantacao/canal";
 import { lerFunisDeEntrada } from "@/lib/implantacao/funil-de-entrada";
+import { lerOpcoesDoCatalogo } from "@/lib/implantacao/propostas-e-catalogo";
 import { retratoDaOperacaoDoDia, retratoDoAvisoDeMensagem, retratoDoAvisoDeTransferencia } from "@/lib/implantacao/aviso-e-operacao-do-dia";
+// FORK MIA (MIA-552): a apresentação do produto pela IA e o Broadcast oficial.
+import { capacidadeDaApresentacao, lerApresentacoes } from "@/lib/implantacao/apresentacao-do-produto";
 // FORK MIA (MIA-469): o aviso de caso e o de agendamento, com o telefone só no final.
 import { lerAvisosDaEquipe } from "@/lib/implantacao/avisos-da-equipe";
+import { verBroadcastsOficiais } from "@/lib/implantacao/broadcasts-oficiais";
 import { lerRegrasDosNumeros, retratoDaDistribuicao } from "@/lib/implantacao/distribuicao-do-numero";
 import { iaDecideLigadaNa, mesCorrenteNoFuso } from "@/lib/implantacao/empresa";
 import { lerMetasDoMes } from "@/lib/implantacao/metas-por-vendedor";
+import { fusoUtilizavel } from "@/lib/tempo/fusos";
 // FORK MIA (MIA-48): a chave do aviso da queda do número.
 import { avisoDaQuedaLigado } from "@/lib/avisos/chave-do-aviso-da-queda";
 import { lerFontes, retratoDaFonte } from "@/lib/implantacao/fonte-de-formulario";
@@ -53,6 +61,8 @@ import { lerRegras } from "@/lib/implantacao/automacoes";
 import { CONFIGURACAO_DOS_GATILHOS_DE_OBRIGACAO, modelosDeObrigacaoParaOAgente } from "@/lib/implantacao/obrigacoes";
 import { capacidadesOferecidas, catalogoServido, pacotesLigados } from "@/lib/implantacao/capacidades";
 import { lerConvites, lerMembros, lerSetores } from "@/lib/implantacao/equipe";
+import { lerGruposDeRespostas } from "@/lib/implantacao/grupos-de-respostas";
+import { lerSetoresEmDetalhe } from "@/lib/implantacao/setores";
 import { lerTelasIniciais } from "@/lib/implantacao/tela-inicial";
 import { GATILHOS_COM_MOTOR, lerFluxos, nosDoGrafo } from "@/lib/implantacao/followup";
 import { lerDocumentoDaMemoria } from "@/lib/implantacao/memoria";
@@ -127,6 +137,8 @@ const SECOES_DE_CONFIGURACAO = [
   "metas",
   // FORK MIA (MIA-469): o aviso de caso (1.123, #4989) e o de agendamento (1.122, 9434)
   "avisos_da_equipe",
+  // FORK MIA (MIA-552): o Broadcast pelo número oficial, com o andamento de cada disparo
+  "broadcasts",
 ] as const;
 
 /** O formato de cada ação de automação, para o modelo montar `acoes` sem adivinhar. */
@@ -447,6 +459,8 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
       "prazo esperado, cor, critério), os campos personalizados (cada um com `ia_pode_ler`: se a IA lê o valor), os motivos de perda e de ganho e o vocabulário. " +
       // FORK MIA (.109)
       "Traz também `produto_no_negocio`: a palavra com que o funil chama o que o negócio vende e as opções de pedir o item no ganho e de mostrar o valor recorrente. " +
+      // FORK MIA (MIA-562)
+      "E `cold_call`: no funil de cold call, `{ roteiro }` (o texto que aparece na ligação); nos outros, null. Muda com plataforma_garantir_cold_call. " +
       "QUANDO USAR: antes de plataforma_garantir_funil (para ver o que existe e não duplicar), e sempre que precisar do id de um funil ou etapa " +
       "(automações e follow-ups pedem esses ids). Com `funil`, devolve só aquele.",
     inputSchema: {
@@ -529,6 +543,8 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
             vocabulario: f.vocabulary ?? {},
             // FORK MIA (.109): a palavra do que o negócio vende e as duas opções.
             produto_no_negocio: produtoNoNegocioDoFunil({ id: String(f.id), vocabulary: f.vocabulary, settings: f.settings }),
+            // FORK MIA (MIA-562): o roteiro do funil de cold call (a marca de `settings.cold_call`).
+            cold_call: configDoFunil(f.settings),
           };
         }),
       };
@@ -721,16 +737,23 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
     description:
       "Os produtos e serviços do catálogo de um cliente: código, nome, descrição, marca, categoria, preço em centavos, moeda, estoque e se está ativo. " +
       "QUANDO USAR: para conferir o que plataforma_garantir_produtos gravou, ou para achar o código de um produto antes de atualizá-lo. " +
+      "Com `com_apresentacao`, cada produto traz também a APRESENTAÇÃO PELA IA (ligada, tipo, título, texto, fotos, preço e se tem áudio) e a resposta diz se a empresa ligou a apresentação de produtos. " +
+      "`opcoes_do_catalogo` diz se a empresa ligou a apresentação pela IA e o campo Capacidade (liga-se em plataforma_configurar_catalogo). " +
       "Devolve até 200 por chamada; use `busca` para filtrar por parte do nome, do código ou da marca, e `pular` para a página seguinte.",
     inputSchema: {
       organization_id: ORGANIZACAO,
       busca: z.string().trim().min(1).max(120).optional().describe("Parte do nome, do código ou da marca."),
       pular: z.number().int().min(0).max(100_000).optional().describe("Quantos produtos pular (paginação). Padrão: 0."),
+      // FORK MIA (MIA-552): a apresentação do produto pela IA.
+      com_apresentacao: z
+        .boolean()
+        .optional()
+        .describe("true traz a apresentação pela IA de cada produto da página (`apresentacao`, null quando não há)."),
     },
     exemplo: { organization_id: ORG_DE_EXEMPLO, busca: "plano" },
     operacao: null,
     handler: async (ctx, args) => {
-      const { c } = await alvo(ctx, args);
+      const { c, org } = await alvo(ctx, args);
       const pular = typeof args.pular === "number" ? args.pular : 0;
       // PAGINADO. O `.limit(5000)` que estava aqui devolvia no máximo 1000
       // produtos (o teto do PostgREST): num catálogo maior, `total` dizia 1000, a
@@ -760,7 +783,13 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
           [p.nome, p.codigo, p.marca].some((v) => typeof v === "string" && v.toLowerCase().includes(termo)),
       );
       const pagina = todos.slice(pular, pular + 200);
+      // FORK MIA (MIA-552): a apresentação pela IA, só da página e só quando pedida.
+      const apresentacoes =
+        args.com_apresentacao === true ? await lerApresentacoes(c, pagina.map((p) => String(p.id))) : null;
       return {
+        ...(apresentacoes ? { apresentacao_de_produtos_ligada: await capacidadeDaApresentacao(c) } : {}),
+        // FORK MIA (MIA-605): as duas opções do catálogo, que plataforma_configurar_catalogo liga.
+        opcoes_do_catalogo: lerOpcoesDoCatalogo(org.settings ?? {}),
         total: todos.length,
         devolvidos: pagina.length,
         ...(pular + pagina.length < todos.length ? { proxima_pagina: { pular: pular + pagina.length } } : {}),
@@ -787,6 +816,7 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
           quantidade: p.quantidade,
           ativo: p.ativo,
           origem: p.origem,
+          ...(apresentacoes ? { apresentacao: apresentacoes.get(String(p.id)) ?? null } : {}),
         })),
       };
     },
@@ -795,15 +825,16 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
   {
     name: "plataforma_ver_configuracao",
     description:
-      "O conteúdo do que já está configurado num cliente, por seção: `etiquetas` (o vocabulário com as cores), `memoria` (as regras da casa e as anotações), " +
+      "O conteúdo do que já está configurado num cliente, por seção: `etiquetas` (o vocabulário com as cores), `memoria` (as regras da casa e as anotações ativas com id, origem e validade, e as 20 arquivadas mais recentes, para reativar; MIA-546), " +
       "`conhecimento` (os materiais e a situação da indexação), `followups` (os fluxos e se estão publicados), `automacoes` (as regras, com gatilho e ações), " +
-      "`agenda` (os tipos de agendamento, com os lugares e a capacidade de cada serviço, a lista de espera e a jornada de cada pessoa), `equipe` (membros com id, e-mail e a tela inicial de cada um, convites, os setores de atendimento com id e nome, e a tela inicial da empresa com as opções), `canais` (os números com id e situação), " +
-      "`atendimento` (a distribuição, o freio do passo \"a IA decide\", o aviso de transferência à equipe, a Operação do dia e a cor de cada canal no aviso de mensagem nova), `mensagens` (respostas prontas e modelos oficiais), " +
+      "`agenda` (os tipos de agendamento, com os lugares e a capacidade de cada serviço, a lista de espera, a jornada de cada pessoa, o título da tela Agenda, os prazos, os endereços salvos e os dias fora da rotina de hoje em diante), `equipe` (membros com id, e-mail, a tela inicial e o menu de cada um, convites, os setores de atendimento com id e nome e, em `setores_em_detalhe`, a descrição, a cor, o horário e quem é de cada um, e a tela inicial da empresa com as opções), `canais` (os números com id e situação), " +
+      "`atendimento` (a distribuição, o freio do passo \"a IA decide\", o aviso de transferência à equipe, a Operação do dia e a cor de cada canal no aviso de mensagem nova), `mensagens` (respostas prontas com o grupo de cada uma, os grupos na ordem da tela e os modelos oficiais), " +
       "`modelos_aprovados` (os modelos APROVADOS da Meta de cada número, com idioma, categoria e variáveis, se servem ao lembrete da agenda e ao aviso à equipe, e o modelo escolhido no aviso à equipe), " +
       "`planos_de_tarefa` (as sequências de tarefa com os passos), `fontes_de_formulario` (destino, perguntas, endereço de captação e a autorização de IA, sem o segredo), " +
       "`banco_externo` (as conexões, só com o nome e a coluna do cliente; nunca endereço, usuário ou senha), " +
       "`metas` (as metas de um mês: a do painel \"Meta do mês\", a da empresa e a de CADA VENDEDOR na tela Metas; `mes` escolhe o mês, o padrão é o corrente no fuso da empresa) " +
-      "e `avisos_da_equipe` (o aviso de caso e o de agendamento: ligado, conexão, destino, o resumo das 7h, e cada pessoa com o WhatsApp e a marca \"não enviar aviso de caso\"; telefone só com os 4 últimos dígitos). " +
+      "`avisos_da_equipe` (o aviso de caso e o de agendamento: ligado, conexão, destino, o resumo das 7h, e cada pessoa com o WhatsApp e a marca \"não enviar aviso de caso\"; telefone só com os 4 últimos dígitos) " +
+      "e `broadcasts` (os disparos do Broadcast pelo número oficial, os 100 mais recentes: nome, situação, modelo, valores fixos, preço por mensagem gravado e o andamento contado das linhas; só o rascunho se edita pelo MCP). " +
       "Em `canais`, cada número traz também os dias da prospecção, se guarda o histórico, se está pausado, as pausas agendadas, a distribuição do número (regra própria, modo, atendente padrão e responsáveis) e o funil de entrada. " +
       "QUANDO USAR: para ler antes de alterar, e para achar ids (de pessoa, de número, de fluxo) que outras ferramentas pedem. " +
       "Peça só as seções de que precisa: a resposta inteira é grande.",
@@ -844,17 +875,37 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
         const documento = await lerDocumentoDaMemoria(c);
         const { data, error } = await c.admin
           .from("org_memory_entries")
-          .select("id, title, body, source, created_at")
+          .select("id, title, body, source, valid_until, created_at")
           .eq("organization_id", c.orgId)
           .eq("status", "active")
           .order("created_at", { ascending: true });
         if (error) throw new Error(`não consegui ler as anotações: ${error.message}`);
+        // MIA-546: as arquivadas mais recentes, com o id, para `ajustar_anotacoes` reativar.
+        const { data: arquivadas, error: erroDasArquivadas } = await c.admin
+          .from("org_memory_entries")
+          .select("id, title, source, valid_until, updated_at")
+          .eq("organization_id", c.orgId)
+          .eq("status", "archived")
+          .order("updated_at", { ascending: false })
+          .limit(20);
+        if (erroDasArquivadas) throw new Error(`não consegui ler as anotações arquivadas: ${erroDasArquivadas.message}`);
+        type Ativa = { id: string; title: string; body: string; source: string; valid_until: string | null };
+        type Arquivada = { id: string; title: string; source: string; valid_until: string | null; updated_at: string };
         r.memoria = {
           documento: documento ? { versao: documento.versao, conteudo: documento.conteudo } : null,
-          anotacoes: ((data ?? []) as Array<{ title: string; body: string; source: string }>).map((a) => ({
+          anotacoes: ((data ?? []) as Ativa[]).map((a) => ({
+            id: a.id,
             titulo: a.title,
             corpo: a.body,
             origem: a.source,
+            valido_ate: a.valid_until ?? null,
+          })),
+          anotacoes_arquivadas: ((arquivadas ?? []) as Arquivada[]).map((a) => ({
+            id: a.id,
+            titulo: a.title,
+            origem: a.source,
+            valido_ate: a.valid_until ?? null,
+            arquivada_em: a.updated_at,
           })),
         };
       }
@@ -960,6 +1011,12 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
           })),
           // Upstream 1.105 (9235): módulo opcional; os prazos são da empresa.
           lista_de_espera: await lerListaDeEspera(c.admin, org.settings),
+          // FORK MIA (MIA-539): o título da tela Agenda (null = «Agendamentos»).
+          titulo_da_agenda: tituloDaAgenda(org.settings),
+          // FORK MIA (MIA-607): os prazos em vigor (o gravado ou os padrões), os endereços salvos e os dias fora da rotina de hoje em diante.
+          prazos: prazosLidos(prazosEmVigor(org.settings)),
+          enderecos_salvos: await lerEnderecosSalvos(c.admin, c.orgId),
+          dias_fora_da_rotina: await lerDiasForaDaRotina(c.admin, c.orgId, membros),
           jornadas: ((jornadas ?? []) as Array<{ user_id: string; is_available: boolean; capacity: number; schedule: { timezone?: string; windows?: Array<{ dow: number; start: string; end: string }> } | null }>).map((j) => ({
             pessoa: membros.find((m) => m.user_id === j.user_id)?.email ?? j.user_id,
             disponivel: j.is_available,
@@ -981,6 +1038,8 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
             papel: m.papel,
             ativo: m.ativo,
             tela_inicial: telas.por_pessoa.get(m.user_id) ?? null,
+            // MIA-553: o menu da pessoa (Equipe › Interface do membro); muda em plataforma_definir_tela_inicial, `menu`.
+            menu: telas.menu_por_pessoa.get(m.user_id) ?? null,
           })),
           tela_inicial: {
             da_empresa: telas.da_empresa,
@@ -991,6 +1050,8 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
           convites: await lerConvites(c.admin, c.orgId),
           // Upstream 1.103 (#3881): os setores, com id e nome, para a ação `define_sector` das automações.
           setores: await lerSetores(c.admin, c.orgId),
+          // MIA-535: o que plataforma_garantir_setores grava (descrição, cor, horário e quem é de cada um).
+          setores_em_detalhe: await lerSetoresEmDetalhe(c),
         };
       }
 
@@ -1083,7 +1144,8 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
       if (pedidas.has("metas")) {
         // Upstream 1.119 (9410, MIA-442): as metas de `crm_metas` (tela Metas), e
         // a do painel "Meta do mês" do fork (`sales_targets`, `meta_do_mes`).
-        const mes = (args.mes as string | undefined) ?? mesCorrenteNoFuso(org.timezone);
+        // MIA-650: fuso torto ou vazio vale Brasília (a régua da MIA-102), em vez de o `Intl` lançar.
+        const mes = (args.mes as string | undefined) ?? mesCorrenteNoFuso(fusoUtilizavel(org.timezone));
         const { data: doPainel, error: erroDoPainel } = await c.admin
           .from("sales_targets")
           .select("alvo_cents")
@@ -1113,14 +1175,29 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
         r.avisos_da_equipe = await lerAvisosDaEquipe(c.admin, c.orgId, org.settings);
       }
 
+      // FORK MIA (MIA-552): o Broadcast oficial, a leitura do GET de /api/v1/broadcasts.
+      if (pedidas.has("broadcasts")) {
+        r.broadcasts = await verBroadcastsOficiais(c);
+      }
+
       if (pedidas.has("mensagens")) {
+        const respostas = await lerRespostasProntas(c.admin, c.orgId);
+        // MIA-535: os grupos das respostas (#3245), na ordem da tela.
+        const grupos = await lerGruposDeRespostas(c.admin, c.orgId);
+        const nomeDoGrupo = new Map(grupos.map((g) => [g.id, g.name]));
         r.mensagens = {
-          respostas_prontas: (await lerRespostasProntas(c.admin, c.orgId)).map((x) => ({
+          respostas_prontas: respostas.map((x) => ({
             titulo: x.title,
             texto: x.body,
             atalho: x.shortcut,
             // .81: quantas imagens vão junto (o caminho no bucket privado não sai).
             imagens: (x.midias ?? []).length,
+            grupo: (x.grupo_id && nomeDoGrupo.get(x.grupo_id)) || null,
+          })),
+          grupos_de_respostas: grupos.map((g) => ({
+            id: g.id,
+            nome: g.name,
+            respostas: respostas.filter((x) => x.grupo_id === g.id).length,
           })),
           modelos_oficiais: (await lerModelosOficiais(c.admin, c.orgId)).map((m) => ({
             nome: m.name,

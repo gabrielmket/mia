@@ -1985,7 +1985,7 @@ grant select, insert, update on table public.schema_baseline to service_role;
 -- é aquele que vale no dia a dia — este aqui serve ao banco que aplica as
 -- migrations uma a uma.
 insert into public.schema_baseline (id, migration_mais_nova, aplicado_em)
-values (1, '20261201190000_9180_avisos_da_equipe_pela_plataforma', now())
+values (1, '20261208090000_9184_cnpj_alfanumerico_na_gravacao_da_empresa', now())
 on conflict (id) do update
   set migration_mais_nova = excluded.migration_mais_nova,
       aplicado_em = now();
@@ -25045,6 +25045,71 @@ grant execute on function public.fn_mia_aviso_de_agendamento_pela_plataforma(uui
   to service_role;
 
 notify pgrst, 'reload schema';
+
+
+-- ─── 9182 · a hora do último status aplicado ───
+--
+-- FORK MIA (MIA-648). Espelho EXATO da migration 9182 (supabase/migrations-mia/), onde
+-- está o porquê inteiro (a linha `-- manifest:`). Uma coluna NOSSA em `channel_sessions`;
+-- nos bancos que já a têm, o `if not exists` deixa tudo como está.
+--
+-- 9182 · a hora do último status aplicado
+--
+-- Coluna NOSSA (`mia_*`) numa tabela do upstream: estender, nunca redefinir
+-- (docs/FORK-MIA.md, regra 3). docs/fork/vigia-dos-canais.md.
+
+alter table public.channel_sessions
+  add column if not exists mia_status_do_evento_em timestamptz;
+
+comment on column public.channel_sessions.mia_status_do_evento_em is
+  'MIA (9182): a hora, no relogio do WAHA (timestamp do envelope), do ultimo evento session.status aplicado. O ingest ignora evento com hora anterior a esta. Nula ate o primeiro evento com hora.';
+
+
+-- ─── 9183 · a busca do token de API usa um índice ───
+--
+-- FORK MIA (MIA-649). Espelho EXATO da migration 9183 (supabase/migrations-mia/), onde
+-- está o porquê inteiro (a linha `-- manifest:`). Um índice NOSSO em `api_tokens`;
+-- nos bancos que já o têm, o `if not exists` deixa tudo como está.
+--
+-- 9183 · a busca do token de API usa um índice
+--
+-- `idx_mia_`: objeto NOSSO numa tabela do upstream (docs/FORK-MIA.md, regra 3).
+-- Idempotente: `create index if not exists`.
+
+create index if not exists idx_mia_api_tokens_hash_todos
+  on public.api_tokens (token_hash);
+
+comment on index public.idx_mia_api_tokens_hash_todos is
+  'MIA (9183): a busca do token de API (resolveApiToken, lib/mcp/auth.ts) e so por token_hash, revogado ou nao; o idx_api_tokens_hash do upstream e parcial (revoked_at is null) e nao serve a ela.';
+
+
+-- ─── 9184 · o CNPJ alfanumérico passa na gravação da empresa ───
+--
+-- FORK MIA (MIA-710). Espelho EXATO da migration 9184 (supabase/migrations-mia/), onde
+-- está o porquê inteiro (a linha `-- manifest:`). Redefine a NOSSA
+-- `fn_mia_cnpj_normalizado` (9032, acima neste arquivo): a última definição vale.
+--
+-- 9184 · o CNPJ alfanumérico passa na gravação da empresa
+--
+-- Maiúsculas, sem pontuação, letras e dígitos mantidos; 14 posições ou nulo.
+-- Não confere o dígito verificador (é da aplicação, `normalizeCnpj`).
+
+create or replace function public.fn_mia_cnpj_normalizado(p_cnpj text)
+returns text
+language sql
+immutable
+parallel safe
+set search_path = ''
+as $$
+  select case when length(d) = 14 then d end
+    from (select upper(regexp_replace(coalesce(p_cnpj, ''), '[^0-9A-Za-z]', '', 'g')) as d) x
+$$;
+
+comment on function public.fn_mia_cnpj_normalizado(text) is
+  'MIA (9184): as 14 posicoes do CNPJ em MAIUSCULA, sem pontuacao, numerico ou alfanumerico da Receita; nulo se nao forem 14. So normaliza: o digito verificador e conferido pela aplicacao (normalizeCnpj).';
+
+revoke all on function public.fn_mia_cnpj_normalizado(text) from public, anon;
+grant execute on function public.fn_mia_cnpj_normalizado(text) to authenticated, service_role;
 
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
