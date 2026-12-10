@@ -101,8 +101,8 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
   const conflict = conflictSchema.safeParse(google_conflict);
   const canResolve = await googleRpc(db, "fn_calendar_service_can_resolve", { p_org: org, p_id: id }).catch(() => false);
   const configured = !(data.service_occurrence_id || data.service_block) || data.service_publication_mode !== "none";
-  // FORK MIA (9014): o bloco do Outlook (sincronização e Teams), docs/fork/agenda-microsoft.md.
-  const microsoft = await outlookDoCompromisso(db, { organizationId: org, appointmentId: id, userId: auth.user.id, ownerUserId: data.owner_user_id, revision: google_domain_revision, localRevision: String(google_local_revision), meetingUrl: _url ?? null });
+  // FORK MIA (9015): o bloco do Teams, docs/fork/agenda-microsoft.md.
+  const microsoft = await outlookDoCompromisso(db, { organizationId: org, appointmentId: id, meetingUrl: _url ?? null });
   return ok({ ...detail, principal_user_id: _ownerUserId, equipe_travada, responsaveis: (equipe ?? []).map((r) => r.user_id), meeting, microsoft, google_sync: { revision: google_domain_revision, local_revision: String(google_local_revision), etag: google_etag, synced_at: google_synced_at, error: google_sync_error,
     configured, pending: configured && BigInt(google_local_revision) > BigInt(google_synced_local_revision), conflict: conflict.success ? conflict.data : null, can_resolve: canResolve === true }, recovery: recovery.data ? {...recovery.data,enrollment_status:enrollment.data?.status??null,cancel_reason:enrollment.data?.cancel_reason??null} : null, evidence_messages: messages.data }, { requestId });
 }

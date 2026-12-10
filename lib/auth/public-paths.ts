@@ -85,14 +85,6 @@ export const PUBLIC_PATHS: RegExp[] = [
   /^\/api\/v1\/agenda\/google\/callback$/,
   // Mesma volta, da Microsoft: `state` assinado + cookie de vínculo + nonce.
   /^\/api\/v1\/agenda\/microsoft\/callback$/,
-  // FORK MIA (9011): a volta do consentimento da NOSSA agenda do Outlook (mesma
-  // natureza do callback do Google acima: `state` assinado + nonce + cookie de
-  // vínculo; desde a v1.129 em `agenda-mia/`, porque o `agenda/microsoft/callback`
-  // acima passou a ser o do upstream) e as notificações de mudança da Graph (o
-  // servidor da Microsoft chama; a prova é o `clientState` de cada assinatura,
-  // conferido na rota; ficam onde estavam porque as assinaturas vivas apontam para lá).
-  /^\/api\/v1\/agenda-mia\/microsoft\/callback$/,
-  /^\/api\/v1\/agenda\/microsoft\/notificacoes$/,
   // FORK MIA (9023): o link curto do convite (`app/c/[codigo]/page.tsx`). Quem
   // abre é a pessoa convidada, ainda sem conta. A página só lê e redireciona
   // para `/team/accept-invite/<token>` (pública, logo abaixo); o teto por IP e a
