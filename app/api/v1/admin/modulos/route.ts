@@ -29,6 +29,10 @@ const corpoSchema = z.object({
   note: z.string().trim().max(200).optional(),
 });
 
+// GET e DELETE leem o id da URL. Sem esta conferência, um id que não é uuid ia ao
+// Postgres, voltava 22P02 e virava 500 — erro do pedido, não do banco (D14).
+const idDaEmpresa = z.string().uuid();
+
 async function exigirPlataforma(requestId: string) {
   try {
     return { ok: true as const, ctx: await requirePlatformAdmin() };
@@ -58,7 +62,9 @@ export async function GET(req: NextRequest) {
   if (!acessoDaPlataforma.ok) return acessoDaPlataforma.resposta;
 
   const orgId = req.nextUrl.searchParams.get("organization_id");
-  if (!orgId) return fail("validation_failed", "organization_id é obrigatório.", 422, { requestId });
+  if (!orgId || !idDaEmpresa.safeParse(orgId).success) {
+    return fail("validation_failed", "organization_id é obrigatório.", 422, { requestId });
+  }
 
   const admin = createAdminClient();
   const { data, error } = await admin
@@ -164,18 +170,26 @@ export async function DELETE(req: NextRequest) {
 
   const orgId = req.nextUrl.searchParams.get("organization_id");
   const modulo = req.nextUrl.searchParams.get("modulo");
-  if (!orgId || !modulo) {
+  if (!orgId || !modulo || !idDaEmpresa.safeParse(orgId).success) {
     return fail("validation_failed", "organization_id e modulo são obrigatórios.", 422, { requestId });
   }
 
   const admin = createAdminClient();
-  const { error } = await admin
+  const { data: canceladas, error } = await admin
     .from("mia_modulos_contratados")
     .update({ revoked_at: new Date().toISOString(), revoked_by: ctx.user.id })
     .eq("organization_id", orgId)
     .eq("modulo", modulo)
-    .is("revoked_at", null);
+    .is("revoked_at", null)
+    .select("id");
   if (error) return fail("db_error", "Falha ao cancelar o módulo.", 500, { requestId });
+
+  // Nenhuma linha viva (o segundo clique, duas abas, ou um módulo que só vem pelo
+  // plano): o estado pedido já é o atual. Responde como o 23505 do POST, e não
+  // audita — a trilha não diz "cancelado" do que nada cancelou.
+  if (!canceladas || canceladas.length === 0) {
+    return ok({ organization_id: orgId, modulo, ja_estava: true }, { requestId });
+  }
 
   void audit({
     action: "platform_admin.modulo_cancelado",

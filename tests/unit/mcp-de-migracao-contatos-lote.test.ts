@@ -1,5 +1,5 @@
 /**
- * IMPORTAR CONTATOS: a leitura do LOTE responde igual à busca item a item (MIA-495).
+ * IMPORTAR CONTATOS: a leitura do LOTE responde igual à busca item a item (MIA-495, MIA-729).
  *
  * `plataforma_importar_contatos` passou a ler de uma vez quem pode já estar na
  * base (os telefones do lote num `.in`, os extras em outro, os e-mails em
@@ -19,19 +19,29 @@
  * outra ficha, o e-mail trocado no meio da chamada, a organização vizinha e o
  * item que estoura depois de gravar o contato.
  *
+ * Desde a MIA-729 a leitura do lote traz a linha INTEIRA de quem já está na
+ * base, e as notas da observação, e o item usa essa linha no lugar da busca.
+ * O que ela pode errar é a linha que envelhece no meio da chamada: o mesmo
+ * contato duas vezes, a outra ficha da mesma pessoa depois de uma escrita na
+ * primeira (a porta da 9034 espelha o cartão), a nota gravada e lida de novo, o
+ * dono trocado. Por isso o banco de teste devolve CÓPIAS a cada leitura, como
+ * em `mcp-de-migracao-vinculos-lote.test.ts`: o de `banco-da-migracao` devolve
+ * a própria linha da tabela, e uma linha guardada se atualizaria sozinha,
+ * escondendo o defeito que este teste existe para pegar.
+ *
  * Telefones no DDD 10 (não existe no Brasil, mas tem a forma de um DDD) e
  * e-mails `@exemplo.invalid`. Nenhum dado é de pessoa real.
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { AUTOR, ORG, OUTRA_ORG, TOKEN, organizacaoDeTeste, type BancoDaMigracao, type Linha } from "../helpers/banco-da-migracao";
+import { AUTOR, ORG, OUTRA_ORG, TOKEN, VENDEDORA, organizacaoDeTeste, type BancoDaMigracao, type Linha } from "../helpers/banco-da-migracao";
 
 vi.mock("@/lib/audit", async (original) => ({
   ...(await original<typeof import("@/lib/audit")>()),
   audit: async () => {},
 }));
 
-const { importarContatos, importarContatosItemAItem } = await import("@/lib/mcp-plataforma/importacao/contatos");
+const { importarContatos, importarContatosItemAItem, mancheteDaObservacao } = await import("@/lib/mcp-plataforma/importacao/contatos");
 
 const FUNCAO_DO_DONO = "fn_mia_definir_dono_do_contato_pela_plataforma";
 
@@ -75,6 +85,66 @@ function comAFuncaoDoDono(banco: BancoDaMigracao): void {
     Object.assign(alvo, { carteira_user_id: args.p_dono, carteira_origem: args.p_origem });
     return { data: args.p_dono, error: null };
   }) as unknown as typeof banco.cliente.rpc;
+}
+
+/** A nota da observação trazida do "crm-antigo", como a importação grava. */
+function nota(id: string, contatoId: string, body: string, criadaEm = "2026-01-01T00:00:00Z"): Linha {
+  return {
+    id,
+    organization_id: ORG,
+    contact_id: contatoId,
+    headline: mancheteDaObservacao("crm-antigo"),
+    body,
+    created_at: criadaEm,
+    updated_at: criadaEm,
+  };
+}
+
+const empresa = (id: string, nome: string, cnpj: string | null): Linha => ({
+  id,
+  organization_id: ORG,
+  trade_name: nome,
+  legal_name: null,
+  cnpj: null,
+  normalized_cnpj: cnpj,
+});
+
+const JA_NA_BASE = {
+  PRINCIPAL: "00000000-0000-4000-8000-00000000f101",
+  SEM_O_NOVE: "00000000-0000-4000-8000-00000000f102",
+  DONA_DO_EXTRA: "00000000-0000-4000-8000-00000000f103",
+  FUNDIDA: "00000000-0000-4000-8000-00000000f104",
+  PELO_EMAIL: "00000000-0000-4000-8000-00000000f105",
+  BLOQUEADO: "00000000-0000-4000-8000-00000000f106",
+  ANONIMIZADO: "00000000-0000-4000-8000-00000000f107",
+};
+const PADARIA = "00000000-0000-4000-8000-00000000f1e1";
+const OFICINA = "00000000-0000-4000-8000-00000000f1e2";
+const PESSOA_DO_CAIO = "00000000-0000-4000-8000-00000000f1a1";
+const CAIO_1 = "00000000-0000-4000-8000-00000000f1c1";
+const CAIO_2 = "00000000-0000-4000-8000-00000000f1c2";
+
+/** Quem já está na base em todos os cenários da MIA-729: um por jeito de achar. */
+function jaNaBase(extra: Record<string, Linha[]> = {}): Record<string, Linha[]> {
+  return {
+    contacts: [
+      contato(JA_NA_BASE.PRINCIPAL, { name: "Ana", phone_number: "+5510991110001" }),
+      // Gravado pelo WhatsApp sem o nono dígito.
+      contato(JA_NA_BASE.SEM_O_NOVE, { display_name: "Bruno", phone_number: "+551092220002" }),
+      contato(JA_NA_BASE.DONA_DO_EXTRA, { name: "Bia", phone_number: "+5510997770007" }),
+      contato(JA_NA_BASE.FUNDIDA, { name: "Fundida", phone_number: "+5510996660006", is_merged_into: JA_NA_BASE.DONA_DO_EXTRA }),
+      contato(JA_NA_BASE.PELO_EMAIL, { name: "Davi", email: "Davi.Rocha@exemplo.invalid", email_normalized: "davi.rocha@exemplo.invalid" }),
+      contato(JA_NA_BASE.BLOQUEADO, { name: "Eva", phone_number: "+5510994440004", is_blocked: true, blocked_reason: "pediu" }),
+      contato(JA_NA_BASE.ANONIMIZADO, { phone_number: "+5510995550005", is_anonymized: true }),
+      ...(extra.contacts ?? []),
+    ],
+    contact_phones: [
+      { id: "00000000-0000-4000-8000-00000000f1d1", organization_id: ORG, contact_id: JA_NA_BASE.DONA_DO_EXTRA, phone_number: "+5510998880008" },
+      { id: "00000000-0000-4000-8000-00000000f1d2", organization_id: ORG, contact_id: JA_NA_BASE.FUNDIDA, phone_number: "+5510993330003" },
+    ],
+    companies: [empresa(PADARIA, "Padaria Modelo LTDA", "12345678000190"), empresa(OFICINA, "Oficina Exemplo ME", null)],
+    ...Object.fromEntries(Object.entries(extra).filter(([t]) => t !== "contacts")),
+  };
 }
 
 const GRAFIAS_DA_ANA = [
@@ -311,17 +381,193 @@ const CENARIOS: Cenario[] = [
       },
     ],
   },
+  // ── MIA-729: quem já está na base sai da leitura do lote ────────────────
+  {
+    nome: "já na base: pelo principal, sem o nono dígito, pelo extra (dona viva e dona fundida) e pelo e-mail em outra caixa, duas rodadas",
+    semente: jaNaBase(),
+    chamadas: [
+      {
+        contatos: [
+          { nome: "Ana Souza", telefone: "(10) 99111-0001", etiquetas: ["vip"] },
+          { nome: "Bruno Lima", telefone: "(10) 99222-0002" },
+          { nome: "Bia pelo extra", telefone: "(10) 99888-0008", campos: { cidade: "Cidade Exemplo" } },
+          { nome: "Extra da fundida", telefone: "(10) 99333-0003" },
+          { nome: "Davi Rocha", email: "DAVI.ROCHA@EXEMPLO.INVALID", etiquetas: ["retorno"] },
+        ],
+      },
+      {
+        contatos: [
+          { nome: "Ana Souza", telefone: "+5510991110001", etiquetas: ["vip"] },
+          { nome: "Bruno Lima", telefone: "10 9222-0002" },
+          { nome: "Bia pelo extra", telefone: "(10) 9888-0008", campos: { cidade: "Cidade Exemplo" } },
+          { nome: "Davi Rocha", email: "davi.rocha@exemplo.invalid", etiquetas: ["retorno"] },
+        ],
+      },
+    ],
+  },
+  {
+    nome: "já na base: o telefone de um contato e o e-mail de outro, nos dois modos",
+    semente: jaNaBase({
+      contacts: [contato("00000000-0000-4000-8000-00000000f108", { name: "Gil", phone_number: "+5510990000008", email: "gil@exemplo.invalid", email_normalized: "gil@exemplo.invalid" })],
+    }),
+    chamadas: [
+      {
+        contatos: [
+          { nome: "Ana", telefone: "(10) 99111-0001", email: "davi.rocha@exemplo.invalid" },
+          { nome: "Davi", telefone: "(10) 99111-0001", email: "Davi.Rocha@exemplo.invalid" },
+          { nome: "Gil", telefone: "(10) 99000-0008", email: "gil@exemplo.invalid" },
+        ],
+      },
+      { quando_ja_existe: "atualizar", contatos: [{ telefone: "(10) 99000-0008", email: "davi.rocha@exemplo.invalid" }, { email: "davi.rocha@exemplo.invalid", telefone: "(10) 99777-0007" }] },
+    ],
+  },
+  {
+    nome: "já na base: o anonimizado é recusado e o bloqueado ganha aviso, pela leitura do lote e de novo na mesma chamada",
+    semente: jaNaBase(),
+    chamadas: [
+      {
+        contatos: [
+          { nome: "Anônimo", telefone: "(10) 99555-0005" },
+          { nome: "Eva", telefone: "(10) 99444-0004", etiquetas: ["volta"] },
+          { nome: "Eva de novo", telefone: "(10) 9444-0004", opt_out: true },
+          { nome: "Anônimo de novo", telefone: "(10) 9555-0005" },
+        ],
+      },
+    ],
+  },
+  {
+    nome: "já na base: o mesmo contato duas vezes na chamada, com mudanças diferentes",
+    semente: jaNaBase(),
+    chamadas: [
+      {
+        contatos: [
+          { telefone: "(10) 99111-0001", email: "ana.nova@exemplo.invalid", campos: { cidade: "Cidade Exemplo" } },
+          { nome: "Ana Souza", telefone: "(10) 9111-0001", email: "ana.outra@exemplo.invalid", campos: { cidade: "Outra" }, etiquetas: ["vip"] },
+          { nome: "Ana pelo e-mail", email: "ANA.NOVA@exemplo.invalid", sempre_atendimento_humano: true },
+        ],
+      },
+      {
+        quando_ja_existe: "atualizar",
+        contatos: [
+          { nome: "Ana S.", telefone: "(10) 99111-0001", campos: { cidade: "Outra" }, empresa: { cnpj: "12.345.678/0001-90", cargo: "Sócia" } },
+          { nome: "Ana Souza", telefone: "(10) 99111-0001", empresa: { cnpj: "12.345.678/0001-90", cargo: "Gerente", principal: true } },
+        ],
+      },
+    ],
+  },
+  {
+    nome: "já na base: duas fichas da mesma pessoa, a segunda depois de um 'mais uma empresa' na primeira (o cartão muda nas duas)",
+    // Os dois números do Caio são a mesma pessoa, com a Oficina no cartão e sem o vínculo
+    // dela: a porta da 9034 passa o cartão das DUAS fichas para a Padaria.
+    semente: jaNaBase({
+      contacts: [
+        contato(CAIO_1, { name: "Caio", phone_number: "+5510992220011", person_id: PESSOA_DO_CAIO, empresa_id: OFICINA, cargo: "Sócio" }),
+        contato(CAIO_2, { name: "Caio", phone_number: "+5510992220012", person_id: PESSOA_DO_CAIO, empresa_id: OFICINA, cargo: "Sócio" }),
+      ],
+    }),
+    chamadas: [
+      {
+        contatos: [
+          { nome: "Caio", telefone: "(10) 99222-0011", empresa: { cnpj: "12.345.678/0001-90", cargo: "Contador" } },
+          { nome: "Caio", telefone: "(10) 99222-0012", empresa: { nome: "Oficina Exemplo", cargo: "Sócio", papel: "decisor" } },
+          { nome: "Caio", telefone: "(10) 99222-0012", empresa: { cnpj: "12.345.678/0001-90", setor: "Fiscal" } },
+        ],
+      },
+    ],
+  },
+  {
+    nome: "já na base: a observação igual, a diferente em 'completar' (mantém), em 'atualizar' (troca) e a mesma nota duas vezes na chamada",
+    semente: jaNaBase({
+      lead_notes: [
+        nota("00000000-0000-4000-8000-00000000f1b1", JA_NA_BASE.PRINCIPAL, "Prefere à tarde.", "2026-01-02T00:00:00Z"),
+        // A mais antiga das duas é a que vale.
+        nota("00000000-0000-4000-8000-00000000f1b2", JA_NA_BASE.PRINCIPAL, "Nota mais antiga.", "2026-01-01T00:00:00Z"),
+        nota("00000000-0000-4000-8000-00000000f1b3", JA_NA_BASE.SEM_O_NOVE, "De manhã."),
+        { ...nota("00000000-0000-4000-8000-00000000f1b4", JA_NA_BASE.DONA_DO_EXTRA, "De outra origem."), headline: "Observação trazida de outro-crm" },
+      ],
+    }),
+    chamadas: [
+      {
+        contatos: [
+          { telefone: "(10) 99111-0001", observacao: "Nota mais antiga." },
+          { telefone: "(10) 99222-0002", observacao: "De tarde." },
+          { telefone: "(10) 99777-0007", observacao: "Primeira desta origem." },
+          { telefone: "(10) 99777-0007", observacao: "Segunda, na mesma chamada." },
+          { nome: "Novo", telefone: "(10) 99000-0101", observacao: "Nasce com nota." },
+          { nome: "Novo", telefone: "(10) 9000-0101", observacao: "E repete na mesma chamada." },
+        ],
+      },
+      {
+        quando_ja_existe: "atualizar",
+        contatos: [
+          { telefone: "(10) 99111-0001", observacao: "Trocada." },
+          { telefone: "(10) 99111-0001", observacao: "Trocada de novo." },
+          { telefone: "(10) 99222-0002", observacao: "De manhã." },
+          { telefone: "(10) 99000-0101", observacao: "Nasce com nota." },
+        ],
+      },
+    ],
+  },
+  {
+    nome: "já na base: o vendedor igual, outro em 'completar' (mantém) e outro em 'atualizar' (troca), duas vezes na chamada",
+    semente: jaNaBase({
+      contacts: [contato("00000000-0000-4000-8000-00000000f109", { name: "Hugo", phone_number: "+5510990000009", carteira_user_id: VENDEDORA })],
+    }),
+    preparar: comAFuncaoDoDono,
+    chamadas: [
+      {
+        contatos: [
+          { telefone: "(10) 99000-0009", vendedor_responsavel: "vendedora@exemplo.invalid" },
+          { telefone: "(10) 99000-0009", vendedor_responsavel: "autor.do.token@exemplo.invalid" },
+          { telefone: "(10) 99111-0001", vendedor_responsavel: "vendedora@exemplo.invalid" },
+        ],
+      },
+      {
+        quando_ja_existe: "atualizar",
+        contatos: [
+          { telefone: "(10) 99000-0009", vendedor_responsavel: "autor.do.token@exemplo.invalid" },
+          { telefone: "(10) 9000-0009", vendedor_responsavel: "vendedora@exemplo.invalid" },
+          { telefone: "(10) 99111-0001", vendedor_responsavel: "autor.do.token@exemplo.invalid" },
+        ],
+      },
+    ],
+  },
 ];
 
 type Importar = typeof importarContatos;
+
+/**
+ * Cada leitura devolve uma CÓPIA, como o PostgREST. Sem isto, a linha que a
+ * leitura do lote guardou seria a própria linha da tabela e se atualizaria
+ * sozinha a cada escrita.
+ */
+function devolvendoCopias(banco: BancoDaMigracao): void {
+  const from = banco.cliente.from;
+  banco.cliente.from = ((tabela: string) => {
+    const consulta = from(tabela);
+    const then = consulta.then.bind(consulta);
+    const maybeSingle = consulta.maybeSingle.bind(consulta);
+    const single = consulta.single.bind(consulta);
+    consulta.then = ((ok, falha) => then((r) => structuredClone(r)).then(ok, falha)) as typeof consulta.then;
+    consulta.maybeSingle = (async () => structuredClone(await maybeSingle())) as typeof consulta.maybeSingle;
+    consulta.single = (async () => structuredClone(await single())) as typeof consulta.single;
+    return consulta;
+  }) as typeof banco.cliente.from;
+}
+
+function bancoDoCenario(cenario: Cenario): BancoDaMigracao {
+  const banco = organizacaoDeTeste(cenario.semente ?? {});
+  devolvendoCopias(banco);
+  cenario.preparar?.(banco);
+  return banco;
+}
 
 /**
  * O que um caminho produziu: a resposta de cada chamada e as tabelas no fim.
  * Ids gerados e carimbos de agora diferem entre dois bancos; o resto não pode.
  */
 async function rodar(cenario: Cenario, importar: Importar): Promise<string> {
-  const banco = organizacaoDeTeste(cenario.semente ?? {});
-  cenario.preparar?.(banco);
+  const banco = bancoDoCenario(cenario);
   const ctx = { admin: banco.cliente as never, autorUserId: AUTOR, tokenId: TOKEN, requestId: "req-equivalencia" };
   const respostas: unknown[] = [];
   for (const chamada of cenario.chamadas) {
@@ -336,7 +582,7 @@ async function rodar(cenario: Cenario, importar: Importar): Promise<string> {
     );
   }
   const tabelas = Object.fromEntries(
-    ["contacts", "lead_notes", "company_people"].map((t) => [t, banco.tabela(t)]),
+    ["contacts", "lead_notes", "company_people", "people"].map((t) => [t, banco.tabela(t)]),
   );
   return normalizar(JSON.stringify({ respostas, tabelas, rpc: banco.chamadasRpc }));
 }
@@ -365,6 +611,16 @@ describe("importar contatos: a leitura do lote responde igual à busca item a it
     // Sem este caso, `normalizar` que apagasse tudo deixaria todo cenário igual.
     const [a, b] = [CENARIOS[0]!, CENARIOS[2]!];
     expect(await rodar(a, importarContatos)).not.toEqual(await rodar(b, importarContatos));
+  });
+
+  it("o instrumento mede: o banco do teste devolve cópias, não a linha da tabela", async () => {
+    const banco = bancoDoCenario({ nome: "cópias", semente: jaNaBase(), chamadas: [] });
+    const naTabela = banco.tabela("contacts").find((c) => c.id === JA_NA_BASE.PRINCIPAL)!;
+    const { data: uma } = await banco.cliente.from("contacts").select("*").eq("id", JA_NA_BASE.PRINCIPAL).maybeSingle();
+    const { data: lista } = await banco.cliente.from("contacts").select("*").in("id", [JA_NA_BASE.PRINCIPAL]);
+    expect(uma).toEqual(naTabela);
+    expect(uma).not.toBe(naTabela);
+    expect(lista?.[0]).not.toBe(naTabela);
   });
 });
 
@@ -404,6 +660,60 @@ describe("importar contatos: o que a leitura do lote economiza", () => {
     // Medido em 02/12/2026: 1,03 contra 3,5 idas por item.
     expect(lote.conta.idas / LOTE.length, `lote: ${lote.conta.idas} idas`).toBeLessThanOrEqual(1.1);
     expect(itemAItem.conta.idas / LOTE.length, `item a item: ${itemAItem.conta.idas} idas`).toBeGreaterThanOrEqual(3);
+  });
+
+  it("contato que JÁ ESTÁ na base: repetir a chamada custa a leitura do lote e quase nada mais (MIA-729)", async () => {
+    // Como o invariante de volume: um quarto com observação e vendedor dono.
+    const comNota = LOTE.map((c, i) => (i % 4 === 1 ? { ...c, observacao: `Treina às ${(i % 12) + 6}h.`, vendedor_responsavel: "vendedora@exemplo.invalid" } : c));
+    const repetir = async (importar: Importar) => {
+      const banco = organizacaoDeTeste();
+      comAFuncaoDoDono(banco);
+      await importar(contando(banco).ctx, { organization_id: ORG, origem: "crm-antigo", contatos: comNota });
+      const segunda = contando(banco);
+      const r = await importar(segunda.ctx, { organization_id: ORG, origem: "crm-antigo", contatos: comNota });
+      expect(r).toMatchObject({ ja_estava: 200, recusou: 0 });
+      return segunda.conta.idas / comNota.length;
+    };
+    const lote = await repetir(importarContatos);
+    const itemAItem = await repetir(importarContatosItemAItem);
+    // Medido em 08/12/2026, neste banco de teste: 0,055 pelo lote, contra 1,76 item a item.
+    expect(lote, "lote, 2ª rodada").toBeLessThanOrEqual(0.1);
+    expect(itemAItem, "item a item, 2ª rodada").toBeGreaterThanOrEqual(1.5);
+  });
+
+  it("a fatia de notas que volta no teto de 1.000 linhas do PostgREST conta como leitura que falhou: a chamada segue item a item", async () => {
+    // As notas não têm índice único: uma fatia de 100 contatos pode passar de
+    // 1.000 linhas, e o PostgREST corta sem avisar, depois de ordenar. Aqui a
+    // Ana tem 1.000 notas desta origem, e a única nota do Bruno, mais nova que
+    // todas, é a que o corte tira da fatia.
+    const ANA = JA_NA_BASE.PRINCIPAL;
+    const BRUNO = JA_NA_BASE.SEM_O_NOVE;
+    const muitas = Array.from({ length: 1000 }, (_, i) =>
+      nota(`00000000-0000-4000-8000-${String(400000000000 + i)}`, ANA, `Nota ${i}`, `2026-02-01T00:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}Z`),
+    );
+    const cenario: Cenario = {
+      nome: "teto das notas",
+      semente: jaNaBase({ lead_notes: [...muitas, nota("00000000-0000-4000-8000-00000000f1b9", BRUNO, "De manhã.", "2026-03-01T00:00:00Z")] }),
+      preparar: (banco) => {
+        const { from } = banco.cliente;
+        banco.cliente.from = ((tabela: string) => {
+          const consulta = from(tabela);
+          const then = consulta.then.bind(consulta);
+          // O corte do PostgREST: nenhuma resposta passa de 1.000 linhas.
+          consulta.then = ((ok, falha) =>
+            then((r) => (Array.isArray(r.data) ? { ...r, data: r.data.slice(0, 1000) } : r)).then(ok, falha)) as typeof consulta.then;
+          return consulta;
+        }) as typeof banco.cliente.from;
+      },
+      chamadas: [{ contatos: [{ telefone: "(10) 99111-0001", observacao: "Nota 0" }, { telefone: "(10) 99222-0002", observacao: "De manhã." }] }],
+    };
+    const banco = bancoDoCenario(cenario);
+    const ctx = { admin: banco.cliente as never, autorUserId: AUTOR, tokenId: TOKEN, requestId: "req-teto" };
+    const r = await importarContatos(ctx, { organization_id: ORG, origem: "crm-antigo", contatos: cenario.chamadas[0]!.contatos });
+    // Lida cortada, a nota do Bruno sumiria e a importação gravaria uma segunda, igual.
+    expect(r.itens.map((i) => i.desfecho)).toEqual(["ja_estava", "ja_estava"]);
+    expect(banco.tabela("lead_notes").filter((n) => n.contact_id === BRUNO)).toHaveLength(1);
+    expect(await rodar(cenario, importarContatos)).toEqual(await rodar(cenario, importarContatosItemAItem));
   });
 
   it("a leitura do lote que falha não derruba nada: a chamada segue item a item, com a mesma resposta", async () => {
