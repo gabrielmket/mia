@@ -13,7 +13,8 @@ import { logger } from "@/lib/logger";
  *      estiver `pendente` (o `update` filtra pelo estado e devolve a linha)
  *   2. ENVIA (a Meta aceita e devolve um id)
  *   3. COMPLETA a linha com o id da Meta e o preço
- *   4. DEBITA a carteira, apontando para essa linha
+ *   4. DEBITA a carteira, apontando para essa linha. Se falhar, a linha volta
+ *      a "não cobrada" (`preco_cents` nulo) e a rodada para
  *
  * O porquê da reserva: a pessoa recebe a mensagem NO MÁXIMO uma vez. Antes, o
  * laço lia o próximo `pendente`, enviava e só depois marcava. Se a marca
@@ -309,7 +310,37 @@ export async function rodarCampanha(
         precoCents: preco ?? 0,
         nome: `Disparo: ${campanha.template_name}`,
       });
-      if (ok && preco && preco > 0) {
+      if (!ok) {
+        /**
+         * O débito que falha PARA a rodada, e a linha passa a dizer a verdade.
+         *
+         * A mensagem saiu (a Meta aceitou), então conta como enviada. Mas se a
+         * escrita na carteira está falhando, seguir mandaria as outras 49 da
+         * rodada sem cobrança: a plataforma paga a Meta e o cliente não paga.
+         * E o preço gravado no "completa" diria "cobrada" a quem lê a linha;
+         * nulo é "não cobrada", que é o que ela é. Sai com `parou: null`: a
+         * rota não pausa, quem resta continua `pendente`, e o cron volta em um
+         * minuto (D24).
+         */
+        const { error: erroAoAnular } = await db
+          .from("broadcast_recipients")
+          .update({ preco_cents: null, atualizado_em: new Date().toISOString() })
+          .eq("id", alvo.id);
+        if (erroAoAnular) {
+          logger.error("[broadcast] o débito falhou e não consegui anular o preço da linha", {
+            broadcast_id: campanha.id,
+            recipient_id: alvo.id,
+            error: erroAoAnular.message,
+          });
+        }
+        enviadas += 1;
+        logger.error("[broadcast] o débito falhou: a rodada para", {
+          broadcast_id: campanha.id,
+          recipient_id: alvo.id,
+        });
+        break;
+      }
+      if (preco && preco > 0) {
         cobradoCents += preco;
         saldoCents -= preco;
       }

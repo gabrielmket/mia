@@ -40,7 +40,8 @@ type Operacao =
   | "contar"
   | "reservar"
   | "completar"
-  | "marcar_falhou";
+  | "marcar_falhou"
+  | "anular_preco";
 
 interface Passos {
   tabela: string;
@@ -56,6 +57,7 @@ function classificar(p: Passos): Operacao {
   if (p.update) {
     if ("external_id" in p.update) return "completar";
     if (p.update.status === "falhou") return "marcar_falhou";
+    if ("preco_cents" in p.update) return "anular_preco";
     return "reservar";
   }
   return p.head ? "contar" : "ler_proximo";
@@ -302,6 +304,45 @@ describe("nenhuma leitura que falha conclui, pausa ou reenvia", () => {
     expect(logger.error).toHaveBeenCalledWith(
       "[broadcast] não consegui marcar a recusa da Meta",
       expect.objectContaining({ broadcast_id: CAMPANHA.id, recipient_id: "destinatario-0" }),
+    );
+  });
+});
+
+describe("o débito que falha para a rodada (D24)", () => {
+  it("o débito falha: 3 na fila, 1 envio, a linha não cobrada, parou null e restam 2", async () => {
+    const { cliente, banco } = bancoQueFalha(naFila(3), { falhar: (op) => op === "debitar" });
+    const enviar = enviarQueConta();
+
+    const r = await rodarCampanha(cliente, CAMPANHA, { enviar, qualidade: async () => "GREEN" }, 50);
+
+    expect(enviar, "o motor seguiu mandando sem cobrar: a plataforma paga a Meta e o cliente não paga").toHaveBeenCalledTimes(1);
+    expect(r).toEqual({ enviadas: 1, falhas: 0, cobradoCents: 0, parou: null, restam: 2 });
+    const [primeira, ...resto] = banco.tabelas.broadcast_recipients!;
+    expect(primeira!.status, "a mensagem saiu: a linha continua enviada").toBe("enviada");
+    expect(primeira!.external_id).toBe("wamid.teste");
+    expect(primeira!.preco_cents ?? null, "o preço do 'completa' dizia 'cobrada' sem débito").toBeNull();
+    expect(resto.map((l) => l.status)).toEqual(["pendente", "pendente"]);
+    expect(debitos(banco)).toHaveLength(0);
+    expect(logger.error).toHaveBeenCalledWith(
+      "[broadcast] o débito falhou: a rodada para",
+      expect.objectContaining({ broadcast_id: CAMPANHA.id, recipient_id: "destinatario-0" }),
+    );
+  });
+
+  it("o débito falha e a anulação do preço também: a rodada para do mesmo jeito, e o caso vai ao log", async () => {
+    const { cliente, banco } = bancoQueFalha(naFila(2), {
+      falhar: (op) => op === "debitar" || op === "anular_preco",
+    });
+    const enviar = enviarQueConta();
+
+    const r = await rodarCampanha(cliente, CAMPANHA, { enviar, qualidade: async () => "GREEN" }, 50);
+
+    expect(enviar).toHaveBeenCalledTimes(1);
+    expect(r).toMatchObject({ enviadas: 1, parou: null, restam: 1 });
+    expect(banco.tabelas.broadcast_recipients![0]!.preco_cents).toBe(20);
+    expect(logger.error).toHaveBeenCalledWith(
+      "[broadcast] o débito falhou e não consegui anular o preço da linha",
+      expect.objectContaining({ recipient_id: "destinatario-0" }),
     );
   });
 });

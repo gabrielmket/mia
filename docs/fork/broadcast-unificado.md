@@ -20,6 +20,8 @@ NOME e o MENU. Os dois motores continuam separados por baixo.
 
 O motor do número oficial reserva o destinatário (`pendente` → `enviada`, só se ainda estiver `pendente`) antes de enviar, para cada pessoa receber a mensagem no máximo uma vez, mesmo com a marca que falha ou com duas rodadas ao mesmo tempo; o pior caso é o processo morrer entre reservar e enviar, e aí fica uma mensagem a menos, sem cobrança (D21, `lib/broadcast/motor.ts`).
 
+O crédito volta só pelo que foi cobrado, e quem devolve é o desfecho do webhook (`estornarSeCobrada`, D23); se o débito falha no envio, a linha fica "não cobrada" (`preco_cents` nulo) e a rodada para, e o cron do motor refaz, minuto a minuto, o estorno de toda linha `falhou` com preço que ficou para trás (D24, `lib/broadcast/estorno-pendente.ts`).
+
 ## Como a tela fica
 
 1. **Menu**: um item só, "Broadcast", no hub do CRM ("O dia a dia da venda"),

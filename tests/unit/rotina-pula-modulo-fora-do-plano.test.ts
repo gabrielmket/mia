@@ -32,6 +32,11 @@ const h = vi.hoisted(() => ({
 vi.mock("@/lib/auth/cron-auth", () => ({ autorizaCron: () => true }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => h.banco }));
 vi.mock("@/lib/channels/meta/credenciais-da-org", () => ({ credenciaisDaOrg: h.credenciais }));
+// A varredura de estornos pendentes (D24) roda antes de escolher a campanha e
+// tem os testes dela; aqui só importa o que a rota faz com a campanha.
+vi.mock("@/lib/broadcast/estorno-pendente", () => ({
+  refazerEstornosPendentes: async () => ({ examinadas: 0, estornadas: 0, sem_debito: 0, falhas: 0 }),
+}));
 vi.mock("@/lib/demonstracao/trava", () => ({ travaDaDemonstracao: async () => ({ travado: false }) }));
 vi.mock("@/lib/email/ses", () => ({
   configuracaoDaAmazon: () => ({ configurado: false }),
