@@ -20,10 +20,8 @@
  *     `HOLIDAYS_BR_ISO` (`lib/lgpd/holidays-br.ts`, o mesmo do prazo da LGPD,
  *     das cadências e do agente), com a data lida no fuso de Brasília. Sem
  *     segunda lista de datas: duas listas divergem no primeiro ano em que uma é
- *     atualizada. O calendário traz os fixos (01/01, 21/04, 01/05, 07/09, 12/10,
- *     02/11, 15/11, 20/11 e 25/12) e os móveis (Carnaval, Sexta-feira Santa e
- *     Corpus Christi). Feriado estadual, municipal e horário por empresa ficam
- *     de fora (dívida 37).
+ *     atualizada. Valem os nacionais do calendário, fixos e móveis. Feriado
+ *     estadual, municipal e horário por empresa ficam de fora (dívida 37).
  *   - O normal sai das lacunas dos 14 dias ANTES DA ÚLTIMA ENTRADA, e não dos 14
  *     dias antes de agora: o número morto há 20 dias continua tendo normal, e
  *     continua acusado.
