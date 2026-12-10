@@ -25124,11 +25124,10 @@ grant execute on function public.fn_mia_cnpj_normalizado(text) to authenticated,
 -- Idempotente: `create index if not exists`.
 
 create index if not exists idx_mia_messages_entradas_do_numero
-  on public.messages (channel_session_id, created_at desc)
-  where direction = 'inbound';
+  on public.messages (channel_session_id, direction, created_at desc);
 
 comment on index public.idx_mia_messages_entradas_do_numero is
-  'MIA (9185): as entradas de cada numero, da mais nova para a mais velha. Serve a regua do atraso (completarComAEntrada, lib/channels/entrada-atrasada.ts) e a do silencio (medirSilencio, lib/channels/entrada-calada.ts), lidas pela sonda da saude dos canais a cada 5 min.';
+  'MIA (9185): as mensagens de cada numero por direcao, da mais nova para a mais velha. A direcao esta na chave para servir tambem ao plano generico. Serve a regua do atraso (completarComAEntrada, lib/channels/entrada-atrasada.ts) e a do silencio (medirSilencio, lib/channels/entrada-calada.ts), lidas pela sonda da saude dos canais a cada 5 min.';
 
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----

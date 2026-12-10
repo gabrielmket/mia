@@ -22,18 +22,28 @@
  *    entrada, a ordem por `created_at` decrescente e um `limit`). Se mudarem,
  *    este teste fica vermelho e o índice tem de ser repensado.
  * 2. PLANO: na forma que o PostgREST monta (filtros como parâmetro, consulta
- *    preparada), as três leem `messages` pelo índice novo, já na ordem, sem
- *    `Sort` e sem `Seq Scan`, com plano sob medida e no modo `auto` depois de
- *    seis execuções (o caminho do PostgREST, que prepara a consulta).
+ *    preparada), as três leem `messages` só pelo índice novo, sem `Seq Scan` e
+ *    sem o `idx_messages_channel_session_id`. A última entrada e as 48 h saem já
+ *    na ordem, sem `Sort`. A janela de 14 dias pode sair por `Bitmap Index Scan`
+ *    seguido de um `Sort` em memória: é o planejador achando mais barato ordenar
+ *    as linhas da janela do que descer o índice, e vale desde que a janela de
+ *    `created_at` esteja na condição do índice (lê só a janela, nunca o
+ *    histórico). Isso com plano sob medida, no modo `auto` depois de
+ *    seis execuções (o caminho do PostgREST, que prepara a consulta) e com o
+ *    plano genérico forçado.
  * 3. MESMAS LINHAS: com e sem o índice, cada leitura devolve o mesmo (a lógica
  *    das réguas não muda).
  * 4. CONTROLE: sem o índice (tirado num savepoint), o plano volta ao
  *    `idx_messages_channel_session_id` com `Sort` e lê muito mais blocos.
  *
- * O plano genérico (forçado) não usa o índice: o filtro `direction = $3` chega
- * como parâmetro e o banco não consegue provar o `where direction = 'inbound'`
- * do índice parcial. Fica registrado no log, sem cobrança: no modo `auto` o
- * plano sob medida custa muito menos e é o que o banco escolhe (item 2).
+ * Por que a direção está na chave, e não num `where direction = 'inbound'` de
+ * índice parcial (parecer do Arquiteto no #330, MIA-826): o filtro
+ * `direction = $3` chega como parâmetro, e no plano genérico o banco não
+ * consegue provar o predicado de um parcial. Se o `auto` passasse para o
+ * genérico (o que depende das estatísticas do banco real, não das deste
+ * ensaio), a leitura voltaria ao `idx_messages_channel_session_id` com `Sort`
+ * sem aviso. Com a direção na chave, o genérico também usa o índice, e o item
+ * 2 cobra isso.
  *
  * Roda só no CI e em `pnpm test:db`. Sem PII: números e textos sintéticos.
  */
@@ -99,20 +109,21 @@ const LEITURAS = {
 type NomeDaLeitura = keyof typeof LEITURAS;
 const NOMES = Object.keys(LEITURAS) as NomeDaLeitura[];
 
-const MODOS = ["force_custom_plan", "auto"] as const;
+const MODOS = ["force_custom_plan", "auto", "force_generic_plan"] as const;
 type Modo = (typeof MODOS)[number];
 
 type No = {
   "Node Type": string;
   "Relation Name"?: string;
   "Index Name"?: string;
+  "Index Cond"?: string;
   "Actual Rows"?: number;
   "Shared Hit Blocks"?: number;
   "Shared Read Blocks"?: number;
   Plans?: No[];
 };
 
-type Leitura = { tipo: string; indice: string | null };
+type Leitura = { tipo: string; indice: string | null; condicao: string | null };
 
 type Plano = { blocos: number; mensagens: Leitura[]; sort: boolean; linhas: number; texto: string[] };
 
@@ -139,7 +150,6 @@ function igualdades(leitura: string): string[] {
 let definicao: string | null = null;
 let parametros: Record<NomeDaLeitura, string[]>;
 const comIndice: Partial<Record<`${Modo}:${NomeDaLeitura}`, Plano>> = {};
-const generico: Partial<Record<NomeDaLeitura, Plano>> = {};
 const semIndice: Partial<Record<NomeDaLeitura, Plano>> = {};
 const linhasCom: Partial<Record<NomeDaLeitura, unknown[]>> = {};
 const linhasSem: Partial<Record<NomeDaLeitura, unknown[]>> = {};
@@ -160,7 +170,7 @@ async function plano(c: pg.PoolClient, nome: NomeDaLeitura): Promise<Plano> {
     // Index Scan não traz o nome da tabela).
     mensagens: nos(raiz)
       .filter((n) => n["Relation Name"] === "messages" || (n["Index Name"] ?? "").includes("messages"))
-      .map((n) => ({ tipo: n["Node Type"], indice: n["Index Name"] ?? null })),
+      .map((n) => ({ tipo: n["Node Type"], indice: n["Index Name"] ?? null, condicao: n["Index Cond"] ?? null })),
     sort: nos(raiz).some((n) => n["Node Type"] === "Sort" || n["Node Type"] === "Incremental Sort"),
     linhas: raiz["Actual Rows"] ?? 0,
     texto: texto.map((r) => r["QUERY PLAN"]),
@@ -243,7 +253,7 @@ beforeAll(async () => {
 
     for (const nome of NOMES) await c.query(`prepare ${nome} as ${LEITURAS[nome]}`);
 
-    // ── com o índice: sob medida, auto depois de seis execuções, e o genérico (só log)
+    // ── com o índice: sob medida, auto depois de seis execuções, e o genérico ─
     for (const modo of MODOS) {
       await c.query(`set local plan_cache_mode = ${modo}`);
       for (const nome of NOMES) {
@@ -253,12 +263,6 @@ beforeAll(async () => {
         comIndice[`${modo}:${nome}`] = await plano(c, nome);
       }
     }
-    await c.query("set local plan_cache_mode = force_generic_plan");
-    for (const nome of NOMES) {
-      await executar(c, nome);
-      generico[nome] = await plano(c, nome);
-    }
-
     // ── controle: sem o índice ───────────────────────────────────────────────
     await c.query("set local plan_cache_mode = force_custom_plan");
     await c.query("savepoint sem_o_indice");
@@ -274,7 +278,7 @@ beforeAll(async () => {
         `── ${nome}\n· sem o índice (sob medida):\n${semIndice[nome]!.texto.join("\n")}\n` +
         `· com o índice (sob medida):\n${comIndice[`force_custom_plan:${nome}`]!.texto.join("\n")}\n` +
         `· com o índice (auto, 7ª execução):\n${comIndice[`auto:${nome}`]!.texto.join("\n")}\n` +
-        `· com o índice (genérico forçado, só registro):\n${generico[nome]!.texto.join("\n")}`,
+        `· com o índice (genérico forçado):\n${comIndice[`force_generic_plan:${nome}`]!.texto.join("\n")}`,
     ).join("\n\n");
     console.info(`[MIA-822] as leituras das réguas da entrada, sem e com o índice da 9185:\n${log}`);
   } finally {
@@ -315,18 +319,25 @@ describe("as leituras das réguas da entrada são as que a 9185 serve", () => {
 });
 
 describe("as réguas da entrada (9185) leem messages pelo índice", () => {
-  it("o índice existe: (channel_session_id, created_at desc), só das entradas", () => {
+  it("o índice existe: (channel_session_id, direction, created_at desc), sem where", () => {
     expect(definicao, `${INDICE} não existe no banco`).not.toBeNull();
-    expect(definicao).toMatch(/USING btree \(channel_session_id, created_at DESC\) WHERE \(direction = 'inbound'::text\)$/);
+    expect(definicao).toMatch(/USING btree \(channel_session_id, direction, created_at DESC\)$/);
   });
 
-  it("⭐ as três leituras, sob medida e no auto: Index Scan no índice novo, sem Sort e sem Seq Scan", () => {
+  it("⭐ as três leituras, sob medida, no auto e no genérico: só pelo índice novo, sem Seq Scan, e sem Sort fora da janela de 14 dias", () => {
     expect(Object.keys(comIndice)).toHaveLength(MODOS.length * NOMES.length);
     for (const [caso, p] of Object.entries(comIndice)) {
       const onde = `${caso}: ${JSON.stringify(p.mensagens)}\n${p.texto.join("\n")}`;
-      expect(p.mensagens.some((l) => l.indice === INDICE), onde).toBe(true);
+      const pelosIndices = p.mensagens.filter((l) => l.indice !== null);
+      expect(pelosIndices.length, onde).toBeGreaterThan(0);
+      expect(pelosIndices.every((l) => l.indice === INDICE), onde).toBe(true);
       expect(p.mensagens.some((l) => l.tipo === "Seq Scan"), onde).toBe(false);
-      expect(p.sort, onde).toBe(false);
+      if (caso.endsWith(":entradas_do_normal")) {
+        // O Sort só é aceito se o índice já entregou só a janela de created_at.
+        if (p.sort) expect(pelosIndices.every((l) => (l.condicao ?? "").includes("created_at >=")), onde).toBe(true);
+      } else {
+        expect(p.sort, onde).toBe(false);
+      }
     }
   });
 

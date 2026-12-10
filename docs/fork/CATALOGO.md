@@ -141,8 +141,8 @@ A 9183 (MIA-649, dívida 33) pôs `idx_mia_api_tokens_hash_todos` (inteiro, em `
 de API de `lib/mcp/auth.ts`, que não filtra `revoked_at` para poder dizer "revogado" e por isso não usa o parcial
 `idx_api_tokens_hash` do upstream: se o upstream passar a filtrar `revoked_at is null` ou criar um índice inteiro em
 `token_hash`, o invariante dela fica vermelho e o nosso pode sair (com o ok do Gabriel, regra 2).
-A 9185 (MIA-822, dívida 36) pôs `idx_mia_messages_entradas_do_numero` (`channel_session_id, created_at desc`, só das
-entradas) sob as três leituras das réguas da entrada do número por QR, `completarComAEntrada` (`lib/channels/entrada-atrasada.ts`)
+A 9185 (MIA-822, dívida 36) pôs `idx_mia_messages_entradas_do_numero` (`channel_session_id, direction, created_at desc`,
+sem `where`, para servir também ao plano genérico) sob as três leituras das réguas da entrada do número por QR, `completarComAEntrada` (`lib/channels/entrada-atrasada.ts`)
 e `medirSilencio` (`lib/channels/entrada-calada.ts`): se uma delas deixar de filtrar o número e a entrada ou de ordenar por
 `created_at` decrescente, o invariante dela fica vermelho e o índice tem de acompanhar.
 
