@@ -145,6 +145,11 @@ A 9185 (MIA-822, dívida 36) pôs `idx_mia_messages_entradas_do_numero` (`channe
 sem `where`, para servir também ao plano genérico) sob as três leituras das réguas da entrada do número por QR, `completarComAEntrada` (`lib/channels/entrada-atrasada.ts`)
 e `medirSilencio` (`lib/channels/entrada-calada.ts`): se uma delas deixar de filtrar o número e a entrada ou de ordenar por
 `created_at` decrescente, o invariante dela fica vermelho e o índice tem de acompanhar.
+A 9186 (MIA-832, dívida 12) pôs `idx_mia_webhook_events_log_received_at` (`received_at`, sem `where`) sob o `DELETE` da poda
+das linhas velhas do arquivo de webhooks (`podarArquivoDeWebhooks`, `lib/channels/retencao-do-arquivo.ts`): serve ao plano sob
+medida e ao `auto`; com o genérico forçado o planejador segue descendo a chave primária na ordem de `id`, o que só muda no código
+da poda (do upstream). O esvaziamento do corpo continua no parcial `webhook_events_log_a_esvaziar_idx` (0163), e o invariante
+cobra que siga nele. Se o upstream mudar o filtro ou a ordem do `DELETE`, o invariante fica vermelho e o índice tem de acompanhar.
 
 ```bash
 git diff --stat upstream/main vB -- supabase/baseline.sql supabase/migrations   # vazio se vB é o upstream puro
@@ -156,6 +161,7 @@ pnpm test:db tests/invariants/piso-ocioso-usa-os-indices.test.ts   # o portão d
 pnpm test:db tests/invariants/sinais-do-cartao-usa-o-indice.test.ts   # os sinais do cartão: mesmas linhas da 9046 e o índice da 9179
 pnpm test:db tests/invariants/busca-do-token-de-api-usa-o-indice.test.ts   # a busca do token de API usa o índice da 9183
 pnpm test:db tests/invariants/entradas-do-numero-usam-o-indice.test.ts   # as réguas da entrada do número usam o índice da 9185
+pnpm test:db tests/invariants/poda-do-arquivo-usa-o-indice.test.ts   # a poda do arquivo de webhooks usa o índice da 9186
 ```
 
 ### R4. LGPD: anonimização e exportação cobrem as tabelas nossas
