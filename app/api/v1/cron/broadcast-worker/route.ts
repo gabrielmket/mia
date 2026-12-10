@@ -83,7 +83,23 @@ async function handler(req: NextRequest): Promise<Response> {
     return ok({ rodou: false, motivo: MOTIVO_MODULO_FORA_DO_PLANO }, { requestId });
   }
 
-  const creds = await credenciaisDaOrg(alvo.organization_id);
+  // A leitura do canal que falha é erro de banco, e a campanha fica onde está:
+  // pausar com `sem_canal` pararia o disparo do cliente até alguém retomar na
+  // tela, por uma falha de um segundo. O cron volta em um minuto, e o `curl -f`
+  // deixa a falha no log do agendador (D22).
+  let creds: Awaited<ReturnType<typeof credenciaisDaOrg>>;
+  try {
+    creds = await credenciaisDaOrg(alvo.organization_id);
+  } catch (e) {
+    const mensagem = e instanceof Error ? e.message : String(e);
+    logger.warn("[broadcast-worker] não consegui ler o canal", {
+      broadcast_id: alvo.id,
+      organization_id: alvo.organization_id,
+      error: mensagem,
+      request_id: requestId,
+    });
+    return fail("db_error", mensagem, 500, { requestId });
+  }
   if (!creds) {
     // Sem canal a campanha não anda, e deixá-la em `enviando` faria o cron
     // tentar para sempre. Pausar com o motivo é o que põe isso na tela.
