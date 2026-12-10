@@ -29,8 +29,10 @@ import { logger } from "@/lib/logger";
  *
  * Leitura ou escrita que falha não se passa por "não é disparo" (o webhook
  * responderia 200 e a Meta não mandaria de novo, sem rastro) nem estorna às
- * cegas. A linha fica em `falhou` com o preço, que é o estado que a varredura
- * de estornos pendentes procura.
+ * cegas. Se a leitura ou a escrita do estado falha, a linha fica onde estava e
+ * o caso vai ao log com `broadcast:erro`; se a falha é depois do `falhou`, a
+ * linha fica `falhou` com o preço, que é o que a varredura de estornos
+ * pendentes procura.
  */
 export async function aplicarDesfechoNaCampanha(
   admin: SupabaseClient,
@@ -104,12 +106,24 @@ export async function aplicarDesfechoNaCampanha(
 }
 
 /**
- * Devolve o preço de UMA mensagem do disparo, só se ela foi debitada.
+ * Quanto tempo depois do envio o débito do motor já não pode mais chegar.
+ *
+ * O motor marca a linha `enviada` (com o preço e o `enviado_em`) e só depois
+ * debita, na mesma volta, milissegundos depois. Um `failed` que chega nessa
+ * janela não acha débito ainda; anular o preço ali deixaria a linha "não
+ * cobrada" com o débito entrando logo em seguida, e a varredura (que procura
+ * `falhou` com preço) nunca mais acharia o caso. Quinze minutos é folga de
+ * sobra: passado isso, sem débito é porque o débito não vem.
+ */
+const DEBITO_JA_NAO_CHEGA_MS = 15 * 60 * 1000;
+
+/**
+ * Devolve o valor de UMA mensagem do disparo, só se ela foi debitada.
  *
  * O motor grava `preco_cents` antes de cobrar. Se o débito falhou, a linha tem
  * preço e a carteira não tem débito: estornar pelo preço daria ao cliente um
  * crédito que ele nunca pagou. Por isso a pergunta "foi cobrada?" vai à
- * carteira, e não à linha.
+ * carteira, e não à linha, e o que volta é o valor do débito, não o preço.
  *
  * Um caminho só para devolver: o desfecho do webhook chama esta, e quem refaz
  * os estornos que ficaram para trás chama a mesma.
@@ -117,8 +131,11 @@ export async function aplicarDesfechoNaCampanha(
  * - `"estornado"`: o crédito voltou (ou já tinha voltado; o índice único da
  *   carteira segura o repetido). Se a marcação `estornada` falhou, a resposta
  *   continua `"estornado"`: o dinheiro voltou, e a linha se acerta depois.
- * - `"sem_debito"`: não havia o que devolver. A linha passa a dizer "não
- *   cobrada" (`preco_cents` nulo), como manda a coluna.
+ * - `"sem_debito"`: não havia o que devolver. Se o envio tem mais de 15
+ *   minutos (ou não tem `enviado_em`), o débito já não vem e a linha passa a
+ *   dizer "não cobrada" (`preco_cents` nulo), como manda a coluna. Se é
+ *   recente, o débito do motor pode estar a caminho: a linha fica `falhou` com
+ *   o preço, e a varredura chama esta mesma função de novo mais tarde.
  * - `"erro"`: o banco falhou antes de o dinheiro voltar. A linha fica como
  *   estava (`falhou` com o preço), e o caso vai ao log.
  */
@@ -131,7 +148,7 @@ export async function estornarSeCobrada(
 
   const { data: debito, error: erroDoDebito } = await db
     .from("tenant_wallet_ledger")
-    .select("id")
+    .select("id, amount_cents")
     .eq("organization_id", input.organizationId)
     .eq("ref_kind", "broadcast_message")
     .eq("ref_id", input.recipientId)
@@ -148,10 +165,18 @@ export async function estornarSeCobrada(
   const agora = new Date().toISOString();
 
   if (!debito) {
-    const { error: erroDaLimpeza } = await db
+    // Anula o preço só quando o débito já não pode chegar: linha em `falhou`,
+    // enviada há mais de 15 minutos ou sem `enviado_em` (o motor grava os dois
+    // juntos; sem `enviado_em`, nenhum débito vem). A condição vai no próprio
+    // `update` para não decidir em cima de uma leitura que já envelheceu.
+    const limite = new Date(Date.now() - DEBITO_JA_NAO_CHEGA_MS).toISOString();
+    const { data: anuladas, error: erroDaLimpeza } = await db
       .from("broadcast_recipients")
       .update({ preco_cents: null, atualizado_em: agora })
-      .eq("id", input.recipientId);
+      .eq("id", input.recipientId)
+      .eq("status", "falhou")
+      .or(`enviado_em.is.null,enviado_em.lt."${limite}"`)
+      .select("id");
     if (erroDaLimpeza) {
       logger.error("[broadcast] falhou sem débito e não consegui limpar o preço", {
         recipient_id: input.recipientId,
@@ -159,13 +184,22 @@ export async function estornarSeCobrada(
       });
       return "erro";
     }
+    if (!anuladas || anuladas.length === 0) {
+      logger.warn("[broadcast] falhou sem débito ainda: a varredura confere de novo", {
+        recipient_id: input.recipientId,
+      });
+      return "sem_debito";
+    }
     logger.warn("[broadcast] falhou sem débito: nada a devolver", {
       recipient_id: input.recipientId,
     });
     return "sem_debito";
   }
 
-  const devolvido = await estornar(db, input);
+  // Devolve o que foi debitado, não o preço da linha: hoje são o mesmo número
+  // (saem do mesmo `preco ?? 0` na mesma volta do motor), mas a regra é "só
+  // volta o que foi cobrado", e o débito é o que foi cobrado.
+  const devolvido = await estornar(db, { ...input, precoCents: Number(debito.amount_cents) });
   if (!devolvido) {
     logger.error("[broadcast] falhou e NÃO estornou", {
       recipient_id: input.recipientId,

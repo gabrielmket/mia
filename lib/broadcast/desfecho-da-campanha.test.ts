@@ -57,8 +57,13 @@ type Linha = Record<string, unknown>;
  * repetido volta com o código 23505.
  */
 function bancoFalso(
-  destinatario: { id: string; status: string; preco_cents: number | null } | null,
-  opcoes: { debitado?: boolean; falhar?: Falha } = {},
+  destinatario: {
+    id: string;
+    status: string;
+    preco_cents: number | null;
+    enviado_em?: string | null;
+  } | null,
+  opcoes: { debitado?: boolean; debitoCents?: number; falhar?: Falha } = {},
 ) {
   const { debitado = true, falhar } = opcoes;
   const linhas: Linha[] = destinatario
@@ -71,7 +76,7 @@ function bancoFalso(
             id: "lanc-debito",
             organization_id: ORG,
             tipo: "debito",
-            amount_cents: destinatario.preco_cents,
+            amount_cents: opcoes.debitoCents ?? destinatario.preco_cents,
             ref_kind: "broadcast_message",
             ref_id: destinatario.id,
           },
@@ -85,7 +90,20 @@ function bancoFalso(
   const admin = {
     from: (nome: string) => {
       const filtros: [string, unknown][] = [];
-      const casa = (l: Linha) => filtros.every(([c, v]) => l[c] === v);
+      // O `.or()` do PostgREST, só nas duas formas que o código usa:
+      // `col.is.null` e `col.lt."valor"`. Carimbo ISO compara como texto.
+      const ous: string[] = [];
+      const casaOu = (l: Linha, expr: string) =>
+        expr.split(",").some((termo) => {
+          const m = /^(\w+)\.(is|lt)\.(.+)$/.exec(termo);
+          if (!m) throw new Error(`filtro .or() que o banco falso não conhece: ${termo}`);
+          const [, col = "", op, bruto = ""] = m;
+          const valor = bruto.replace(/^"(.*)"$/, "$1");
+          if (op === "is") return valor === "null" && (l[col] ?? null) === null;
+          return typeof l[col] === "string" && (l[col] as string) < valor;
+        });
+      const casa = (l: Linha) =>
+        filtros.every(([c, v]) => l[c] === v) && ous.every((expr) => casaOu(l, expr));
       return {
         select: () => {
           const q = {
@@ -110,10 +128,12 @@ function bancoFalso(
             const alvo = tabela(nome).filter(casa);
             for (const l of alvo) Object.assign(l, patch);
             if (alvo.length > 0) updates.push(patch);
-            return { data: null, error: null };
+            return { data: alvo.map((l) => ({ id: l.id })), error: null };
           };
           const q = {
             eq: (c: string, v: unknown) => (filtros.push([c, v]), q),
+            or: (expr: string) => (ous.push(expr), q),
+            select: () => q,
             then: (ok: (r: unknown) => unknown, nok: (e: unknown) => unknown) => executar().then(ok, nok),
           };
           return q;
@@ -136,6 +156,10 @@ function bancoFalso(
   const estornos = () => carteira.filter((l) => l.tipo === "estorno");
   return { admin, updates, linha: linhas[0] as Linha, carteira, estornos };
 }
+
+/** Carimbos do envio: agora (o débito do motor pode estar a caminho) e 20 min atrás (já não vem). */
+const ENVIADA_AGORA = () => new Date().toISOString();
+const ENVIADA_HA_20_MIN = () => new Date(Date.now() - 20 * 60 * 1000).toISOString();
 
 const ENTRADA = {
   organizationId: ORG,
@@ -245,7 +269,7 @@ describe("só se devolve o que foi cobrado", () => {
 
   it("linha com preço e sem débito: nenhum estorno, o preço vira nulo, a linha fica falhou", async () => {
     const { admin, linha, estornos } = bancoFalso(
-      { id: "d1", status: "enviada", preco_cents: 12 },
+      { id: "d1", status: "enviada", preco_cents: 12, enviado_em: ENVIADA_HA_20_MIN() },
       { debitado: false },
     );
 
@@ -261,6 +285,94 @@ describe("só se devolve o que foi cobrado", () => {
       "[broadcast] falhou sem débito: nada a devolver",
       expect.objectContaining({ recipient_id: "d1" }),
     );
+  });
+
+  it("sem débito e enviada agora: o preço fica, nenhum estorno, sem_debito", async () => {
+    const { admin, linha, estornos } = bancoFalso(
+      { id: "d1", status: "falhou", preco_cents: 12, enviado_em: ENVIADA_AGORA() },
+      { debitado: false },
+    );
+
+    expect(
+      await estornarSeCobrada(admin, { organizationId: ORG, recipientId: "d1", precoCents: 12 }),
+    ).toBe("sem_debito");
+    expect(
+      linha.preco_cents,
+      "o motor marca `enviada` e só depois debita: anular aqui deixaria a linha 'não cobrada' com o débito entrando logo em seguida",
+    ).toBe(12);
+    expect(linha.status).toBe("falhou");
+    expect(estornos()).toHaveLength(0);
+    expect(logger.warn).toHaveBeenCalledWith(
+      "[broadcast] falhou sem débito ainda: a varredura confere de novo",
+      expect.objectContaining({ recipient_id: "d1" }),
+    );
+  });
+
+  it("sem débito e enviada há 20 minutos: o preço vira nulo", async () => {
+    const { admin, linha, estornos } = bancoFalso(
+      { id: "d1", status: "falhou", preco_cents: 12, enviado_em: ENVIADA_HA_20_MIN() },
+      { debitado: false },
+    );
+
+    expect(
+      await estornarSeCobrada(admin, { organizationId: ORG, recipientId: "d1", precoCents: 12 }),
+    ).toBe("sem_debito");
+    expect(linha.preco_cents, "passados 15 minutos, sem débito é porque o débito não vem").toBeNull();
+    expect(estornos()).toHaveLength(0);
+  });
+
+  it("sem débito e sem enviado_em: o preço vira nulo", async () => {
+    const { admin, linha } = bancoFalso(
+      { id: "d1", status: "falhou", preco_cents: 12, enviado_em: null },
+      { debitado: false },
+    );
+
+    expect(
+      await estornarSeCobrada(admin, { organizationId: ORG, recipientId: "d1", precoCents: 12 }),
+    ).toBe("sem_debito");
+    expect(linha.preco_cents, "o motor grava `enviado_em` junto com o preço; sem ele, nenhum débito vem").toBeNull();
+  });
+
+  it("sem débito agora, débito entrando depois: a segunda chamada estorna uma vez e marca estornada", async () => {
+    const { admin, linha, carteira, estornos } = bancoFalso(
+      { id: "d1", status: "enviada", preco_cents: 12, enviado_em: ENVIADA_AGORA() },
+      { debitado: false },
+    );
+    const pedido = { organizationId: ORG, recipientId: "d1", precoCents: 12 };
+
+    // O `failed` chega entre a marcação `enviada` e o débito do motor.
+    expect(await aplicarDesfechoNaCampanha(admin, FALHA)).toBe("atualizado");
+    expect(linha.preco_cents).toBe(12);
+
+    // O débito do motor entra logo depois.
+    carteira.push({
+      id: "lanc-debito",
+      organization_id: ORG,
+      tipo: "debito",
+      amount_cents: 12,
+      ref_kind: "broadcast_message",
+      ref_id: "d1",
+    });
+
+    // A varredura chama a mesma função.
+    expect(await estornarSeCobrada(admin, pedido)).toBe("estornado");
+    expect(estornos()).toEqual([expect.objectContaining({ amount_cents: 12, ref_id: "d1:estorno" })]);
+    expect(linha.status).toBe("estornada");
+  });
+
+  it("devolve o valor do débito, não o preço da linha", async () => {
+    const { admin, estornos } = bancoFalso(
+      { id: "d1", status: "falhou", preco_cents: 12 },
+      { debitoCents: 10 },
+    );
+
+    expect(
+      await estornarSeCobrada(admin, { organizationId: ORG, recipientId: "d1", precoCents: 12 }),
+    ).toBe("estornado");
+    expect(
+      estornos(),
+      "só volta o que foi cobrado: o débito é o que foi cobrado",
+    ).toEqual([expect.objectContaining({ amount_cents: 10 })]);
   });
 
   it("estornarSeCobrada duas vezes na mesma linha: um lançamento só", async () => {
@@ -338,7 +450,7 @@ describe("o banco que falha no meio vira erro, nunca outra coisa", () => {
 
   it("a limpeza do preço sem débito falha: erro, a linha fica falhou com o preço", async () => {
     const { admin, linha, estornos } = bancoFalso(
-      { id: "d1", status: "falhou", preco_cents: 12 },
+      { id: "d1", status: "falhou", preco_cents: 12, enviado_em: ENVIADA_HA_20_MIN() },
       { debitado: false, falhar: "limpar_preco" },
     );
 
