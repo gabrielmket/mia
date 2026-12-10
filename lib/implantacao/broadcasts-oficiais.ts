@@ -33,6 +33,10 @@
  *  - O filtro (etiquetas, etapas, funil) não é gravado na campanha, só a lista
  *    que ele produziu. A reexecução compara a LISTA: a mesma gente com os
  *    mesmos valores é `ja_estava`, sem regravar.
+ *  - // FORK MIA (M12, MIA-846) A LEITURA QUE FALHA (saldo, preço combinado,
+ *    modelo) é erro da chamada, sem nada gravado, como na rota depois da D25:
+ *    não há divergência nova. Sem isso, o banco que falha viraria "saldo
+ *    insuficiente", "sem preço" ou "modelo não aprovado" no rascunho.
  *
  * ── A porta do módulo e o filtro por organização ──────────────────────────
  *
@@ -314,27 +318,34 @@ interface Contexto {
 
 async function saldoEPreco(c: Implantacao, ctx: Contexto): Promise<{ saldoCents: number; precoCents: number | null }> {
   if (ctx.saldoCents === undefined) {
-    const [saldo, { data: preco }] = await Promise.all([
+    const [saldo, { data: preco, error: erroDoPreco }] = await Promise.all([
       lerSaldoDaCarteira(c.admin, c.orgId),
       c.admin.from("tenant_broadcast_pricing").select("preco_por_mensagem_cents").eq("organization_id", c.orgId).maybeSingle(),
     ]);
+    // A leitura que falha não vira "saldo insuficiente" nem "sem preço": quem implanta repassaria o conselho errado.
+    if (saldo.erro) throw new Error(`não consegui ler o saldo da carteira: ${saldo.erro}`);
+    if (erroDoPreco) throw new Error(`não consegui ler o preço combinado: ${erroDoPreco.message}`);
     const combinado = (preco as { preco_por_mensagem_cents?: number | null } | null)?.preco_por_mensagem_cents;
-    ctx.saldoCents = saldo.saldo_cents;
-    ctx.precoCents = (
+    const precoCents = (
       await precoPorMensagemDaEmpresa(c.admin, c.orgId, combinado === null || combinado === undefined ? null : Number(combinado))
     ).cents;
+    // O cache só guarda o que foi lido de verdade.
+    ctx.saldoCents = saldo.saldo_cents;
+    ctx.precoCents = precoCents;
   }
   return { saldoCents: ctx.saldoCents, precoCents: ctx.precoCents ?? null };
 }
 
 async function statusDoModelo(c: Implantacao, nome: string, idioma: string): Promise<string | null> {
-  const { data } = await c.admin
+  const { data, error } = await c.admin
     .from("meta_templates")
     .select("status")
     .eq("organization_id", c.orgId)
     .eq("name", nome)
     .eq("language", idioma)
     .maybeSingle();
+  // `Error`, não `Recusa`: o pedido não está errado, e o modelo não foi reprovado.
+  if (error) throw new Error(`não consegui ler o modelo «${nome}»: ${error.message}`);
   return ((data as { status?: string } | null)?.status ?? null) as string | null;
 }
 
