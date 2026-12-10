@@ -1607,7 +1607,7 @@ o `.d.ts` global).
 
 | # | função | documento | migrations | testes principais |
 |---|---|---|---|---|
-| 1 | Agenda Microsoft 365 | `agenda-microsoft.md` | 9011, 9014, 9015, 9016, 9044 | `agenda-microsoft.test.ts`, `agenda-do-atendente-ve-a-ocupacao-do-dono.test.ts` |
+| 1 | Agenda Microsoft 365 | `agenda-microsoft.md` | 9011, 9014, 9015, 9016, 9044 | `agenda-microsoft-mia.test.ts`, `agenda-do-atendente-ve-a-ocupacao-do-dono.test.ts` |
 | 2 | Área de cobrança | `area-de-cobranca.md` | 9125, 9126 | `area-de-cobranca-servico.test.ts`, `bootstrap-reaplica-no-deadlock.test.ts`, `bootstrap-confere-regras.test.ts` |
 | 3 | Assistente da MIA | `assistente.md` | 9050-9052, 9080-9082, 9090, 9091, 9100, 9101 | `assistente-faz-com-aprovacao.test.ts`, `assistente-ajuda-cobre-todas-as-telas.test.ts` |
 | 4 | Broadcast unificado | `broadcast-unificado.md` | nenhuma | `broadcast-unificado.test.ts`, `navegacao-completude.test.ts` |
