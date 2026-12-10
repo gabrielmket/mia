@@ -138,7 +138,12 @@ proposta ao Gabriel).
   (`channel_sessions.e_numero_de_avisos`).
 - **Horas úteis:** de segunda a sábado, das 8h às 20h, no fuso da empresa
   (`organizations.timezone`, lido uma vez por empresa na rodada; inválido cai em
-  `America/Sao_Paulo`). Noite e domingo não contam. Feriado conta (risco aceito na v1).
+  `America/Sao_Paulo`). Noite, domingo e **feriado nacional** não contam (MIA-820): o
+  calendário que o CRM já tem (`HOLIDAYS_BR_ISO`, `lib/lgpd/holidays-br.ts`, o do prazo da
+  LGPD, das cadências e do agente), com a data de Brasília. Vale para os fixos (01/01, 21/04,
+  01/05, 07/09, 12/10, 02/11, 15/11, 20/11 e 25/12) e para os móveis (Carnaval, Sexta-feira
+  Santa, Corpus Christi). Feriado estadual e municipal e horário por empresa
+  (`channel_schedules`) contam como dia útil (dívida 37).
 - **Início do silêncio:** o mais recente entre a última entrada de verdade (sem
   `metadata.historico_importado`) e a volta da última queda depois dela (`quedasDosEventos`:
   saída de `WORKING` de 5 min ou mais, então o ciclo de 50 min não zera). Nunca

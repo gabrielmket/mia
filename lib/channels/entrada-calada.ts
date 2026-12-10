@@ -15,7 +15,15 @@
  * 10 h e teto de 24 h úteis.
  *
  *   - Horas úteis: de segunda a sábado, das 8h às 20h, no fuso da empresa
- *     (`organizations.timezone`). Noite e domingo não contam.
+ *     (`organizations.timezone`). Noite, domingo e feriado nacional não contam.
+ *   - Feriado nacional (MIA-820, dívida 37): o calendário que o CRM já tem,
+ *     `HOLIDAYS_BR_ISO` (`lib/lgpd/holidays-br.ts`, o mesmo do prazo da LGPD,
+ *     das cadências e do agente), com a data lida no fuso de Brasília. Sem
+ *     segunda lista de datas: duas listas divergem no primeiro ano em que uma é
+ *     atualizada. O calendário traz os fixos (01/01, 21/04, 01/05, 07/09, 12/10,
+ *     02/11, 15/11, 20/11 e 25/12) e os móveis (Carnaval, Sexta-feira Santa e
+ *     Corpus Christi). Feriado estadual, municipal e horário por empresa ficam
+ *     de fora (dívida 37).
  *   - O normal sai das lacunas dos 14 dias ANTES DA ÚLTIMA ENTRADA, e não dos 14
  *     dias antes de agora: o número morto há 20 dias continua tendo normal, e
  *     continua acusado.
@@ -45,6 +53,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { HOLIDAYS_BR_ISO } from "@/lib/lgpd/holidays-br";
 import { logger } from "@/lib/logger";
 import { FUSO_PADRAO, fusoUtilizavel } from "@/lib/tempo/fusos";
 
@@ -116,10 +125,29 @@ function relogioLocal(ms: number, fuso: string): { dia: number; segundos: number
   return { dia, segundos: h * 3600 + m * 60 + s + fracao };
 }
 
+const FERIADOS = new Set(HOLIDAYS_BR_ISO);
+/** `sv-SE` formata a data como `YYYY-MM-DD`, a chave do calendário. */
+const DATA_EM_BRASILIA = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: FUSO_PADRAO,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/**
+ * O instante cai num feriado nacional? A data é a de Brasília, como no prazo
+ * da LGPD. Das 8h às 20h de qualquer fuso do Brasil (UTC-5 a UTC-2), a data de
+ * Brasília é a mesma da empresa.
+ */
+function ehFeriadoNacional(ms: number): boolean {
+  return FERIADOS.has(DATA_EM_BRASILIA.format(ms));
+}
+
 /**
  * As horas úteis entre dois instantes, no fuso dado. Anda de borda em borda
- * (8h, 20h), duas por dia: um silêncio de 20 dias custa umas 40 voltas. Na
- * troca de horário de verão, a borda daquele dia pode errar uma hora.
+ * (8h, 20h), duas por dia: um silêncio de 20 dias custa umas 40 voltas. O
+ * feriado nacional é pulado como o domingo. Na troca de horário de verão, a
+ * borda daquele dia pode errar uma hora.
  */
 export function horasUteisEntre(deMs: number, ateMs: number, fuso: string): number {
   const inicioDoDia = INICIO_DO_DIA_UTIL * 3600;
@@ -128,7 +156,7 @@ export function horasUteisEntre(deMs: number, ateMs: number, fuso: string): numb
   let total = 0;
   for (let voltas = 0; t < ateMs && voltas < 10_000; voltas++) {
     const { dia, segundos } = relogioLocal(t, fuso);
-    if (dia !== 0 && segundos >= inicioDoDia && segundos < fimDoDia) {
+    if (dia !== 0 && segundos >= inicioDoDia && segundos < fimDoDia && !ehFeriadoNacional(t)) {
       const fim = t + (fimDoDia - segundos) * 1000;
       total += Math.min(fim, ateMs) - t;
       t = fim;
