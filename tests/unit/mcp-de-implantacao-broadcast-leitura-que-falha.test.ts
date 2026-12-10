@@ -29,6 +29,8 @@ const estado = vi.hoisted(() => ({
   cliente: null as unknown,
   /** As tabelas cuja LEITURA falha agora (a escrita segue normal). */
   falhas: new Set<string>(),
+  /** O modelo (`meta_templates.name`) cuja leitura falha agora; os outros leem normal. */
+  modeloQueFalha: null as string | null,
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => estado.cliente }));
@@ -60,7 +62,8 @@ const ESCRITAS = new Set(["insert", "upsert", "update", "delete"]);
 
 /**
  * Envolve o cliente em memória: a LEITURA (um `select` sem escrita na mesma
- * consulta) de uma tabela em `estado.falhas` responde o erro do banco, pelo
+ * consulta) de uma tabela em `estado.falhas`, ou de `meta_templates` filtrada
+ * pelo nome em `estado.modeloQueFalha`, responde o erro do banco, pelo
  * `then`, pelo `maybeSingle` e pelo `single`. O resto passa direto.
  */
 function comLeituraQueFalha(cliente: { from: (t: string) => unknown }) {
@@ -68,7 +71,8 @@ function comLeituraQueFalha(cliente: { from: (t: string) => unknown }) {
   cliente.from = (tabela: string) => {
     let leu = false;
     let escreveu = false;
-    const falhou = () => leu && !escreveu && estado.falhas.has(tabela);
+    let modeloMarcado = false;
+    const falhou = () => leu && !escreveu && (estado.falhas.has(tabela) || modeloMarcado);
     const resposta = { data: null, error: { message: "falha simulada" }, count: null };
     const alvo = from(tabela) as Record<string, (...a: unknown[]) => unknown>;
     const proxy: Record<string, unknown> = new Proxy(alvo, {
@@ -85,6 +89,9 @@ function comLeituraQueFalha(cliente: { from: (t: string) => unknown }) {
         return (...args: unknown[]) => {
           if (prop === "select") leu = true;
           if (ESCRITAS.has(prop)) escreveu = true;
+          if (tabela === "meta_templates" && prop === "eq" && args[0] === "name" && args[1] === estado.modeloQueFalha) {
+            modeloMarcado = true;
+          }
           const r = valor.apply(t, args);
           return r === t ? proxy : r;
         };
@@ -145,6 +152,7 @@ const CONSELHO_ERRADO = /Crédito é com a empresa|Preço é decisão da Time|n�
 beforeEach(() => {
   vi.mocked(audit).mockClear();
   estado.falhas.clear();
+  estado.modeloQueFalha = null;
 });
 
 // ---------------------------------------------------------------------------
@@ -198,6 +206,31 @@ describe("plataforma_garantir_broadcasts_oficiais · a leitura que falha é erro
     expect(r.texto).toMatch(/não consegui ler o saldo da carteira/);
     expect(c.tabela("broadcasts")).toHaveLength(0);
     expect(c.tabela("broadcast_recipients")).toHaveLength(0);
+  });
+
+  it("a falha no SEGUNDO item não desfaz o primeiro: a chamada falha, o primeiro rascunho fica gravado, e a reexecução o acha como `ja_estava` e cria o segundo", async () => {
+    const c = await preparar();
+    const SEGUNDO = { ...RASCUNHO, nome: "Lembrete de dezembro", modelo: { nome: "lembrete", idioma: "pt_BR" } };
+    estado.modeloQueFalha = "lembrete";
+    const r = await chamar(c, { broadcasts: [RASCUNHO, SEGUNDO] });
+    expect(r.erro, r.texto).toBe(true);
+    expect(r.texto).toMatch(/não consegui ler o modelo «lembrete»: falha simulada/);
+    expect(r.texto).not.toMatch(CONSELHO_ERRADO);
+    // Sem nada gravado PARA O ITEM que falhou; o anterior fica, com a lista e a trilha.
+    expect(c.tabela("broadcasts")).toHaveLength(1);
+    expect(c.tabela("broadcasts")[0]).toMatchObject({ nome: RASCUNHO.nome, template_name: "turmas_novas" });
+    expect(c.tabela("broadcast_recipients")).toHaveLength(2);
+    expect(acoes()).toEqual(["broadcast.criado"]);
+
+    // O banco volta: a mesma chamada acha o primeiro e cria só o segundo.
+    estado.modeloQueFalha = null;
+    vi.mocked(audit).mockClear();
+    const boa = await chamar(c, { broadcasts: [RASCUNHO, SEGUNDO] });
+    expect(boa.erro, boa.texto).toBe(false);
+    expect(boa.dados).toMatchObject({ ja_estavam: 1, criados: 1, recusados: 0 });
+    expect(c.tabela("broadcasts")).toHaveLength(2);
+    expect(c.tabela("broadcast_recipients")).toHaveLength(4);
+    expect(acoes()).toEqual(["broadcast.criado"]);
   });
 
   it("⭐ editar a troca de modelo com `meta_templates` falhando: erro (não a recusa de reprovado), e o rascunho e a lista ficam como estavam", async () => {

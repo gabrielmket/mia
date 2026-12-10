@@ -34,9 +34,11 @@
  *    que ele produziu. A reexecução compara a LISTA: a mesma gente com os
  *    mesmos valores é `ja_estava`, sem regravar.
  *  - // FORK MIA (M12, MIA-846) A LEITURA QUE FALHA (saldo, preço combinado,
- *    modelo) é erro da chamada, sem nada gravado, como na rota depois da D25:
- *    não há divergência nova. Sem isso, o banco que falha viraria "saldo
- *    insuficiente", "sem preço" ou "modelo não aprovado" no rascunho.
+ *    modelo) é erro da chamada, sem nada gravado PARA O ITEM, como na rota
+ *    depois da D25: não há divergência nova. O que os itens anteriores da
+ *    mesma chamada já gravaram fica, e a reexecução acha como `ja_estava`.
+ *    Sem isso, o banco que falha viraria "saldo insuficiente", "sem preço" ou
+ *    "modelo não aprovado" no rascunho.
  *
  * ── A porta do módulo e o filtro por organização ──────────────────────────
  *
