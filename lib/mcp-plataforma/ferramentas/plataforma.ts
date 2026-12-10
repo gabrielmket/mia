@@ -21,7 +21,7 @@ import { z } from "zod";
 
 import { MODULOS } from "@/lib/modulos/vendaveis";
 import { nomeDoCanal } from "@/lib/channels/estado";
-import { STATUS_SAUDAVEL, defeitoDoNumero } from "@/lib/channels/health";
+import { DETALHE_NAO_RECEBE, PREFIXO_ENVIO_RESTRITO, STATUS_SAUDAVEL, defeitoDoNumero } from "@/lib/channels/health";
 import { saldoDaPlataforma } from "@/lib/ai/custo/saldo-da-plataforma";
 import { lerSaldoDaCarteira } from "@/lib/carteira/ler-saldo";
 import { CARIMBO_DO_SCHEMA, TABELA_DO_CARIMBO } from "@/lib/schema/carimbo";
@@ -168,7 +168,11 @@ async function numerosComDefeito(admin: SupabaseClient): Promise<NumeroComDefeit
       .select("id, organization_id, display_name, phone_number, status_reason, e_numero_de_avisos")
       .is("archived_at", null)
       .eq("status", STATUS_SAUDAVEL)
-      .not("status_reason", "is", null)
+      // O defeito é filtrado NA CONSULTA, antes do teto: o motivo de outro dono
+      // também fica no número conectado (o vigia não mexe nele), e 51 deles antes
+      // na ordem esconderiam o número que não recebe. O `_` do LIKE só alarga; o
+      // juiz final segue `defeitoDoNumero`, logo abaixo.
+      .or(`status_reason.eq.${DETALHE_NAO_RECEBE},status_reason.like.${PREFIXO_ENVIO_RESTRITO}*`)
       .order("organization_id", { ascending: true })
       .order("id", { ascending: true })
       .limit(TETO_DE_NUMEROS_COM_DEFEITO + 1);

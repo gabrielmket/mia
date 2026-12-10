@@ -42,7 +42,7 @@ type Falha = "com_defeito" | "fora_do_ar" | "canais_do_cliente";
 
 /**
  * Envolve o cliente em memória e faz falhar a leitura pedida. Cada leitura é
- * reconhecida pelo filtro que só ela usa: `not("status_reason", ...)` é a dos
+ * reconhecida pelo filtro que só ela usa: o `or(...)` do `status_reason` é a dos
  * números com defeito, `neq("status", ...)` a dos caídos, e `eq("organization_id")`
  * com `status_reason` no select a dos números do retrato.
  */
@@ -57,7 +57,7 @@ function comFalhas(cliente: { from: (t: string) => unknown }, falhas: Set<Falha>
           return (ok: (r: unknown) => unknown, falha?: (e: unknown) => unknown) => {
             const falhou =
               tabela === "channel_sessions" &&
-              ((marcas.has("not:status_reason") && falhas.has("com_defeito")) ||
+              ((marcas.has("or:status_reason") && falhas.has("com_defeito")) ||
                 (marcas.has("neq:status") && falhas.has("fora_do_ar")) ||
                 (marcas.has("eq:organization_id") && marcas.has("select:status_reason") && falhas.has("canais_do_cliente")));
             if (falhou) return Promise.resolve(ok({ data: null, error: { message: "falha simulada" }, count: null }));
@@ -69,6 +69,7 @@ function comFalhas(cliente: { from: (t: string) => unknown }, falhas: Set<Falha>
         return (...args: unknown[]) => {
           if (prop === "select" && String(args[0] ?? "").includes("status_reason")) marcas.add("select:status_reason");
           if (prop === "not" || prop === "neq" || prop === "eq") marcas.add(`${prop}:${String(args[0])}`);
+          if (prop === "or" && String(args[0] ?? "").startsWith("status_reason.")) marcas.add("or:status_reason");
           const r = valor.apply(t, args);
           return r === t ? proxy : r;
         };
@@ -209,6 +210,20 @@ describe("plataforma_ver_saude · numeros_com_defeito", () => {
     );
     const r = await c.mcp.chamar("plataforma_ver_saude", {});
     expect(r.dados.numeros_com_defeito as Linha[]).toHaveLength(50);
+  });
+
+  it("o teto vem depois do julgamento: 51 motivos de outro dono antes na ordem não escondem o que não recebe", async () => {
+    const c = await preparar();
+    c.tabela("channel_sessions").push(
+      ...Array.from({ length: 51 }, (_, i) =>
+        numero(`10000000-0000-4000-8000-0000000000${String(i).padStart(2, "0")}`, ORG, { status_reason: MOTIVO_DE_OUTRO_DONO }),
+      ),
+      numero(ID.naoRecebe, ORG, { display_name: "Recepção", status_reason: DETALHE_NAO_RECEBE }),
+    );
+    const r = await c.mcp.chamar("plataforma_ver_saude", {});
+    expect(r.dados.numeros_com_defeito).toEqual([
+      expect.objectContaining({ canal_id: ID.naoRecebe, defeito: "nao_recebe" }),
+    ]);
   });
 
   it("sem número com defeito, vem vazio (não null)", async () => {
