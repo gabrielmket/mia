@@ -5,6 +5,7 @@ import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { lerSaldoDaCarteira } from "@/lib/carteira/ler-saldo";
 import { moduloLigado } from "@/lib/instalacao/modulos";
+import { logger } from "@/lib/logger";
 import { moduloLiberado } from "@/lib/modulos/liberacao";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -32,6 +33,7 @@ vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/lib/modulos/liberacao", () => ({ moduloLiberado: vi.fn() }));
 vi.mock("@/lib/carteira/ler-saldo", () => ({ lerSaldoDaCarteira: vi.fn() }));
 vi.mock("@/lib/instalacao/modulos", () => ({ moduloLigado: vi.fn() }));
+vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
 
 /** Academia Alfa, a empresa fictícia dos testes. */
 const ORG = "22222222-2222-4222-8222-222222222222";
@@ -49,7 +51,12 @@ type Erro = { message: string; code?: string };
  */
 function bancoFalso(
   tabelas: Record<string, Linha[]>,
-  opcoes: { falhaNoUpdate?: Erro; antesDoUpdate?: (tabelas: Record<string, Linha[]>) => void } = {},
+  opcoes: {
+    falhaNoUpdate?: Erro;
+    antesDoUpdate?: (tabelas: Record<string, Linha[]>) => void;
+    /** FORK MIA (D25, MIA-845): a LEITURA dessa tabela falha (a contagem da fila é `broadcast_recipients`). */
+    falhaNaLeitura?: Record<string, Erro>;
+  } = {},
 ) {
   const lidas: string[] = [];
   const escritas: Array<{ tabela: string; patch: Linha; linhas: number }> = [];
@@ -72,6 +79,8 @@ function bancoFalso(
         return { data: alvo.map((l) => ({ id: l.id })), error: null };
       }
       lidas.push(tabela);
+      const falha = opcoes.falhaNaLeitura?.[tabela];
+      if (falha) return { data: null, count: null, error: falha };
       const linhas = filtrar();
       if (contar) return { data: null, count: linhas.length, error: null };
       if (unica) return { data: linhas[0] ?? null, error: null };
@@ -365,5 +374,72 @@ describe("a escrita que não gravou (o defeito da D1)", () => {
     const c = daCampanha(banco);
     expect(c.status).toBe("enviando");
     expect(c.agendado_para).toBeNull();
+  });
+});
+
+describe("a leitura que falha (D25, MIA-845)", () => {
+  const ERRO: Erro = { message: "canceling statement due to statement timeout", code: "57014" };
+
+  /** A resposta da leitura que falhou: o 500 de hoje, sem veredicto, sem escrita, sem auditoria. */
+  function semVeredicto(
+    banco: ReturnType<typeof bancoFalso>,
+    { status, corpo }: Awaited<ReturnType<typeof disparar>>,
+    leitura: string,
+  ) {
+    expect(status).toBe(500);
+    expect(corpo.error?.code).toBe("db_error");
+    expect(corpo.error?.message).toBe("Falha ao disparar a campanha.");
+    expect(corpo.error?.message).not.toBe("saldo_insuficiente");
+    expect(corpo.error?.details).toBeUndefined();
+    expect(corpo.data).toBeUndefined();
+    expect(banco.escritas).toEqual([]);
+    expect(audit).not.toHaveBeenCalled();
+    expect(daCampanha(banco)).toMatchObject({ status: "rascunho", preco_cents: null });
+    expect(logger.error).toHaveBeenCalledWith(
+      "[broadcast] leitura falhou ao disparar",
+      expect.objectContaining({ broadcast_id: CAMPANHA, leitura }),
+    );
+  }
+
+  it("a campanha não lida: 500, e não 404 \"Campanha não encontrada.\"", async () => {
+    const banco = usar(bancoFalso(cenario(), { falhaNaLeitura: { broadcasts: ERRO } }));
+    semVeredicto(banco, await disparar(), "campanha");
+  });
+
+  it("a fila não contada: 500, e não `lista_vazia`", async () => {
+    const banco = usar(bancoFalso(cenario(), { falhaNaLeitura: { broadcast_recipients: ERRO } }));
+    semVeredicto(banco, await disparar(), "fila");
+  });
+
+  it("o saldo não lido (vem zero com `erro`): 500, nunca 422 `saldo_insuficiente` com `falta_cents`", async () => {
+    vi.mocked(lerSaldoDaCarteira).mockResolvedValue({
+      saldo_cents: 0,
+      truncado: false,
+      erro: "canceling statement due to statement timeout",
+    } as never);
+    const banco = usar(bancoFalso(cenario()));
+    semVeredicto(banco, await disparar(), "saldo");
+  });
+
+  it("o preço combinado não lido, com um plano que tem preço: 500, e o preço do plano NÃO é congelado", async () => {
+    // O plano da Academia Alfa diz 7 centavos e a cobrança está ligada: sem a conferência, o
+    // combinado (10) não lido caía no do plano e a campanha saía congelada a 7.
+    const banco = usar(bancoFalso(cenario(), { falhaNaLeitura: { tenant_broadcast_pricing: ERRO } }));
+    semVeredicto(banco, await disparar({ agendado_para: "2026-12-11T12:00:00.000Z" }), "preco");
+    expect(daCampanha(banco).agendado_para).toBeNull();
+  });
+
+  it("o modelo não lido: 500, e não `template_nao_aprovado`", async () => {
+    const banco = usar(bancoFalso(cenario(), { falhaNaLeitura: { meta_templates: ERRO } }));
+    semVeredicto(banco, await disparar(), "modelo");
+  });
+
+  it("controle: com tudo lido, o mesmo disparo de hoje (sem log de leitura)", async () => {
+    const banco = usar(bancoFalso(cenario()));
+    const { status, corpo } = await disparar();
+    expect(status).toBe(200);
+    expect(corpo.data).toEqual({ id: CAMPANHA, status: "enviando", agendado_para: null, na_fila: 3 });
+    expect(daCampanha(banco).preco_cents).toBe(10);
+    expect(logger.error).not.toHaveBeenCalled();
   });
 });
