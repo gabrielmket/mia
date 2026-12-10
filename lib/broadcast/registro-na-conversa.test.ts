@@ -68,13 +68,29 @@ function bancoFalso(pendentes: Array<{ id: string; phone_e164: string; contact_i
                     },
             }),
           }),
+          // A RESERVA (`.eq("id").eq("status", "pendente").select().maybeSingle()`)
+          // só passa o que ainda está na fila; completar e marcar `falhou` são
+          // o `.eq("id")` aguardado.
           update: (patch: Record<string, unknown>) => ({
-            eq: async (_col: string, id: string) => {
-              atualizacoes.push({ id, patch });
-              const i = fila.findIndex((f) => f.id === id);
-              if (i >= 0) fila.splice(i, 1);
-              return { error: null };
-            },
+            eq: (_col: string, id: string) => ({
+              eq: () => ({
+                select: () => ({
+                  maybeSingle: async () => {
+                    const i = fila.findIndex((f) => f.id === id);
+                    if (i < 0) return { data: null, error: null };
+                    fila.splice(i, 1);
+                    atualizacoes.push({ id, patch });
+                    return { data: { id }, error: null };
+                  },
+                }),
+              }),
+              then: (resolver: (r: unknown) => unknown, rejeitar?: (e: unknown) => unknown) => {
+                atualizacoes.push({ id, patch });
+                const i = fila.findIndex((f) => f.id === id);
+                if (i >= 0) fila.splice(i, 1);
+                return Promise.resolve({ error: null }).then(resolver, rejeitar);
+              },
+            }),
           }),
         };
       }
@@ -165,6 +181,7 @@ describe("falhar ao registrar NÃO desfaz o envio", () => {
       atualizacoes[0]?.patch.status,
       "marcar `falhou` por causa de uma escrita local faria a campanha reenviar — e cobrar de novo",
     ).toBe("enviada");
+    expect(atualizacoes.some((a) => a.patch.status === "falhou")).toBe(false);
     expect(lancamentos.filter((l) => l.tipo === "debito")).toHaveLength(1);
   });
 });
