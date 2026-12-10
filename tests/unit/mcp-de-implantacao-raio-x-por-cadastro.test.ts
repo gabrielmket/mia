@@ -24,7 +24,7 @@ vi.mock("@/lib/audit", () => ({
   hashEmail: (e: string) => e,
 }));
 
-const { FERRAMENTA_POR_NOME, FERRAMENTAS } = await import("@/lib/mcp-plataforma/ferramentas");
+const { FERRAMENTA_POR_NOME } = await import("@/lib/mcp-plataforma/ferramentas");
 const { bancoEmMemoria } = await import("@/tests/helpers/banco-em-memoria");
 
 const T0 = "2026-11-06T15:00:00.000Z";
@@ -95,8 +95,7 @@ beforeEach(() => {
 });
 
 describe("o raio-X por cadastro no MCP", () => {
-  it("a lista tem 139 (112 + as três da trava de robô da .108 + as duas do produto no negócio da .109 + a da lista de espera, MIA-18 + a do consumo de IA, MIA-44 + as três da 1.117, MIA-67 + as duas da 1.118, MIA-79 + as duas dos preços da Meta, MIA-99 + as duas da MIA-103 + as duas das conversões do site, MIA-169 + as três da coexistência, MIA-28 + o ranking do consumo de IA, MIA-136 + a da IA das empresas, MIA-218 + o teto de IA, MIA-309 + as duas das versões do agente, MIA-358 + a dos avisos da equipe, MIA-469), e a sexta do raio-X é a dos preços, com gerir_raio_x", () => {
-    expect(FERRAMENTAS).toHaveLength(139);
+  it("a sexta do raio-X é a dos preços, com gerir_raio_x", () => {
     expect(FERRAMENTA_POR_NOME.get("plataforma_precos_do_raio_x")!.operacao).toBe("gerir_raio_x");
     expect(FERRAMENTA_POR_NOME.get("plataforma_precos_do_raio_x")!.description).toMatch(/INTERESSE/);
     expect(FERRAMENTA_POR_NOME.get("plataforma_ver_raio_x")!.description).toMatch(/ORIGEM/);

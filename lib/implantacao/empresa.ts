@@ -27,6 +27,12 @@
  *                      carga (`load`, #1711) e quanto a IA espera depois de uma
  *                      resposta pelo celular (`manual_reply_silence_minutes`,
  *                      #2005).
+ *   o art. 15          `art15SettingsSchema` e `art15DoControlador`
+ *                      (`lib/legal/art15.ts`), a régua de
+ *                      `PATCH /api/v1/settings/art15` (#2356, MIA-553): as
+ *                      alíneas a), c) e d) que o relatório de acesso imprime em
+ *                      nome do controlador, em `settings.art15`. Vazio vira
+ *                      `null` ("não informado pelo controlador").
  *   quem fala          `assinaturaEntradaSchema` e `configAssinatura`
  *                      (`lib/messaging/assinatura.ts`), a régua de
  *                      `PATCH /api/v1/settings/assinatura` (upstream 1.70,
@@ -49,6 +55,7 @@ import { avisoDaQuedaLigado, CHAVE_DO_AVISO_DA_QUEDA } from "@/lib/avisos/chave-
 import { gravarMeta } from "@/lib/crm/metas/gravar";
 import { lerModoDeVenda } from "@/lib/empresas/modo-de-venda";
 import { PRAZO_MAX_MINUTOS, PRAZO_MIN_MINUTOS } from "@/lib/escalacao/devolucao-automatica";
+import { art15DoControlador, art15SettingsSchema, type Art15DoControlador } from "@/lib/legal/art15";
 import { paisesOferecidos, perfilDoPais } from "@/lib/legal/perfil-do-pais";
 import { Recusa } from "@/lib/mcp-plataforma/recusa";
 import { assinaturaEntradaSchema, configAssinatura } from "@/lib/messaging/assinatura";
@@ -70,6 +77,7 @@ import { configuracaoSchema, lerConfiguracao, type ConfiguracaoDaOperacao } from
 import { normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { DEFAULT_VISIBILITY_MODE } from "@/lib/auth/types";
 import { fusoGravavel } from "@/lib/tempo/fuso-gravavel";
+import { fusoUtilizavel } from "@/lib/tempo/fusos";
 
 import {
   mesmoConteudo,
@@ -119,6 +127,13 @@ export interface PedidoDeEmpresa {
    * ou pelo e-mail de quem está na equipe; o lote inteiro é conferido antes.
    */
   metas_por_vendedor?: PedidoDeMetaDoVendedor[];
+  /**
+   * MIA-553: as alíneas a), c) e d) do art. 15.º, n.º 1 do RGPD que o relatório
+   * de acesso imprime em nome do controlador (`settings.art15`). Texto LEGAL DO
+   * CLIENTE: grava-se só o que veio, como veio. Alínea ausente fica como está;
+   * `null` ou vazio apaga (volta a "não informado pelo controlador").
+   */
+  art15?: Partial<Record<keyof Art15DoControlador, string | null>>;
 }
 
 /** A frase de `updateTenant` para o CNPJ que já é de outra organização (índice único). */
@@ -137,7 +152,30 @@ const ROTULO: Record<string, string> = {
   dpo_email: "e-mail do encarregado",
   privacy_policy_url: "política de privacidade",
   modo_de_venda: "modo de venda",
+  art15: "alíneas do art. 15",
 };
+
+/**
+ * As alíneas depois do pedido: só as que VIERAM mudam, pela régua da rota
+ * (`art15SettingsSchema`: `trim` e o teto de cada uma; vazio vira `null`).
+ */
+function alineasDepoisDoPedido(
+  atuais: Art15DoControlador,
+  pedido: NonNullable<PedidoDeEmpresa["art15"]>,
+): Art15DoControlador {
+  const lido = art15SettingsSchema.safeParse(pedido);
+  if (!lido.success) {
+    throw new Recusa(
+      "As alíneas do art. 15 não passaram na conferência: `finalidades` e `destinatarios` aceitam até 2000 caracteres, " +
+        "`prazo_conservacao` até 500. Mande o texto que o cliente escreveu, sem resumir por conta própria: se não cabe, peça a ele uma versão mais curta.",
+    );
+  }
+  const novo = { ...atuais };
+  for (const chave of ["finalidades", "destinatarios", "prazo_conservacao"] as const) {
+    if (chave in pedido) novo[chave] = lido.data[chave] || null;
+  }
+  return novo;
+}
 
 export async function configurarEmpresa(
   c: Implantacao,
@@ -172,7 +210,10 @@ export async function configurarEmpresa(
       ? await conferirMetasPorVendedor(
           c,
           pedido.metas_por_vendedor,
-          mesCorrenteNoFuso(pedido.fuso ?? fusoDoPais ?? org.timezone),
+          // MIA-650: o gravado pode ser torto (de antes da régua) e o `Intl`
+          // lança; aqui ele vale Brasília e a recusa que ensina sai logo abaixo,
+          // no `tenantSchema`, antes de qualquer escrita.
+          mesCorrenteNoFuso(fusoUtilizavel(pedido.fuso, fusoDoPais, org.timezone)),
         )
       : null;
 
@@ -242,6 +283,18 @@ export async function configurarEmpresa(
   const modoMudou = d.modo_de_venda !== lerModoDeVenda(org.settings);
   if (modoMudou) mudancas.push(ROTULO.modo_de_venda!);
 
+  // MIA-553: as alíneas do art. 15 moram em `settings.art15`, como na rota.
+  if (pedido.art15 !== undefined && Object.keys(pedido.art15).length === 0) {
+    throw new Recusa(
+      'Em `art15`, mande ao menos uma alínea: `finalidades`, `destinatarios` ou `prazo_conservacao`, com o texto do cliente (ex.: { "art15": { "prazo_conservacao": "<o texto que o cliente escreveu>" } }).',
+    );
+  }
+  const art15Antes = art15DoControlador(org.settings);
+  const art15Pedido = pedido.art15 !== undefined ? alineasDepoisDoPedido(art15Antes, pedido.art15) : null;
+  const art15Mudou = art15Pedido !== null && !mesmoConteudo(art15Antes, art15Pedido);
+  if (art15Mudou) mudancas.push(ROTULO.art15!);
+  let art15Gravado: Art15DoControlador | null = art15Pedido;
+
   if (mudancas.length > 0) {
     // Upstream v1.9x (updateTenant): o cache curto do estado da organização cai
     // antes e depois da gravação, para nenhuma requisição deste processo seguir
@@ -251,7 +304,16 @@ export async function configurarEmpresa(
       await mudarSettingsDaOrganizacao(
         c.admin,
         c.orgId,
-        (settings) => (modoMudou ? { ...settings, modo_de_venda: d.modo_de_venda } : null),
+        (settings) => {
+          if (!modoMudou && !art15Mudou) return null;
+          const novo: Record<string, unknown> = { ...settings, ...(modoMudou ? { modo_de_venda: d.modo_de_venda } : {}) };
+          if (art15Mudou && pedido.art15) {
+            // Sobre o que está gravado AGORA (a releitura do comparar e trocar), não sobre a leitura do começo.
+            art15Gravado = alineasDepoisDoPedido(art15DoControlador(settings), pedido.art15);
+            novo.art15 = art15Gravado;
+          }
+          return novo;
+        },
         colunas,
       );
     } catch (err) {
@@ -283,8 +345,29 @@ export async function configurarEmpresa(
       resourceType: "organization",
       resourceId: c.orgId,
       requestId: c.requestId,
-      metadata: { fields_changed: [...Object.keys(colunas), ...(modoMudou ? ["modo_de_venda"] : [])], via: "mcp_plataforma" },
+      metadata: {
+        fields_changed: [...Object.keys(colunas), ...(modoMudou ? ["modo_de_venda"] : []), ...(art15Mudou ? ["art15"] : [])],
+        via: "mcp_plataforma",
+      },
     });
+    if (art15Mudou) {
+      // A linha da rota (`org.art15_updated`), com os três textos: a pergunta da
+      // trilha é "o que o controlador DECLAROU quando". Não é dado de titular.
+      void audit({
+        action: "org.art15_updated",
+        actorUserId: c.autorUserId,
+        organizationId: c.orgId,
+        resourceType: "organization",
+        resourceId: c.orgId,
+        requestId: c.requestId,
+        metadata: { ...art15Gravado, via: "mcp_plataforma" },
+      });
+      if ((d.country ?? "BR") === "BR") {
+        avisos.push(
+          "As alíneas do art. 15 são do RGPD (fora do Brasil). Ficaram gravadas e o relatório de acesso as lê, mas a tela só mostra o cartão delas para empresa com país fora do Brasil.",
+        );
+      }
+    }
     await c.admin
       .rpc("emit_event", {
         p_event_type: "org.updated",
@@ -328,6 +411,7 @@ export async function configurarEmpresa(
       limpeza_automatica_de_midia: d.media_retention_enforced,
       ...(metaDoMes ? { meta_do_mes: metaDoMes } : {}),
       ...(metasDosVendedores ? { metas_por_vendedor: metasDosVendedores } : {}),
+      ...(art15Gravado ? { art15: art15Gravado } : {}),
     },
     avisos,
   };

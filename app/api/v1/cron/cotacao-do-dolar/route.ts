@@ -18,7 +18,12 @@
  *    motivo: é uma indisponibilidade de terceiro, não um incidente nosso, e o
  *    agendador não deve ficar retentando contra quem está de pé no dia seguinte.
  *  - **não sobrescreve valor lançado à mão no mesmo dia.** Quem corrigiu a
- *    cotação porque a origem estava errada tem razão sobre o robô.
+ *    cotação porque a origem estava errada tem razão sobre o robô. A correção
+ *    (`PATCH /api/v1/admin/ai-saldo`) grava o dia com `fonte: manual`; no dia
+ *    seguinte, a linha é outra e a automática volta.
+ *  - **não grava o que não conseguiu conferir.** Se a leitura do dia falha, a
+ *    rodada para (`falha_ao_ler`): sem ler, não dá para saber se uma pessoa
+ *    corrigiu o dia.
  *
  * Auth: mesmo contrato dos demais crons (Bearer `INTERNAL_CRON_SECRET` |
  * `INTERNAL_SECRET`, fail-closed).
@@ -29,7 +34,7 @@ import type { NextRequest } from "next/server";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { autorizaCron } from "@/lib/auth/cron-auth";
-import { lerCotacaoDaOrigem } from "@/lib/ai/custo/cotacao";
+import { diaDaCotacao, lerCotacaoDaOrigem } from "@/lib/ai/custo/cotacao";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -68,8 +73,9 @@ export async function atualizarCotacao(
   agora: Date = new Date(),
 ): Promise<ResultadoDaCotacao> {
   // O dia é em UTC, como todo carimbo deste repo — e como `llm_calls.created_at`,
-  // que é o que vai ser convertido por esta cotação.
-  const dia = agora.toISOString().slice(0, 10);
+  // que é o que vai ser convertido por esta cotação. A correção à mão usa a mesma
+  // régua, e cai na mesma linha.
+  const dia = diaDaCotacao(agora);
 
   let payload: unknown;
   try {
@@ -83,14 +89,18 @@ export async function atualizarCotacao(
     return { dia, usd_brl: null, gravado: false, motivo: "resposta_invalida" };
   }
 
-  const { data: existente } = await admin
+  const { data: existente, error: erroDaLeitura } = await admin
     .from("platform_fx_rates")
     .select("dia, fonte")
     .eq("dia", dia)
     .maybeSingle();
+  // Sem ler o dia, não dá para saber se uma pessoa o corrigiu: não grava nada.
+  if (erroDaLeitura) return { dia, usd_brl: valor, gravado: false, motivo: "falha_ao_ler" };
 
+  // Alguém corrigiu a cotação de hoje à mão (`FONTE_MANUAL`, que o painel grava).
+  // O robô não desfaz. A regra é "qualquer fonte que não a do robô", e não só
+  // `FONTE_MANUAL`, para não passar por cima de uma linha que ele não escreveu.
   if (existente && existente.fonte !== FONTE) {
-    // Alguém corrigiu a cotação de hoje à mão. O robô não desfaz.
     return { dia, usd_brl: valor, gravado: false, motivo: "dia_lancado_a_mao" };
   }
 

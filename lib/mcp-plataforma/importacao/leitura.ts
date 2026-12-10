@@ -425,12 +425,14 @@ function areaDeModelos(n: NumerosDosModelos): SituacaoDaArea {
     chave: "modelos_de_proposta",
     rotulo: "Modelos de proposta",
     pronto: n.modelos_proprios > 0 ? [`${n.modelos_proprios} modelo(s) próprio(s) do cliente ativo(s).`] : [],
-    falta:
-      n.propostas_ligadas && n.modelos_proprios === 0
+    falta: [
+      // FORK MIA (MIA-605): ligar as Propostas deixou de ser só pela tela.
+      ...(n.propostas_ligadas ? [] : ["As Propostas estão desligadas neste cliente: liga-se com plataforma_configurar_propostas (`ligadas: true`)."]),
+      ...(n.propostas_ligadas && n.modelos_proprios === 0
         ? ["Nenhum modelo próprio. A proposta que o cliente já usa vira modelo por plataforma_importar_modelo_de_proposta."]
-        : [],
+        : []),
+    ],
     so_pela_tela: [
-      ...(n.propostas_ligadas ? [] : ["As Propostas estão desligadas neste cliente: liga-se em Configurações › Propostas."]),
       "Revisar o modelo importado antes de usar (as seções foram divididas por IA): Configurações › Propostas › Modelos.",
     ],
     numeros: { ...n },

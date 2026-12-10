@@ -34,6 +34,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { lerConsumoDeIa } from "@/lib/ai/custo/consumo-de-ia";
 import { derivarSaldo } from "@/lib/ai/custo/saldo";
 import { instanteNaoEstaNoFuturo } from "@/lib/ai/custo/dia-do-lancamento";
+import { diaDaCotacao, FONTE_MANUAL, PISO_DA_COTACAO, TETO_DA_COTACAO } from "@/lib/ai/custo/cotacao";
 
 export const dynamic = "force-dynamic";
 
@@ -57,9 +58,17 @@ const lancamentoSchema = z.object({
   note: z.string().trim().max(200).optional(),
 });
 
+// A faixa é a do banco (`platform_fx_rates_valor_check`): fora dela, a recusa é
+// o 422 desta rota, e não o 500 do CHECK.
 const cotacaoSchema = z.object({
-  usd_brl: z.number().finite().gt(0).lt(1000),
-  cotado_em: z.string().datetime().optional(),
+  usd_brl: z.number().finite().gt(PISO_DA_COTACAO).lt(TETO_DA_COTACAO),
+  cotado_em: z
+    .string()
+    .datetime()
+    .refine((v) => instanteNaoEstaNoFuturo(v), {
+      message: "A data da cotação não pode estar no futuro.",
+    })
+    .optional(),
 });
 
 interface Lancamento {
@@ -257,16 +266,45 @@ export async function PATCH(req: NextRequest) {
   }
 
   const admin = createAdminClient();
-  const { error } = await admin.from("platform_ai_custo").upsert(
-    {
-      id: 1,
-      usd_brl: parsed.data.usd_brl,
-      cotado_em: parsed.data.cotado_em ?? new Date().toISOString(),
-      updated_by: ctx.user.id,
-    },
-    { onConflict: "id" },
-  );
-  if (error) return fail("db_error", "Falha ao gravar a cotação.", 500, { requestId });
+  const agora = new Date();
+  const cotadoEm = parsed.data.cotado_em ?? agora.toISOString();
+  const dia = diaDaCotacao(new Date(cotadoEm));
+
+  // 1. O DIA, que é o que toda conversão em real lê (`platform_fx_rates`, cada dia
+  //    pela cotação dele). Com `fonte: manual`, o cron não o desfaz; no dia
+  //    seguinte, a linha é outra e a automática volta. Gravar só o espelho, como
+  //    era, mudava o "Em uso" da tela e nenhum total, e o cron o apagava em até 6 h.
+  const { error: erroDoDia } = await admin
+    .from("platform_fx_rates")
+    .upsert(
+      { dia, usd_brl: parsed.data.usd_brl, fonte: FONTE_MANUAL, capturado_em: agora.toISOString() },
+      { onConflict: "dia" },
+    );
+  if (erroDoDia) return fail("db_error", "Falha ao gravar a cotação.", 500, { requestId });
+
+  // 2. O ESPELHO (`platform_ai_custo`), que é o que a tela mostra como "a mais
+  //    recente". Só anda para a frente: a correção de um dia passado vale para
+  //    aquele dia, e não troca a cotação de hoje.
+  const { data: espelho, error: erroDoEspelho } = await admin
+    .from("platform_ai_custo")
+    .select("cotado_em")
+    .eq("id", 1)
+    .maybeSingle();
+  if (erroDoEspelho) return fail("db_error", "Falha ao gravar a cotação.", 500, { requestId });
+  const cotadoDoEspelho = espelho?.cotado_em ? Date.parse(espelho.cotado_em as string) : NaN;
+  const espelhoAnda = !Number.isFinite(cotadoDoEspelho) || Date.parse(cotadoEm) >= cotadoDoEspelho;
+  if (espelhoAnda) {
+    const { error } = await admin.from("platform_ai_custo").upsert(
+      {
+        id: 1,
+        usd_brl: parsed.data.usd_brl,
+        cotado_em: cotadoEm,
+        updated_by: ctx.user.id,
+      },
+      { onConflict: "id" },
+    );
+    if (error) return fail("db_error", "Falha ao gravar a cotação.", 500, { requestId });
+  }
 
   void audit({
     action: "platform_admin.ai_cotacao_definida",
@@ -274,8 +312,8 @@ export async function PATCH(req: NextRequest) {
     actingAsPlatformAdmin: true,
     bypassedRls: true,
     requestId,
-    metadata: { usd_brl: parsed.data.usd_brl },
+    metadata: { usd_brl: parsed.data.usd_brl, dia },
   });
 
-  return ok({ usd_brl: parsed.data.usd_brl }, { requestId });
+  return ok({ usd_brl: parsed.data.usd_brl, dia }, { requestId });
 }

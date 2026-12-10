@@ -32,6 +32,15 @@ describe("a assinatura da falha", () => {
     expect(assinaturaDoErro("Rate limit reached")).not.toBe(assinaturaDoErro("Invalid API key"));
   });
 
+  it("tira o e-mail: a assinatura sai para o MCP, e o e-mail de um contato iria junto (MIA-705)", () => {
+    const a = assinaturaDoErro("Destinatário recusado: ana.exemplo@exemplo.com (550 5.1.1)");
+    const b = assinaturaDoErro("Destinatário recusado: bruno.ficticio2@exemplo.com.br (550 5.1.1)");
+    expect(a).not.toContain("ana.exemplo");
+    expect(a).not.toContain("exemplo.com");
+    expect(a).toContain("<email>");
+    expect(a, "o mesmo erro com e-mails diferentes caiu em grupos diferentes").toBe(b);
+  });
+
   it("dá nome à ausência, em vez de juntar tudo que não tem motivo com o resto", () => {
     expect(assinaturaDoErro(null)).toBe("sem_motivo_registrado");
     expect(assinaturaDoErro("")).toBe("sem_motivo_registrado");

@@ -15,8 +15,10 @@
  *     ficha, nem por importação.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
 
 import { audit } from "@/lib/audit";
+import { logger } from "@/lib/logger";
 
 import {
   comEmpresa,
@@ -53,6 +55,168 @@ export async function versoesDoTexto(db: SupabaseClient, orgId: string): Promise
   }));
   const usadas = new Set(daEmpresa.map((v) => v.versao));
   return [...daEmpresa, ...versoesPadrao().filter((v) => !usadas.has(v.versao))];
+}
+
+// ── As versões do texto (POST /api/v1/email-marketing/textos) ────────────
+// MIA-609: o contrato e a gravação saíram da rota para cá, para o MCP de
+// plataforma gravar pelo mesmo caminho (`plataforma_garantir_textos_de_consentimento`).
+// A rota segue igual: valida com este schema, grava com `salvarVersaoDoTexto`
+// e audita.
+
+/** Uma versão nova do texto de consentimento: o código curto, o texto e se ele avisa a medição. */
+export const versaoDoTextoSchema = z
+  .object({
+    versao: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9._-]{1,30}$/, "a versão é um código curto, como v2"),
+    texto: z.string().trim().min(10).max(2000),
+    inclui_aviso_de_medicao: z.boolean(),
+  })
+  .strict();
+
+export type VersaoDoTextoNova = z.infer<typeof versaoDoTextoSchema>;
+
+/** A frase da versão repetida, a mesma na rota (409) e no MCP. */
+export const FRASE_DA_VERSAO_REPETIDA =
+  "Já existe uma versão com esse código. Versão não se edita: crie outra.";
+
+/**
+ * Grava uma versão nova. Versão não se edita (o aceite antigo continua
+ * apontando para o texto que a pessoa leu): o código repetido na empresa é
+ * recusado com `versao_repetida` (409), pelo índice único da tabela.
+ */
+export async function salvarVersaoDoTexto(
+  db: SupabaseClient,
+  orgId: string,
+  dados: VersaoDoTextoNova,
+  autorId: string,
+): Promise<void> {
+  const { error } = await db.from("mia_email_textos_de_consentimento").insert({
+    organization_id: orgId,
+    versao: dados.versao,
+    texto: dados.texto,
+    inclui_aviso_de_medicao: dados.inclui_aviso_de_medicao,
+    created_by: autorId,
+  });
+  if (error) {
+    if (error.code === "23505")
+      throw new RecusaDaCampanha("versao_repetida", FRASE_DA_VERSAO_REPETIDA, 409);
+    throw new Error(error.message);
+  }
+}
+
+/** O desfecho de cada versão pedida pelo MCP de plataforma. */
+export type DesfechoDaVersaoDoTexto =
+  | { versao: string; desfecho: "criou" | "ja_estava" }
+  | { versao: string; desfecho: "recusado"; motivo: string };
+
+/**
+ * MIA-609 — GARANTE as versões do texto de consentimento de uma empresa, para o
+ * MCP de plataforma (`plataforma_garantir_textos_de_consentimento`). Cada item
+ * passa pelo mesmo `versaoDoTextoSchema` da rota e é gravado pela mesma
+ * `salvarVersaoDoTexto`, com a mesma trilha (`email_marketing.texto_de_consentimento_salvo`).
+ *
+ * A mais que a rota: a versão já gravada com o MESMO texto e a mesma marca de
+ * medição responde `ja_estava` e não grava; com texto diferente é recusada com a
+ * frase da rota (versão não se edita); arquivada, também (o código não volta).
+ * Cada item recusado vem com o motivo e não derruba os outros.
+ */
+export async function garantirVersoesDoTexto(
+  db: SupabaseClient,
+  pedido: {
+    organizationId: string;
+    versoes: readonly unknown[];
+    autorId: string;
+    requestId?: string;
+  },
+): Promise<DesfechoDaVersaoDoTexto[]> {
+  // TODAS as linhas da empresa, as arquivadas também: o índice único
+  // (organization_id, versao) não olha o arquivamento.
+  const { data, error } = await db
+    .from("mia_email_textos_de_consentimento")
+    .select("versao, texto, inclui_aviso_de_medicao, arquivado_em")
+    .eq("organization_id", pedido.organizationId);
+  if (error) throw new Error(`textos de consentimento: ${error.message}`);
+  const gravadas = new Map(
+    ((data ?? []) as Array<Record<string, unknown>>).map((t) => [String(t.versao), t]),
+  );
+
+  const vistas = new Set<string>();
+  const saida: DesfechoDaVersaoDoTexto[] = [];
+  for (const [i, bruto] of pedido.versoes.entries()) {
+    const lido = versaoDoTextoSchema.safeParse(bruto);
+    const rotulo =
+      typeof (bruto as { versao?: unknown } | null)?.versao === "string"
+        ? String((bruto as { versao: string }).versao).trim()
+        : `item ${i + 1}`;
+    if (!lido.success) {
+      const problema = lido.error.issues[0];
+      const campo = problema?.path.join(".");
+      saida.push({
+        versao: rotulo,
+        desfecho: "recusado",
+        motivo: `${campo ? `${campo}: ` : ""}${problema?.message ?? "Versão inválida."}`,
+      });
+      continue;
+    }
+    const v = lido.data;
+    if (vistas.has(v.versao)) {
+      saida.push({
+        versao: v.versao,
+        desfecho: "recusado",
+        motivo: "Esta versão veio duas vezes no mesmo pedido. Mande cada código uma vez só.",
+      });
+      continue;
+    }
+    vistas.add(v.versao);
+
+    const atual = gravadas.get(v.versao);
+    if (atual) {
+      if (atual.arquivado_em) {
+        saida.push({
+          versao: v.versao,
+          desfecho: "recusado",
+          motivo:
+            "Esta versão foi arquivada e o código não volta. Crie outra, com outro código (ex.: v3).",
+        });
+      } else if (
+        String(atual.texto).trim() === v.texto &&
+        (atual.inclui_aviso_de_medicao === true) === v.inclui_aviso_de_medicao
+      ) {
+        saida.push({ versao: v.versao, desfecho: "ja_estava" });
+      } else {
+        saida.push({
+          versao: v.versao,
+          desfecho: "recusado",
+          motivo:
+            `${FRASE_DA_VERSAO_REPETIDA} A gravada tem outro texto ou outra marca de medição; ` +
+            "o aceite antigo continua apontando para o texto que a pessoa leu.",
+        });
+      }
+      continue;
+    }
+
+    try {
+      await salvarVersaoDoTexto(db, pedido.organizationId, v, pedido.autorId);
+    } catch (e) {
+      if (e instanceof RecusaDaCampanha) {
+        saida.push({ versao: v.versao, desfecho: "recusado", motivo: e.message });
+        continue;
+      }
+      throw e;
+    }
+    void audit({
+      action: "email_marketing.texto_de_consentimento_salvo",
+      actorUserId: pedido.autorId,
+      organizationId: pedido.organizationId,
+      resourceType: "mia_email_textos_de_consentimento",
+      requestId: pedido.requestId,
+      metadata: { versao: v.versao, medicao: v.inclui_aviso_de_medicao, via: "mcp_plataforma" },
+    });
+    saida.push({ versao: v.versao, desfecho: "criou" });
+  }
+  return saida;
 }
 
 async function versao(
@@ -150,12 +314,8 @@ export async function registrarAceite(
     registradoPor: p.registradoPor,
     porta: p.porta,
   });
-  const { error } = await db
-    .from("contacts")
-    .update({ consent })
-    .eq("organization_id", p.organizationId)
-    .eq("id", c.id);
-  if (error) throw new Error(`não consegui gravar o consentimento: ${error.message}`);
+  // D15: o registro vem ANTES do `consent`. Registro sem `consent` é só
+  // história a mais; contato liberado sem registro é aceite sem prova.
   const { error: erroRegistro } = await db.from("mia_email_consentimentos").insert({
     organization_id: p.organizationId,
     contact_id: c.id,
@@ -172,6 +332,12 @@ export async function registrarAceite(
   });
   if (erroRegistro)
     throw new Error(`não consegui gravar o registro do consentimento: ${erroRegistro.message}`);
+  const { error } = await db
+    .from("contacts")
+    .update({ consent })
+    .eq("organization_id", p.organizationId)
+    .eq("id", c.id);
+  if (error) throw new Error(`não consegui gravar o consentimento: ${error.message}`);
   void audit({
     action: "lgpd.consent_changed",
     actorUserId: p.registradoPor,
@@ -231,7 +397,9 @@ export async function registrarRecusa(
     .eq("organization_id", p.organizationId)
     .eq("id", c.id);
   if (error) throw new Error(`não consegui gravar a recusa: ${error.message}`);
-  await db.from("mia_email_consentimentos").insert({
+  // D15: a supressão e o `consent` já gravaram (a recusa vale). O registro que
+  // falha não desfaz nada, mas não fica mudo.
+  const { error: erroRegistro } = await db.from("mia_email_consentimentos").insert({
     organization_id: p.organizationId,
     contact_id: c.id,
     email_hash: hash,
@@ -242,6 +410,13 @@ export async function registrarRecusa(
     registrado_por: p.registradoPor,
     registrado_pelo: p.porta,
   });
+  if (erroRegistro) {
+    logger.error("[email-marketing] registro da recusa não gravado", {
+      organization_id: p.organizationId,
+      contact_id: c.id,
+      error: erroRegistro.message,
+    });
+  }
   void audit({
     action: "lgpd.consent_changed",
     actorUserId: p.registradoPor,
@@ -366,13 +541,11 @@ export async function importarAceites(
         registradoPor: entrada.registradoPor,
         porta: entrada.porta,
       });
-      const { error: e1 } = await db
-        .from("contacts")
-        .update({ consent })
-        .eq("organization_id", entrada.organizationId)
-        .eq("id", c.id);
-      if (e1) throw new Error(`consentimento da linha ${i + 1}: ${e1.message}`);
-      await db.from("mia_email_consentimentos").insert({
+      // D15: o registro vem ANTES do `consent`. Se o `consent` falhar e a
+      // planilha rodar de novo, o registro repetido é só história a mais. O
+      // contrário (contato liberado sem registro) é aceite sem prova, e a
+      // segunda rodada o contaria em `ja_estavam` sem nunca gravar o registro.
+      const { error: e0 } = await db.from("mia_email_consentimentos").insert({
         organization_id: entrada.organizationId,
         contact_id: c.id,
         email_hash: hash,
@@ -386,6 +559,13 @@ export async function importarAceites(
         registrado_por: entrada.registradoPor,
         registrado_pelo: entrada.porta,
       });
+      if (e0) throw new Error(`registro do aceite da linha ${i + 1}: ${e0.message}`);
+      const { error: e1 } = await db
+        .from("contacts")
+        .update({ consent })
+        .eq("organization_id", entrada.organizationId)
+        .eq("id", c.id);
+      if (e1) throw new Error(`consentimento da linha ${i + 1}: ${e1.message}`);
       r.gravadas += 1;
     }
   }

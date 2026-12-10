@@ -37,8 +37,9 @@ import {
   type ExtraDaEmpresa,
   type LinhaDaEmpresa,
 } from "@/lib/empresas/fonte-unica";
+import { formaDoCnpj } from "@/lib/empresas/formato";
 import { pareceAMesma } from "@/lib/empresas/parecida";
-import { apenasDigitos, empresaCreateSchema } from "@/lib/schemas/empresas";
+import { empresaCreateSchema } from "@/lib/schemas/empresas";
 
 import {
   Coletor,
@@ -166,7 +167,7 @@ export class EmpresasDaBase {
 
   /** Põe (ou repõe, depois de uma atualização) uma empresa nos dois índices. */
   incluir(empresa: EmpresaNaBase): void {
-    const cnpj = apenasDigitos(empresa.cnpj ?? "");
+    const cnpj = formaDoCnpj(empresa.cnpj ?? "");
     if (cnpj) this.porCnpj.set(cnpj, empresa);
 
     // O nome pode ter mudado: a ficha sai da chave antiga antes de entrar na nova.
@@ -199,7 +200,7 @@ export class EmpresasDaBase {
     if (cnpj) {
       // Com CNPJ na mão, só é a mesma empresa a ficha que ainda NÃO tem CNPJ
       // (a importação vai preenchê-lo). Homônima com outro CNPJ é outra empresa.
-      const semCnpj = homonimas.filter((e) => !apenasDigitos(e.cnpj ?? ""));
+      const semCnpj = homonimas.filter((e) => !formaDoCnpj(e.cnpj ?? ""));
       return { empresa: semCnpj[0] ?? null, ambigua: semCnpj.length > 1 };
     }
     return { empresa: homonimas[0]!, ambigua: homonimas.length > 1 };
@@ -250,7 +251,7 @@ export function mudancasDaEmpresa(
 
   // CNPJ só PREENCHE. Trocar o CNPJ de uma ficha é trocar de empresa, e isso
   // não é decisão que uma lista toma, em modo nenhum.
-  const cnpjAtual = apenasDigitos(atual.cnpj ?? "");
+  const cnpjAtual = formaDoCnpj(atual.cnpj ?? "");
   if (nova.cnpj && !cnpjAtual) patch.cnpj = nova.cnpj;
   else if (nova.cnpj && cnpjAtual && nova.cnpj !== cnpjAtual) naoAplicados.push("cnpj");
 

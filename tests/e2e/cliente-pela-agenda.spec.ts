@@ -4,7 +4,11 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page, type TestInfo } from "./helpers/test";
 
 import { credenciaisSupabaseDeTeste } from "../../scripts/lib/env-de-teste";
-import { escolherDiaDesenhado, irParaASemanaSeguinte } from "./helpers/agenda-semana-integra";
+import {
+  diasLongeDeHojeNoNavegador,
+  escolherDiaDesenhado,
+  irParaASemanaSeguinte,
+} from "./helpers/agenda-semana-integra";
 
 /**
  * CLIENTES PELA AGENDA — a jornada de quem liga a regra (migration 0262, PR #867).
@@ -34,6 +38,9 @@ const db = createClient(credenciais.url, credenciais.serviceRole, { auth: { pers
 const senha = `Local-${randomUUID()}!`;
 
 test.describe.configure({ timeout: 180_000 });
+
+/** O fuso da jornada desta organização (`attendant_availability.schedule.timezone`). */
+const FUSO_DA_EMPRESA = "America/Sao_Paulo";
 
 const orgs: string[] = [];
 const usuarios: string[] = [];
@@ -79,7 +86,7 @@ async function organizacaoDeTeste() {
       user_id: usuario,
       is_available: true,
       schedule: {
-        timezone: "America/Sao_Paulo",
+        timezone: FUSO_DA_EMPRESA,
         windows: [1, 2, 3, 4, 5].map((dow) => ({ dow, start: "09:00", end: "18:00" })),
       },
     },
@@ -156,7 +163,11 @@ test("ligar 'Clientes pela agenda' transforma quem tem horário marcado em clien
   await expect(page.getByRole("option", { name: "Bruna Tatuada" })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("option", { name: "Bruna Tatuada" }).click();
   await page.getByRole("button", { name: /^Sessão de estúdio/ }).click();
-  await escolherDiaDesenhado(page, dias);
+  // O dia do horário nunca pode ser o dia em que se combina, em fuso nenhum: a
+  // asserção do "Cliente desde" lá embaixo compara os dois. No domingo das 21h
+  // à meia-noite em Brasília, o primeiro dia da semana seguinte já é HOJE em UTC
+  // (o fuso do navegador da CI) — ver `diasLongeDeHoje`.
+  await escolherDiaDesenhado(page, await diasLongeDeHojeNoNavegador(page, dias, [FUSO_DA_EMPRESA]));
   await page.locator('[data-testid^="horario-"]').first().click();
   const marcou = page.waitForResponse(
     (r) => r.url().includes("/api/v1/agenda/agendamentos") && r.request().method() === "POST",
@@ -268,6 +279,14 @@ test("ligar 'Clientes pela agenda' transforma quem tem horário marcado em clien
       }),
     [desde!, inicio] as const,
   );
+  // Controle: com as duas datas iguais, o `not.toContainText` abaixo não teria
+  // como passar, e o vermelho pareceria defeito da regra. Dizer aqui é dizer a
+  // causa certa (o dia escolhido, não a tela).
+  expect(
+    diaDoHorario,
+    `o horário caiu no dia em que se combinou (${diaCombinado}) — o dia escolhido ` +
+      "deixou de estar longe de hoje (`diasLongeDeHoje`)",
+  ).not.toBe(diaCombinado);
   const fichaDeCliente = page.getByText("Cliente desde").locator("xpath=..");
   await expect(fichaDeCliente).toContainText(diaCombinado!);
   await expect(fichaDeCliente).not.toContainText(diaDoHorario!);

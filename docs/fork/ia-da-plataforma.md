@@ -40,7 +40,7 @@ Três coisas pioravam:
 | A invariante | gatilhos `trg_ia_segue_a_plataforma` (em `organizations`) e `fn_mia_platform_ia_propaga` (em `platform_ia`) | Mantêm `settings.llm` igual a `platform_ia` para quem segue. O tempo de execução continua lendo `settings.llm` e não mudou. |
 | Empresa nova | o mesmo gatilho, antes do seed do upstream | Nasce seguindo, com o par da plataforma. Com molde de IA (9096), o molde vence e ela nasce com escolha própria. |
 | A função única | `lib/ai/ia-da-empresa.ts` (`iaDaEmpresa`, `iaDasEmpresas`) | Por empresa: o par em vigor, a origem (`plataforma` ou `propria`) e a chave utilizável (`propria`, `instalacao` ou nenhuma). |
-| A trava | PATCH e PUT de `/api/v1/ai/providers`, PUT de `/api/v1/admin/modelo-de-ia` | Recusa com 422 `ia_sem_chave` salvar um padrão num provedor sem chave utilizável. |
+| A trava | PATCH e PUT de `/api/v1/ai/providers` (a regra em `lib/ai/providers-mia.ts`), PUT de `/api/v1/admin/modelo-de-ia` | Recusa com 422 `ia_sem_chave` salvar um padrão num provedor sem chave utilizável. |
 | Modo suporte | `escolheIa` (`lib/ai/trava-da-ia.ts`) | O administrador da plataforma em modo suporte com edição, aberto pela plataforma, escolhe a IA da empresa (seção 4). |
 | O aviso da chave | `AvisoDaChave.tsx` (tela Provedores) | "Usando a chave da MIA. Nenhuma chave precisa ser cadastrada." A chave própria aparece como opção avançada, só para o administrador da plataforma. |
 | O aviso da trava | a tela Provedores, a `/health` (`data.ia`), o relatório interno e o MCP | Avisam quando uma empresa fica com o padrão num provedor sem chave utilizável (seção 5). |
@@ -171,6 +171,11 @@ só no componente, como em `lib/ai/custo-e-da-plataforma.ts`.
 chave da versão vale). Ao lado: `estadoDaChaveAoCliente` (conhecimento), `retratoAoCliente`
 (instalação), `avisoDeOrcamentoAoCliente` (a Central reescreve o aviso de orçamento na leitura,
 inclusive o já gravado), `motivoDeIaAoCliente` (Propostas) e `agentesSemIa` (lista de agentes).
+`estadoDaChaveAoCliente`, `retratoAoCliente` e `motivoDeIaAoCliente` copiam tudo e anulam por nome, então
+têm cerca própria (MIA-698): `tests/unit/ia-da-plataforma-fora-da-resposta-ao-cliente.test.ts` traz uma lista
+fechada, `DESTINO_*`, com uma linha por campo de `EstadoDaChave`, de `RetratoDaInstalacao` e de `inteligencia`.
+Se ela reprovar depois de uma fusão (no `pnpm typecheck`, campo sem linha; no vitest, campo que vaza), decida
+por escrito na linha nova se o cliente vê o campo (`passa`) ou não (`some`) e, se for `some`, anule-o na função.
 
 **Tokens também saem.** A regra de 15/09 deixava os tokens visíveis como medidor do pacote. Desde
 a MIA-262 o medidor do cliente é o uso do plano (Configurações › Plano e cobrança), e não tokens.
@@ -226,6 +231,12 @@ da sessão e do `prepared`/`completed`, e continua gravado como o upstream grava
 ## 9. Como conferir depois de uma fusão
 
 1. `git grep -n "FORK MIA" -- lib/agent-engine/edge/llm/credentials.ts app/api/v1/ai/providers/route.ts app/api/v1/admin/modelo-de-ia/route.ts`: os pontos do núcleo vivos.
+   Desde a MIA-582 (dívida 1), o nosso da rota de provedores mora em `lib/ai/providers-mia.ts`, e a
+   rota tem quatro marcas: o import (o `requireRole` de lá, que põe o portão `escolheIa` nos três
+   verbos), o espalhamento de `oQueAMiaMudaNoPainel` no fim do `ok({...})` do GET,
+   `recusaDaFuncaoSemChave` antes do upsert do PUT e `padraoDaEmpresaNaMia` antes do update do PATCH
+   (a recusa e o `ia_segue_a_plataforma = false`). Se o upstream mudou um desses trechos, leve a
+   mudança para o módulo e rode `lib/ai/providers-mia.test.ts`.
 2. `git grep -n "plataformaEditaEmSuporte" -- lib/ai/trava-da-ia.ts`: o modo suporte continua no `escolheIa`.
 3. O upstream mexeu em `fn_seed_org_llm_defaults` ou criou um "padrão da instalação"? Confira que o
    gatilho `trg_ia_segue_a_plataforma` continua rodando antes do seed (ordem alfabética dos BEFORE).
@@ -237,7 +248,8 @@ da sessão e do `prepared`/`completed`, e continua gravado como o upstream grava
    e `tests/unit/mcp-de-implantacao-ia-das-empresas.test.ts`.
 5. O upstream mexeu na `/health` ou no relatório interno? Confira com
    `git grep -n "MIA-218" -- app/api/v1/health/route.ts app/api/v1/cron/report-da-plataforma/route.ts`.
-6. A IA só no admin (MIA-262): `git grep -n "FORK MIA (MIA-262)"` lista cada ponto de encaixe. O
+6. A IA só no admin (MIA-262): `git grep -n "FORK MIA (MIA-262)"` lista cada ponto de encaixe (os da
+   rota de provedores, desde a MIA-582, estão no item 1 e em `lib/ai/providers-mia.ts`). O
    upstream criou rota nova em `app/api/v1/ai/` ou campo novo de custo, tokens, provedor ou modelo
    numa resposta? Ela precisa passar por `semIaDaPlataforma` (ou recusar sem `escolheIa`). Rode
    `tests/unit/ia-so-no-admin.test.ts`, `tests/unit/as-empresas-com-chave-propria-seguem-respondendo.test.ts`

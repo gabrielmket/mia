@@ -207,7 +207,15 @@ export async function lerNomesDasEmpresas(
   return { nomes: new Map(linhas.map((l) => [l.id, nomeDaEmpresa(l)])), erro: null };
 }
 
-/** Uma empresa inteira, ou `null` quando ela não existe nesta organização. */
+/**
+ * Uma empresa inteira, ou `null` quando ela não existe nesta organização.
+ *
+ * Leitura que FALHA lança erro, nas duas tabelas (MIA-796, D18): "não existe" e
+ * "o banco não respondeu" são respostas diferentes, e a ficha sem o que é só
+ * nosso (`mia_companies_extra`) seria uma ficha pela metade, calada. Quem chama
+ * decide: a ficha responde 500 em vez de 404; a releitura depois de gravar
+ * responde sucesso sem a empresa.
+ */
 export async function lerEmpresa(db: Db, organizationId: string, id: string): Promise<EmpresaUnica | null> {
   const { data, error } = await db
     .from("companies")
@@ -215,14 +223,16 @@ export async function lerEmpresa(db: Db, organizationId: string, id: string): Pr
     .eq("organization_id", organizationId)
     .eq("id", id)
     .maybeSingle();
-  if (error || !data) return null;
+  if (error) throw new Error(`não consegui ler a empresa: ${error.message}`);
+  if (!data) return null;
   const linha = data as unknown as LinhaDaEmpresa;
-  const { data: extra } = await db
+  const { data: extra, error: erroDoExtra } = await db
     .from("mia_companies_extra")
     .select(COLUNAS_DO_QUE_E_SO_NOSSO)
     .eq("organization_id", organizationId)
     .eq("company_id", id)
     .maybeSingle();
+  if (erroDoExtra) throw new Error(`não consegui ler o que é só nosso da empresa: ${erroDoExtra.message}`);
   linha.extra = (extra as ExtraDaEmpresa | null) ?? null;
   return paraEmpresa(linha);
 }
