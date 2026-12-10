@@ -550,15 +550,17 @@ describe("plataforma_garantir_conhecimento", () => {
     expect(tabela("ai_faq_items").map((i) => i.question)).toEqual(["Atendem aos sábados?", "Aceitam convênio?"]);
   });
 
-  it("documento: o mesmo texto de novo é `ja_estava`; outro texto é recusado com a saída", async () => {
+  // MIA-536: outro texto TROCA o texto no mesmo material (antes era recusado). O
+  // caminho inteiro da troca está em `mcp-de-implantacao-conhecimento-e-servicos.test.ts`.
+  it("documento: o mesmo texto de novo é `ja_estava`; outro texto troca o texto no MESMO material", async () => {
     const { mcp, tabela } = await preparar();
     const doc = { organization_id: ORG, nome: "Política de cancelamento", tipo: "documento", texto: "Cancelamentos com 24 horas de antecedência." };
-    expect((await mcp.chamar("plataforma_garantir_conhecimento", doc)).dados.material).toMatchObject({ desfecho: "criou" });
+    const criado = await mcp.chamar("plataforma_garantir_conhecimento", doc);
+    expect(criado.dados.material).toMatchObject({ desfecho: "criou" });
     expect((await mcp.chamar("plataforma_garantir_conhecimento", doc)).dados.material).toMatchObject({ desfecho: "ja_estava" });
     const outro = await mcp.chamar("plataforma_garantir_conhecimento", { ...doc, texto: "Cancelamentos com 48 horas." });
-    expect(outro.erro).toBe(true);
-    expect(outro.texto).toContain("um documento não é editado no lugar");
-    expect(outro.texto).toContain("prefira o tipo faq");
+    expect(outro.erro, outro.texto).toBe(false);
+    expect(outro.dados.material).toMatchObject({ id: (criado.dados.material as Linha).id, desfecho: "atualizou" });
     expect(tabela("ai_knowledge_sources")).toHaveLength(1);
   });
 

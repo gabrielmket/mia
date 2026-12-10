@@ -69,6 +69,8 @@ import { DICIONARIO_DO_CONSUMO_DE_IA } from "./dicionario-mia-consumo-de-ia";
 // (.108): a nota, a linha do tempo e o aviso da trava de robô, idem.
 import { DICIONARIO_DA_TRAVA_DE_ROBO } from "./dicionario-mia-trava-de-robo";
 import { DICIONARIO_DA_COEXISTENCIA } from "./dicionario-mia-coexistencia";
+// (MIA-648): o "não recebe" do número por QR.
+import { DICIONARIO_DOS_CANAIS_MIA } from "./dicionario-mia-canais";
 // (.109): o produto no negócio (docs/fork/produto-no-negocio.md).
 import { DICIONARIO_DO_PRODUTO_NO_NEGOCIO } from "./dicionario-mia-produto-no-negocio";
 // (MIA-218): a IA que segue a plataforma (o aviso da chave e o da trava), idem.
@@ -106,6 +108,7 @@ export const FRASES_DA_MIA: Traducoes = {
   ...DICIONARIO_DO_CONSUMO_DE_IA,
   ...DICIONARIO_DA_TRAVA_DE_ROBO,
   ...DICIONARIO_DA_COEXISTENCIA,
+  ...DICIONARIO_DOS_CANAIS_MIA,
   ...DICIONARIO_DO_PRODUTO_NO_NEGOCIO,
   ...DICIONARIO_DA_IA_DA_PLATAFORMA,
   ...DICIONARIO_DO_LIMITE_DE_AGENTES,

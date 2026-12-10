@@ -51,6 +51,19 @@ import { ackToStatus } from "@/lib/types/messaging";
 import { fraseDaFalhaDeCanal } from "@/lib/channels/frases-de-falha";
 import { emitirFalhaDeEntrega, telefoneDoEmbed, type EmbedDoContato } from "@/lib/messaging/falha-de-entrega";
 import type { WahaEnvelope, WahaPayload } from "@/lib/waha/envelope";
+// FORK MIA (MIA-648): a ordem dos eventos de status. Ligação em handleSessionStatus (o parâmetro
+// `horaDoEvento`, `COLUNAS_DA_ORDEM_DO_STATUS` no select e as chamadas abaixo) e em
+// `horaDoEventoDeStatus(envelope)` no dispatchWahaEvent.
+import {
+  COLUNAS_DA_ORDEM_DO_STATUS,
+  camposDoStatus,
+  defeitosQueOStatusNaoMede,
+  eventoDeStatusVelhoIgnorado,
+  gravouNaOrdem,
+  horaDoEventoDeStatus,
+  motivoGravado,
+  soSeAHoraNaoForMaisVelha,
+} from "@/lib/waha/ordem-do-status";
 import { bareWaMessageId, chatIdFromWaMessageId, wahaEchoExternalIds } from "@/lib/waha/message-id";
 import { logger } from "@/lib/logger";
 import { numeroJaAquecido } from "@/lib/ai/pacing-knobs";
@@ -2088,6 +2101,13 @@ async function aquecimentoTerminou(admin: Admin, session: Session): Promise<bool
 }
 
 interface SessionStatusRow extends Session {
+  /**
+   * O status que está no banco quando a rota leu a linha — o termo de comparação
+   * do carimbo (#5522). Todas as rotas de webhook e o replay o incluem no select;
+   * é opcional só porque as linhas falsas dos testes vizinhos não o trazem, e
+   * ausente cai no mesmo ramo do nulo: primeiro carimbo.
+   */
+  status?: string | null;
   is_warmup_complete: boolean | null;
   warmup_started_at: string | null;
 }
@@ -2096,6 +2116,8 @@ async function handleSessionStatus(
   admin: Admin,
   session: SessionStatusRow,
   p: WahaPayload,
+  /** A hora em que o WAHA emitiu o evento (`lib/waha/ordem-do-status.ts`). */
+  horaDoEvento: string | null = null,
 ): Promise<void> {
   const status = (p.status ?? "").toUpperCase() || null;
   if (!status) return;
@@ -2116,10 +2138,11 @@ async function handleSessionStatus(
   // aviso de sempre (quem não sabe o número não silencia conexão nenhuma).
   const { data: linha, error: erroDaLeitura } = await admin
     .from("channel_sessions")
-    .select("display_name, phone_number")
+    .select(`display_name, phone_number, ${COLUNAS_DA_ORDEM_DO_STATUS}`)
     .eq("organization_id", session.organization_id)
     .eq("id", session.id)
     .maybeSingle();
+  if (eventoDeStatusVelhoIgnorado(linha, horaDoEvento, session, status)) return;
   const numero =
     erroDaLeitura || !linha || !("phone_number" in linha)
       ? undefined
@@ -2154,7 +2177,7 @@ async function handleSessionStatus(
     // sempre, que ainda assim não abre aviso — sessão sem número não avisa.
   }
 
-  const update: Record<string, unknown> = { status, last_status_change_at: now };
+  const update = camposDoStatus(status, now, linha, session.status, horaDoEvento);
   if (status === "WORKING" && !session.is_warmup_complete) {
     if (!session.warmup_started_at) {
       // O escritor que a spec 03 descreveu e nunca foi implementado (#2432): a
@@ -2180,16 +2203,16 @@ async function handleSessionStatus(
     // decide envio calcula na leitura com a mesma função.
     if (await aquecimentoTerminou(admin, session)) update.warmup_completed_at = now;
   }
-  const atualizar = admin.from("channel_sessions").update(update)
-    .eq("organization_id", session.organization_id).eq("id", session.id);
+  const atualizar = soSeAHoraNaoForMaisVelha(admin.from("channel_sessions").update(update)
+    .eq("organization_id", session.organization_id).eq("id", session.id), horaDoEvento);
   if (numero === null && status === "FAILED") {
     // O descarte pode ter perdido a corrida para o pareamento. O fallback
     // também não pode sobrescrever WORKING/número novo com o FAILED antigo.
     const { data: atualizadas, error } = await atualizar
       .is("phone_number", null).is("archived_at", null).neq("status", "WORKING").select("id");
     if (error || !atualizadas || atualizadas.length !== 1) return;
-  } else {
-    await atualizar;
+  } else if (!(await gravouNaOrdem(atualizar, horaDoEvento))) {
+    return;
   }
 
   // ─── E agora alguém precisa SABER ────────────────────────────────────────
@@ -2204,9 +2227,15 @@ async function handleSessionStatus(
   // porque é a leitura que decide o ramo do descarte logo acima.
   await sincronizarSaudeDaConexao(
     admin,
-    { id: session.id, organization_id: session.organization_id, status, phone_number: numero },
+    {
+      id: session.id,
+      organization_id: session.organization_id,
+      status,
+      phone_number: numero,
+      status_reason: motivoGravado(linha),
+    },
     // Veio do próprio transporte: se ele conseguiu nos contar, está alcançável.
-    { reachable: true, status, detail: null },
+    { reachable: true, status, detail: null, defeitosSemMedida: defeitosQueOStatusNaoMede() },
     apelido,
   );
 }
@@ -2559,6 +2588,6 @@ export async function dispatchWahaEvent(
   } else if (eventType === "call.received") {
     await handleCallReceived(admin, session, payload);
   } else if (eventType === "session.status" || eventType === "state.change") {
-    await handleSessionStatus(admin, session, payload);
+    await handleSessionStatus(admin, session, payload, horaDoEventoDeStatus(envelope));
   }
 }

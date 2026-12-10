@@ -60,10 +60,19 @@ export async function buscaEmLotesSemTeto<T>(
   ids: readonly string[],
   /** A consulta de UM lote, com os filtros e o `.in()`, sem `range`. */
   consulta: (lote: string[], contagem: ContagemDoLote) => unknown,
-  opcoes: { desempate?: string } = {},
+  opcoes: {
+    desempate?: string;
+    /**
+     * Quantas páginas de 1000 cabem num lote antes de sair `truncado`. O padrão
+     * (20) serve a "algumas linhas por id"; os destinatários de 100 campanhas
+     * vivas, por exemplo, passam disso por construção.
+     */
+    paginasPorLote?: number;
+  } = {},
 ): Promise<{ data: T[]; error: { message: string } | null; truncado: boolean }> {
   if (ids.length === 0) return { data: [], error: null, truncado: false };
   const desempate = opcoes.desempate ?? "id";
+  const paginasMaximas = opcoes.paginasPorLote ?? PAGINAS_POR_LOTE;
 
   const lotes: string[][] = [];
   for (let i = 0; i < ids.length; i += IDS_POR_LOTE) lotes.push(ids.slice(i, i + IDS_POR_LOTE));
@@ -77,7 +86,7 @@ export async function buscaEmLotesSemTeto<T>(
             // por `range` só é correto sobre uma ordem que não empata.
             .order(desempate, { ascending: true })
             .range(de, ate),
-        { paginasMaximas: PAGINAS_POR_LOTE },
+        { paginasMaximas },
       ),
     ),
   );

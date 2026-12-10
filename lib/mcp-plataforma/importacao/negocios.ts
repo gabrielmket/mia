@@ -50,13 +50,17 @@ import { createLeadHandler } from "@/app/api/v1/leads/_handler";
 import { ApiError } from "@/lib/api/types";
 import type { HandlerCtx } from "@/lib/api/handlers/types";
 import { audit } from "@/lib/audit";
+import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
+import { contatosDonosDosExtras, escolherContatoCanonico } from "@/lib/channels/contato-por-telefone";
+import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-variants";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { camposDoFunil } from "@/lib/leads/campos-do-funil";
 import type { ImportacaoSilenciosaDoNegocio } from "@/lib/leads/importacao-silenciosa";
 import { motivosDoFunil, OUTRO } from "@/lib/leads/motivos-de-perda-do-funil";
-import { apenasDigitos } from "@/lib/schemas/empresas";
+import { formaDoCnpj } from "@/lib/empresas/formato";
 import { CANONICAL_LOST_REASONS, createLeadSchema, rotuloDoMotivoDePerda } from "@/lib/schemas/leads";
 import { precoParaCentavos } from "@/lib/schemas/produtos";
+import { buscaEmLotes, IDS_POR_LOTE } from "@/lib/supabase/em-lotes";
 import { normalizePhoneBR } from "@/lib/webhooks/inbound";
 
 import {
@@ -381,7 +385,8 @@ export function lerNegocio(item: unknown): Leitura {
   if (telefoneBruto && !telefone) {
     avisos.push("`contato_telefone` não é um número válido e foi ignorado ao procurar o contato.");
   }
-  const cnpj = apenasDigitos(texto(item.empresa_cnpj, 40) ?? "");
+  // A forma da 9184 (letras e dígitos, maiúsculas): o alfanumérico acha a empresa (MIA-715).
+  const cnpj = formaDoCnpj(texto(item.empresa_cnpj, 40));
   if (cnpj && cnpj.length !== 14) avisos.push("`empresa_cnpj` não tem 14 dígitos e foi ignorado ao procurar a empresa.");
 
   const descricao = texto(item.descricao, 4000);
@@ -634,6 +639,226 @@ export function mudancasDoNegocio(
   return { patch, naoAplicados };
 }
 
+// ── o que o lote já tem na base ───────────────────────────────────────────
+
+interface ContatoDoLote {
+  id: string;
+  phone_number: string | null;
+  email_normalized: string | null;
+  is_anonymized: boolean;
+  created_at: unknown;
+}
+
+const COLUNAS_DO_CONTATO_DO_LOTE = "id, phone_number, email_normalized, is_anonymized, created_at";
+
+/**
+ * Teto, em bytes já codificados na URL, dos e-mails e dos ids de origem numa
+ * leitura: nenhum dos dois é uuid, e 100 deles podiam passar dos 8.192 B de URL
+ * do Kong (`lib/supabase/em-lotes.ts`).
+ */
+const BYTES_POR_LEITURA = 4096;
+
+/**
+ * A busca por item (`acharContatoPorTelefone`) pede `limit(4)`. Com mais
+ * candidatos que isso, quem escolheria os quatro seria o banco.
+ */
+const CANDIDATOS_DA_BUSCA_POR_ITEM = 4;
+
+/** `undefined`: a leitura do lote não sabe responder, e o item pergunta ao banco como antes. */
+type DoLote<T> = T | null | undefined;
+
+/** A mesma forma de `contacts.email_normalized` (coluna gerada: `lower(trim(email))`). */
+const chaveDoEmail = (email: string) => email.trim().toLowerCase();
+
+/** Dois carimbos que o banco pode ter posto em qualquer ordem. Na dúvida, são. */
+function mesmoInstante(a: unknown, b: unknown): boolean {
+  const ms = (v: unknown) => (v instanceof Date ? v.getTime() : typeof v === "string" ? Date.parse(v) : Number.NaN);
+  const [x, y] = [ms(a), ms(b)];
+  return Number.isNaN(x) || Number.isNaN(y) || x === y;
+}
+
+function agrupar<T>(linhas: readonly T[], chave: (linha: T) => string | null): Map<string, T[]> {
+  const grupos = new Map<string, T[]>();
+  for (const linha of linhas) {
+    const valor = chave(linha);
+    if (valor === null) continue;
+    const grupo = grupos.get(valor);
+    if (grupo) grupo.push(linha);
+    else grupos.set(valor, [linha]);
+  }
+  return grupos;
+}
+
+/** Embrulha cada leitura: a que falha (ou estoura) vira `null`, e aquele tipo volta a ser buscado item a item. */
+async function ouNada<T>(ler: () => Promise<T>): Promise<T | null> {
+  try {
+    return await ler();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * O QUE O LOTE JÁ TEM NA BASE, lido UMA vez por chamada (MIA-505).
+ *
+ * Sem isto, cada negócio custava duas idas ao banco só de busca: o contato
+ * (pelo telefone, e pelo e-mail quando o telefone não achava) e o próprio
+ * negócio pela chave de reexecução. Com 100 por chamada, 200 idas de busca. Aqui
+ * as buscas viram uma leitura por TIPO para o lote inteiro: os telefones num
+ * `.in`, os números extras em outro, os e-mails em outro, os ids de origem em
+ * outro, em fatias que cabem na URL.
+ *
+ * ── Quando ela responde, e quando devolve a pergunta ao banco ─────────────
+ *
+ * CONTATO: a importação de negócios não grava contato, então o que a leitura
+ * viu no começo da chamada é o que a busca por item veria em qualquer ponto
+ * dela. A resposta é a MESMA escolha da busca por item: pelo telefone, a grafia
+ * exata vence e, entre iguais, o menor id (`escolherContatoCanonico`); pelo
+ * e-mail, a ficha mais antiga. Ela devolve a pergunta ao banco quando a escolha
+ * dependeria dele: o número que só existe como EXTRA de uma ficha (a busca por
+ * item lê a ficha dona), mais candidatos do que o `limit(4)` da busca por item,
+ * e o e-mail de duas fichas com o mesmo carimbo de criação.
+ *
+ * NEGÓCIO: a leitura vale só para a PRIMEIRA vez que um `id_de_origem` aparece
+ * na chamada. O repetido no mesmo lote pergunta ao banco, porque o item
+ * anterior pode tê-lo criado ou mudado, e a linha guardada aqui estaria velha.
+ *
+ * Leitura que falha não derruba nada: aquele tipo volta a ser buscado item a
+ * item. O que ela não cobre, como a busca por item também não cobria: outra
+ * chamada gravar o mesmo negócio enquanto esta roda. O banco recusa pelo índice
+ * único e a resposta manda repetir a chamada.
+ *
+ * A régua da equivalência é `tests/unit/mcp-de-migracao-negocios-lote.test.ts`.
+ */
+class BaseDoLote {
+  private readonly negociosPerguntados = new Set<string>();
+
+  private constructor(
+    private readonly porTelefone: Map<string, ContatoDoLote[]> | null,
+    private readonly extras: ReadonlySet<string> | null,
+    private readonly porEmail: Map<string, ContatoDoLote[]> | null,
+    private readonly negocios: Map<string, NegocioNaBase> | null,
+  ) {}
+
+  static async ler(admin: SupabaseClient, orgId: string, source: string, lidos: readonly NegocioLido[]): Promise<BaseDoLote> {
+    const variantes = [...new Set(lidos.flatMap((n) => (n.contato_telefone ? phoneLookupVariants(n.contato_telefone) : [])))];
+    const emails = [...new Set(lidos.flatMap((n) => (n.contato_email ? [chaveDoEmail(n.contato_email)] : [])))];
+    const ids = [...new Set(lidos.map((n) => n.id_de_origem))];
+
+    const [porTelefone, extras, porEmail, negocios] = await Promise.all([
+      ouNada(async () => {
+        const r = await buscaEmLotes<ContatoDoLote>(variantes, (lote) =>
+          admin
+            .from("contacts")
+            .select(COLUNAS_DO_CONTATO_DO_LOTE)
+            .eq("organization_id", orgId)
+            .in("phone_number", lote)
+            .is("is_merged_into", null),
+        );
+        if (r.error) throw new Error(r.error.message);
+        return agrupar(r.data, (c) => c.phone_number);
+      }),
+      ouNada(() => extrasDoLote(admin, orgId, variantes)),
+      ouNada(async () => {
+        // A ordem DENTRO de um e-mail sobrevive às fatias: cada e-mail cai numa só.
+        const r = await buscaEmLotes<ContatoDoLote>(
+          emails,
+          (lote) =>
+            admin
+              .from("contacts")
+              .select(COLUNAS_DO_CONTATO_DO_LOTE)
+              .eq("organization_id", orgId)
+              .in("email_normalized", lote)
+              .is("is_merged_into", null)
+              .order("created_at", { ascending: true }),
+          { bytesPorLote: BYTES_POR_LEITURA },
+        );
+        if (r.error) throw new Error(r.error.message);
+        return agrupar(r.data, (c) => c.email_normalized);
+      }),
+      ouNada(async () => {
+        const r = await buscaEmLotes<NegocioNaBase & { external_id: string }>(
+          ids,
+          (lote) =>
+            admin
+              .from("crm_leads")
+              .select(`${COLUNAS_DO_NEGOCIO}, external_id`)
+              .eq("organization_id", orgId)
+              .eq("source", source)
+              .in("external_id", lote),
+          { bytesPorLote: BYTES_POR_LEITURA },
+        );
+        if (r.error) throw new Error(r.error.message);
+        return new Map(r.data.map((n) => [n.external_id, n] as const));
+      }),
+    ]);
+    return new BaseDoLote(porTelefone, extras, porEmail, negocios);
+  }
+
+  /** O contato VIVO do telefone, com a escolha de `acharContatoPorTelefone`. */
+  contatoPeloTelefone(telefone: string): DoLote<ContatoDoLote> {
+    if (!this.porTelefone || !this.extras) return undefined;
+    const variantes = phoneLookupVariants(telefone);
+    if (variantes.length === 0) return null;
+    const candidatos = variantes.flatMap((v) => this.porTelefone!.get(v) ?? []);
+    if (candidatos.length > CANDIDATOS_DA_BUSCA_POR_ITEM) return undefined;
+    const escolhido = escolherContatoCanonico(candidatos, telefone);
+    if (escolhido) return escolhido;
+    // Número EXTRA de uma ficha viva: quem lê a ficha dona é a busca por item.
+    return variantes.some((v) => this.extras!.has(canonicalPhoneBR(v))) ? undefined : null;
+  }
+
+  /** O contato VIVO do e-mail, o mais antigo, como `acharContatoPorEmail`. */
+  contatoPeloEmail(email: string): DoLote<ContatoDoLote> {
+    if (!this.porEmail) return undefined;
+    const fichas = this.porEmail.get(chaveDoEmail(email)) ?? [];
+    if (fichas.length === 0) return null;
+    if (fichas.length > 1 && mesmoInstante(fichas[0]!.created_at, fichas[1]!.created_at)) return undefined;
+    return fichas[0]!;
+  }
+
+  /** O negócio da chave de reexecução, só na primeira vez que o id aparece na chamada. */
+  negocio(idDeOrigem: string): DoLote<NegocioNaBase> {
+    const repetido = this.negociosPerguntados.has(idDeOrigem);
+    this.negociosPerguntados.add(idDeOrigem);
+    if (!this.negocios || repetido) return undefined;
+    return this.negocios.get(idDeOrigem) ?? null;
+  }
+}
+
+/**
+ * Os números do lote que são EXTRA de uma ficha viva (`contact_phones`), na
+ * forma canônica, em fatias do mesmo teto da planilha. A mesma pergunta que
+ * `acharContatoPorTelefone` faz por item quando o número não é principal.
+ */
+async function extrasDoLote(admin: SupabaseClient, orgId: string, variantes: readonly string[]): Promise<Set<string>> {
+  const canonicos = [...new Set(variantes.map((v) => canonicalPhoneBR(v)).filter((n) => n !== ""))];
+  const fatias: string[][] = [];
+  for (let inicio = 0; inicio < canonicos.length; inicio += IDS_POR_LOTE) fatias.push(canonicos.slice(inicio, inicio + IDS_POR_LOTE));
+  const achados = await Promise.all(fatias.map((fatia) => contatosDonosDosExtras(admin, orgId, fatia)));
+  return new Set(achados.flatMap((mapa) => [...mapa.keys()]));
+}
+
+/** O contato do negócio: pela leitura do lote quando ela sabe, pela busca do item quando não. */
+async function contatoDoNegocio(
+  admin: SupabaseClient,
+  orgId: string,
+  novo: Pick<NegocioLido, "contato_telefone" | "contato_email">,
+  base: BaseDoLote | null,
+): Promise<ContatoAchado | null> {
+  const pelaBase = async (doLote: DoLote<ContatoAchado>, buscar: () => Promise<ContatoAchado | null>) =>
+    doLote !== undefined ? doLote : buscar();
+  const telefone = novo.contato_telefone;
+  const email = novo.contato_email;
+  // O telefone primeiro, e o e-mail só quando o telefone não acha: a ordem da busca por item.
+  return (
+    (telefone ? await pelaBase(base?.contatoPeloTelefone(telefone), () => acharContatoPorTelefone(admin, orgId, telefone)) : null) ??
+    (email ? await pelaBase(base?.contatoPeloEmail(email), () => acharContatoPorEmail(admin, orgId, email)) : null)
+  );
+}
+
+type ContatoAchado = Pick<ContatoDoLote, "id" | "is_anonymized">;
+
 // ── a importação ──────────────────────────────────────────────────────────
 
 /** Os campos personalizados na chave que o funil conhece, e os que ele não conhece. */
@@ -660,6 +885,26 @@ export async function importarNegocios(
   ctx: ContextoDaFerramenta,
   args: Record<string, unknown>,
 ): Promise<ResultadoDoLote> {
+  return importar(ctx, args, { lerOLote: true });
+}
+
+/**
+ * A mesma importação SEM a leitura do lote: cada item faz as próprias buscas,
+ * como era antes da MIA-505. Não é ferramenta: é a régua da equivalência
+ * (`tests/unit/mcp-de-migracao-negocios-lote.test.ts`).
+ */
+export async function importarNegociosItemAItem(
+  ctx: ContextoDaFerramenta,
+  args: Record<string, unknown>,
+): Promise<ResultadoDoLote> {
+  return importar(ctx, args, { lerOLote: false });
+}
+
+async function importar(
+  ctx: ContextoDaFerramenta,
+  args: Record<string, unknown>,
+  opcoes: { lerOLote: boolean },
+): Promise<ResultadoDoLote> {
   const organizacao = await organizacaoDaImportacao(ctx.admin, args.organization_id);
   const itens = listaDeItens(args, "negocios", TETO_DE_NEGOCIOS, EXEMPLO_DE_NEGOCIO);
   const modo = modoQuandoJaExiste(args.quando_ja_existe);
@@ -668,10 +913,21 @@ export async function importarNegocios(
   const orgId = organizacao.id;
   const source = sourceDaImportacao(origem);
 
-  const funis = await funisDaOrganizacao(ctx.admin, orgId);
+  // `lerNegocio` é puro: ler tudo antes dá os telefones, os e-mails e os ids
+  // de origem do lote e não muda o que cada item recebe.
+  const leituras = itens.map((item) => lerNegocio(item));
+  const [funis, base] = await Promise.all([
+    funisDaOrganizacao(ctx.admin, orgId),
+    opcoes.lerOLote
+      ? BaseDoLote.ler(ctx.admin, orgId, source, leituras.flatMap((l) => (l.ok ? [l.negocio] : [])))
+      : Promise.resolve(null),
+  ]);
   const coletor = new Coletor();
   let equipe: Map<string, string> | null = null;
   let empresas: EmpresasDaBase | null = null;
+  // A moeda que `createLeadHandler` leria da organização a CADA negócio sem
+  // moeda (`moedaDaOrganizacao`), lida uma vez por chamada pela mesma função.
+  let moedaDoCliente: string | null = null;
 
   const handlerCtx: HandlerCtx = {
     organization_id: orgId,
@@ -681,7 +937,7 @@ export async function importarNegocios(
 
   for (let i = 0; i < itens.length; i += 1) {
     const posicao = i + 1;
-    const lido = lerNegocio(itens[i]);
+    const lido = leituras[i]!;
     if (!lido.ok) {
       coletor.recusar(posicao, lido.campo, lido.esperado, lido.exemplo);
       continue;
@@ -712,9 +968,7 @@ export async function importarNegocios(
       // reexecução liga depois que a base for completada.
       let contatoId: string | null = null;
       if (novo.contato_telefone || novo.contato_email) {
-        const achado =
-          (novo.contato_telefone ? await acharContatoPorTelefone(ctx.admin, orgId, novo.contato_telefone) : null) ??
-          (novo.contato_email ? await acharContatoPorEmail(ctx.admin, orgId, novo.contato_email) : null);
+        const achado = await contatoDoNegocio(ctx.admin, orgId, novo, base);
         if (achado && !achado.is_anonymized) contatoId = achado.id;
         else {
           avisos.push(
@@ -744,14 +998,19 @@ export async function importarNegocios(
         );
       }
 
-      const { data: jaExiste, error: erroBusca } = await ctx.admin
-        .from("crm_leads")
-        .select(COLUNAS_DO_NEGOCIO)
-        .eq("organization_id", orgId)
-        .eq("source", source)
-        .eq("external_id", novo.id_de_origem)
-        .maybeSingle();
-      if (erroBusca) throw new Error(`não consegui procurar o negócio: ${erroBusca.message}`);
+      const doLote = base?.negocio(novo.id_de_origem);
+      let jaExiste: unknown = doLote;
+      if (doLote === undefined) {
+        const { data, error: erroBusca } = await ctx.admin
+          .from("crm_leads")
+          .select(COLUNAS_DO_NEGOCIO)
+          .eq("organization_id", orgId)
+          .eq("source", source)
+          .eq("external_id", novo.id_de_origem)
+          .maybeSingle();
+        if (erroBusca) throw new Error(`não consegui procurar o negócio: ${erroBusca.message}`);
+        jaExiste = data;
+      }
 
       if (jaExiste) {
         const atual = jaExiste as unknown as NegocioNaBase;
@@ -847,6 +1106,7 @@ export async function importarNegocios(
       }
       if (novo.nota) notas.unshift(novo.nota);
 
+      const moeda = novo.moeda ?? (opcoes.lerOLote ? (moedaDoCliente ??= await moedaDaOrganizacao(ctx.admin, orgId)) : null);
       let criado: Record<string, unknown>;
       try {
         criado = await createLeadHandler(ctx.admin, handlerCtx, {
@@ -857,7 +1117,7 @@ export async function importarNegocios(
           contact_id: contatoId,
           empresa_id: empresaId,
           value_cents: novo.valor_cents,
-          ...(novo.moeda ? { currency: novo.moeda } : {}),
+          ...(moeda ? { currency: moeda } : {}),
           ...(donoId ? { owner_user_id: donoId } : {}),
           expected_close_date: novo.previsao_de_fechamento,
           tags: novo.etiquetas,

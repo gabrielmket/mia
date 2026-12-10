@@ -593,7 +593,7 @@ export async function coletaOQueOcupa(
       p_de: params.de.toISOString(),
       p_ate: params.ate.toISOString(),
     }),
-    // FORK MIA (9011): a ocupação do Outlook, com as mesmas colunas.
+    // FORK MIA (9011): a ocupação do Outlook, com as mesmas colunas; o erro dela entra no `erro` logo abaixo.
     ocupacaoMicrosoftDoDono(supabase, {
       p_org: organizationId,
       p_owner: params.donoId,
@@ -603,7 +603,6 @@ export async function coletaOQueOcupa(
   ]);
 
   // Falha em qualquer uma das leituras recusa: sem saber o que ocupa, nada é livre.
-  // FORK MIA (9011): a quarta é a do Outlook.
   const erro = erroAg ?? erroAdicional ?? erroExt ?? doOutlook.error;
   if (erro) return { ok: false, erro: erro.message };
   const externosRaw = [...((externosDoGoogle ?? []) as LinhaDaOcupacaoDoGoogle[]), ...doOutlook.linhas];

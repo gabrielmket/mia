@@ -13,12 +13,11 @@
 import { randomUUID } from "node:crypto";
 
 import { type NextRequest } from "next/server";
-import { z } from "zod";
-
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { contarAndamento } from "@/lib/broadcast/andamento";
+import { criarBroadcastSchema } from "@/lib/broadcast/esquemas";
 import { peneirar, podeComecar, type ContatoParaDisparo } from "@/lib/broadcast/plano";
 import { lerSaldoDaCarteira } from "@/lib/carteira/ler-saldo";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
@@ -34,35 +33,8 @@ import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-const criarSchema = z.object({
-  nome: z.string().trim().min(1).max(120),
-  template_name: z.string().min(1).max(512),
-  template_language: z.string().min(2).max(10),
-  /** Valores iguais para todo mundo, por posição: {"2": "Rafa"}. */
-  valores_padrao: z.record(z.string(), z.string().max(500)).default({}),
-  /** Quem recebe: por tag do contato. Vazio = todos os contatos com telefone. */
-  tags: z.array(z.string().min(1).max(60)).max(10).default([]),
-  /**
-   * As ETAPAS do funil cujos negócios abertos entram na lista.
-   *
-   * Tag do contato responde "quem é essa pessoa"; etapa responde "onde essa
-   * negociação está" — e é a segunda que se quer segmentar numa campanha
-   * ("todo mundo que pediu orçamento e não fechou"). A primeira exige que
-   * alguém tenha marcado a tag à mão, o que quase nunca acontece.
-   *
-   * Vazio = não filtra por etapa. Combinado com `tags`, os dois se somam como
-   * E: contato COM a tag E COM negócio aberto naquela etapa. É o que a tela
-   * mostra, e o que responde "os que pediram orçamento E são VIP".
-   */
-  etapas: z.array(z.string().uuid()).max(20).default([]),
-  /** FORK MIA (.97): o funil, quando a etapa é "Qualquer etapa". */
-  funil: z.string().uuid().nullish(),
-  /**
-   * A variável que recebe o nome do contato. `null` = nenhuma.
-   * É a única personalização por pessoa da primeira versão — e é a que importa.
-   */
-  variavel_do_nome: z.string().regex(/^\d+$/).nullable().default("1"),
-});
+// MIA-552: o contrato mora em lib/broadcast/esquemas.ts, o mesmo que o MCP de plataforma usa.
+const criarSchema = criarBroadcastSchema;
 
 export async function GET(_req: NextRequest): Promise<Response> {
   const requestId = randomUUID();

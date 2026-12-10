@@ -83,7 +83,7 @@ mede todo dia útil e mantém **uma** issue atualizada com o veredito.
 
 Ele **não funde nada** — a fusão é decisão de gente.
 
-**Workflows só do fork** (a fusão nunca os apaga, e o upstream não os tem): `sincronizar-upstream.yml`, `acolhida.yml`, `relogio.yml`, `vigia-de-colisao.yml` e `ensaio-de-banco.yml`. Este último é o ensaio de banco do PR: sobe um Postgres descartável com o schema da versão que está no ar (a etiqueta do `docker-compose.easypanel.yml` da base), carrega as demonstrações, aplica a versão do PR duas vezes e reprova erro, perda de dado, coluna sumida ou objeto nosso que diminui. As conferências moram em `scripts/ensaio-de-banco.sh`, que também roda na máquina.
+**Workflows só do fork** (a fusão nunca os apaga, e o upstream não os tem): `sincronizar-upstream.yml`, `acolhida.yml`, `relogio.yml`, `vigia-de-colisao.yml`, `ensaio-de-banco.yml`, `relogio-adiantado.yml` e `canario-do-qr.yml`. O `canario-do-qr.yml` roda todo dia às 07h de Brasília (e à mão, com uma imagem para ensaiar uma tag nova): sobe só o WAHA da imagem que o `e2e.yml` usa e da que a `docker-compose.easypanel.yml` traz como padrão, lidas dos dois arquivos, cria uma sessão e espera o QR. Vermelho abre ou atualiza a issue "Canário do QR: o WhatsApp recusou a imagem", verde depois de vermelho fecha; o QR e o log do WAHA não saem do runner (MIA-496). Ele testa o padrão do arquivo, não o `WAHA_IMAGE` que o EasyPanel possa sobrescrever. O `relogio-adiantado.yml` roda toda segunda (e à mão) a suíte sem banco com o `Date` 14 dias à frente e abre ou atualiza a issue "Relógio adiantado: teste que vence" com o arquivo e o caso, para a próxima data fixa de fixture vencer como aviso e não como `main` vermelha (MIA-462). O `ensaio-de-banco.yml` é o ensaio de banco do PR: sobe um Postgres descartável com o schema da versão que está no ar (a etiqueta do `docker-compose.easypanel.yml` da base), carrega as demonstrações, aplica a versão do PR duas vezes e reprova erro, perda de dado, coluna sumida ou objeto nosso que diminui. As conferências moram em `scripts/ensaio-de-banco.sh`, que também roda na máquina.
 
 ### 5. Armadilha conhecida vira teste
 
@@ -257,6 +257,14 @@ npx vitest run
   massa** ela foi tomada na .58: os dois ficam, como UM produto chamado Broadcast
   (as Campanhas dele são o caminho "número por QR"), com os motores separados por
   baixo — ver [`docs/fork/broadcast-unificado.md`](fork/broadcast-unificado.md).
+  Para o **aviso no WhatsApp** ela foi tomada na MIA-480, do mesmo jeito: os dois
+  ficam, com fronteira. O aviso de caso (o caso que a IA abre, a proposta, o
+  agendamento, `notify_team`) é o do upstream; o nosso é só o **"Aviso no grupo"**,
+  a ação `notify_group`, que manda a um grupo pelo número da própria empresa (o
+  upstream recusa destino livre na regra de propósito). Saíram o aviso no grupo da
+  passagem de bastão e o modo da ação pelo número da plataforma, que ficou só para
+  o report interno e o aviso da queda — ver
+  [`docs/fork/aviso-no-grupo.md`](fork/aviso-no-grupo.md).
   As **pessoas do negócio** (o `envolvido` do cartão do fork, com a lista fechada de
   papéis, e o `related` do dossiê do upstream, v1.88, com papel livre) tiveram a
   decisão na .87 (Gabriel, 24/10/2026): os dois ficam, sem converter dado, e uma
@@ -264,7 +272,7 @@ npx vitest run
   código do upstream são os três trechos `FORK MIA` da rota
   `app/api/v1/leads/[id]/contatos-relacionados/route.ts` (ver
   [`docs/fork/cartoes-e-fichas.md`](fork/cartoes-e-fichas.md), seção 2.1).
-  As outras duas continuam abertas.
+  O cadastro incorporado da Meta tem tarefa própria (proposta da MIA-401).
   A **recorrência do negócio** (.100) é uma coluna dos dois: as metas do fork
   (0243) gravavam `crm_leads.recurring_months` como "meses de contrato" com a
   mensalidade em `value_cents`; a v1.99 (#3602, migration 9028 do upstream) usa a
