@@ -42,6 +42,7 @@ import { esperarARevelacaoNasCargas, test, expect, type Browser, type Page } fro
 import { loginComoAdmin, lerCreds, type CredsE2E } from "./helpers/login-admin";
 // FORK MIA: o agente do cenário nasce pelo dono da plataforma (ver o beforeAll).
 import { comoDonoDaPlataforma, respostaLida } from "./helpers/ia-da-plataforma";
+import { abrirConfiguracoesAvancadas } from "./helpers/editor-do-agente";
 import { carregarEnvLocal, credenciaisSupabaseDeTeste } from "../../scripts/lib/env-de-teste";
 
 const EVIDENCIA = path.join(process.cwd(), "evidence", "retomar-ao-devolver");
@@ -138,6 +139,8 @@ const interruptor = () => pagina.getByRole("switch", { name: "Continuar a conver
 
 async function abrirAgente(): Promise<void> {
   await pagina.goto(`/app/ai/agents/${agentId}`);
+  // O gatilho fica no modo avançado (doc 434).
+  await abrirConfiguracoesAvancadas(pagina);
   await expect(pagina.getByText("Quando ele entra em ação")).toBeVisible({ timeout: ESPERA });
   await interruptor().scrollIntoViewIfNeeded();
 }
