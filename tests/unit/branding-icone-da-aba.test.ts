@@ -94,7 +94,9 @@ describe("o ícone carrega para quem NÃO entrou", () => {
     // estão logo abaixo. O que não pode sumir é a DECLARAÇÃO no layout.
     const layout = fs.readFileSync(path.join(RAIZ, "app/layout.tsx"), "utf8");
     expect(layout).toMatch(/icons:\s*\{\s*icon:\s*iconeDaAba\(/);
-    expect(ICONE_DESENHADO).toBe("/icon");
+    // FORK MIA (MIA-437): o desenhado leva a versão do desenho na URL, para o
+    // navegador largar o ícone guardado quando a arte muda. A rota é a mesma.
+    expect(ICONE_DESENHADO).toMatch(/^\/icon\?v=[0-9a-z]+$/);
   });
 });
 
@@ -103,9 +105,10 @@ describe("ícone da aba subido em /admin/marca (migration 0443)", () => {
   const CAMINHO = "platform/33333333-3333-4333-8333-333333333333.png";
 
   it("sem arquivo, a aba segue com o ícone desenhado", () => {
-    expect(iconeDaAba(null, BASE)).toBe("/icon");
-    expect(iconeDaAba(undefined, BASE)).toBe("/icon");
-    expect(iconeDaAba("   ", BASE)).toBe("/icon");
+    // FORK MIA (MIA-437): o desenhado é `ICONE_DESENHADO`, com a versão na URL.
+    expect(iconeDaAba(null, BASE)).toBe(ICONE_DESENHADO);
+    expect(iconeDaAba(undefined, BASE)).toBe(ICONE_DESENHADO);
+    expect(iconeDaAba("   ", BASE)).toBe(ICONE_DESENHADO);
   });
 
   it("com arquivo, aponta para a URL pública dele no bucket da marca", () => {
@@ -116,6 +119,6 @@ describe("ícone da aba subido em /admin/marca (migration 0443)", () => {
 
   it("sem base de storage conhecida, não monta URL relativa — cai no desenhado", () => {
     // Uma URL relativa (`/storage/v1/...`) iria ao próprio app e voltaria 404.
-    expect(iconeDaAba(CAMINHO, "")).toBe("/icon");
+    expect(iconeDaAba(CAMINHO, "")).toBe(ICONE_DESENHADO); // FORK MIA (MIA-437)
   });
 });

@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import {
   garantirConhecimento,
+  reindexarConhecimento,
   TETO_DE_PERGUNTAS,
   TETO_DO_DOCUMENTO,
   type PedidoDeConhecimento,
@@ -27,8 +28,8 @@ export const FERRAMENTAS_DE_CONHECIMENTO_E_FOLLOWUP: readonly FerramentaDePlataf
       "O material é indexado sozinho depois de gravado; a resposta diz se a indexação vai acontecer (`indexacao_habilitada`). " +
       "GARANTIR quer dizer: pode ser chamada de novo sem duplicar. A chave é o NOME do material. " +
       "FAQ com o mesmo nome e outras perguntas tem as perguntas TROCADAS no mesmo material (os agentes continuam consultando). " +
-      "Documento com o mesmo nome e o mesmo texto responde `ja_estava`; com outro texto é recusado, porque um documento não é editado no lugar " +
-      "(grave com outro nome). Para conteúdo que muda sempre, prefira `faq`. " +
+      "Documento com o mesmo nome e o mesmo texto responde `ja_estava`; com OUTRO texto, o texto é TROCADO no mesmo material e ele é reindexado (`atualizou`; os agentes continuam consultando). " +
+      "Só o documento que nasceu de texto colado (aqui ou na tela) tem o texto trocado: o que veio de arquivo enviado (PDF, planilha) é recusado, e o arquivo novo vai pela tela. " +
       `Tetos: ${TETO_DE_PERGUNTAS} perguntas, ou ${TETO_DO_DOCUMENTO.toLocaleString("pt-BR")} caracteres de texto, por chamada. ` +
       "DEPOIS DE CRIAR: ligue o material ao agente com plataforma_garantir_agente (`materiais`). Material que nenhum agente consulta não é usado. " +
       "O QUE NÃO FAZ: não recebe arquivo (PDF, planilha, áudio) nem endereço de site: isso é pela tela, em IA › Conhecimento.",
@@ -49,7 +50,11 @@ export const FERRAMENTAS_DE_CONHECIMENTO_E_FOLLOWUP: readonly FerramentaDePlataf
         .max(TETO_DE_PERGUNTAS)
         .optional()
         .describe("Só para `faq`: a lista COMPLETA de perguntas e respostas (substitui as que existem no material)."),
-      texto: z.string().max(TETO_DO_DOCUMENTO).optional().describe("Só para `documento`: o texto do material."),
+      texto: z
+        .string()
+        .max(TETO_DO_DOCUMENTO)
+        .optional()
+        .describe("Só para `documento`: o texto INTEIRO do material. Num documento que já existe, substitui o texto gravado."),
     },
     exemplo: {
       organization_id: ORG_DE_EXEMPLO,
@@ -65,6 +70,41 @@ export const FERRAMENTAS_DE_CONHECIMENTO_E_FOLLOWUP: readonly FerramentaDePlataf
       const { c } = await alvo(ctx, args);
       const { organization_id: _org, ...pedido } = args;
       return garantirConhecimento(c, pedido as unknown as PedidoDeConhecimento);
+    },
+  },
+
+  // FORK MIA (MIA-536): o "Preparar de novo" de um material e o "Preparar tudo" da tela.
+  {
+    name: "plataforma_reindexar_conhecimento",
+    description:
+      "Manda REINDEXAR o conhecimento de um cliente: um material (`material`, pelo nome ou id) ou todos de uma vez (`todos: true`). " +
+      "Indexar é preparar o material para a busca do agente; é o «Preparar de novo» e o «Preparar tudo» da tela IA › Conhecimento. " +
+      "QUANDO USAR: o material ficou com erro de indexação, a chave de indexação da empresa acabou de ser configurada, ou uma leva de materiais falhou. " +
+      "Material gravado por plataforma_garantir_conhecimento já é indexado sozinho: não precisa chamar esta depois. " +
+      "GASTA IA DA EMPRESA: cada material indexado consome a chave de indexação (embeddings). Não há teto nem trava por chamada; " +
+      "o que segura o gasto é o indexador, que PULA o material cujo conteúdo e modelo não mudaram. Com `todos`, os que ainda não estão prontos vão primeiro. " +
+      "Pode ser chamada de novo sem estrago: o pedido repetido só põe na fila outra vez. " +
+      "A resposta diz quantos entraram na fila (`na_fila`) e se a empresa tem chave para indexar (`indexacao_habilitada`). " +
+      "O QUE NÃO FAZ: não troca o conteúdo (isso é plataforma_garantir_conhecimento), não espera a indexação acabar e não reindexa material arquivado.",
+    inputSchema: {
+      organization_id: ORGANIZACAO,
+      material: z
+        .string()
+        .trim()
+        .min(1)
+        .max(120)
+        .optional()
+        .describe('O nome (sem diferença de maiúscula e acento) ou o id de UM material. Ex.: "Perguntas frequentes". Use este OU `todos`.'),
+      todos: z.boolean().optional().describe("true reindexa TODOS os materiais não arquivados da empresa. Use este OU `material`."),
+    },
+    exemplo: { organization_id: ORG_DE_EXEMPLO, material: "Perguntas frequentes" },
+    operacao: "implantar_configuracao",
+    handler: async (ctx, args) => {
+      const { c } = await alvo(ctx, args);
+      return reindexarConhecimento(c, {
+        material: typeof args.material === "string" ? args.material : undefined,
+        todos: args.todos === true,
+      });
     },
   },
 

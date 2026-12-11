@@ -1,6 +1,17 @@
 # Marca
 
-## Símbolo e logotipo
+> **FORK MIA (MIA-437).** A marca padrão do app é a da MIA. A fonte de `lib/branding/desenho.ts`
+> são os três arquivos `mia-*.svg` abaixo, copiados do site (`https://iamia.com.br/favicon.svg` e o
+> logotipo do cabeçalho de lá). Os `deskcomm-*.svg` ficam porque os READMEs e o `og-card.html` do
+> upstream os usam; o app não desenha mais nenhum deles. Detalhes em `docs/fork/marca-padrao.md`.
+>
+> | Arquivo | O que é |
+> |---|---|
+> | `mia-icon.svg` | O símbolo: o "M" em menta `#5ecba8` sobre o ladrilho grafite `#141519` (cantos de 86 em 390). Igual nos dois temas. |
+> | `mia-logo.svg` | Logotipo para fundo claro: a palavra "MIa" em menta escura `#1d7559`. |
+> | `mia-logo-dark.svg` | Logotipo para fundo escuro: a palavra em menta `#5ecba8`, como no site. |
+
+## Símbolo e logotipo (do upstream)
 
 | Arquivo | O que é |
 |---|---|

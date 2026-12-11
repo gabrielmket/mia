@@ -18,6 +18,7 @@ import { capacidadesOferecidas, pacotesLigados } from "@/lib/implantacao/capacid
 import { lerAgentes, lerVersoes, pendenciasDePublicacao } from "@/lib/implantacao/agente";
 import { lerRegras } from "@/lib/implantacao/automacoes";
 import { lerTipos } from "@/lib/implantacao/agenda";
+import { prazosEmVigor, prazosLidos } from "@/lib/implantacao/agenda-da-empresa";
 import { lerRegrasDosNumeros } from "@/lib/implantacao/distribuicao-do-numero";
 import { lerConvites, lerMembros } from "@/lib/implantacao/equipe";
 import { lerFluxos } from "@/lib/implantacao/followup";
@@ -369,6 +370,14 @@ const conhecimento: AreaDoChecklist = {
     } else {
       r.pronto.push(`${plural(materiais.length, "material", "materiais")}, ${indexados} já indexado(s).`);
     }
+    // FORK MIA (MIA-536): material que falhou na indexação tem saída por ferramenta.
+    const comErro = materiais.filter((m) => m.last_index_status === "failed").length;
+    if (comErro > 0 && temChave) {
+      r.falta.push({
+        o_que: `${plural(comErro, "material com erro de indexação", "materiais com erro de indexação")}: o agente não os acha na busca.`,
+        como: "plataforma_reindexar_conhecimento, com o nome do material ou `todos: true`.",
+      });
+    }
     if (!temChave) {
       r.so_pela_tela.push({
         o_que: "Configurar a chave que INDEXA o conhecimento (sem ela o material é gravado e o agente não o acha na busca).",
@@ -634,6 +643,8 @@ const agenda: AreaDoChecklist = {
       tipos: ativos.map((t) => ({ id: t.id, nome: t.name, slug: t.slug, duracao_minutos: t.duration_minutes, lembrete_ligado: t.reminder_enabled === true })),
       pessoas_com_jornada: comJornada,
       contas_de_agenda_conectadas: contasVivas,
+      // MIA-607: os prazos em vigor (o gravado ou os padrões). A gravação segue só pela tela (abaixo, em so_pela_tela).
+      prazos: prazosLidos(prazosEmVigor(org.settings)),
     };
     if (ativos.length > 0) r.pronto.push(`${plural(ativos.length, "tipo de agendamento ativo", "tipos de agendamento ativos")}.`);
     else r.falta.push({ o_que: "Nenhum tipo de agendamento ativo: ninguém marca horário.", como: "plataforma_garantir_tipos_de_agendamento." });
@@ -787,7 +798,10 @@ const atendimento: AreaDoChecklist = {
     }
     r.so_pela_tela.push(
       {
-        o_que: "Escolher o grupo de WhatsApp que recebe os avisos de passagem para humano.",
+        // MIA-487: a passagem para humano não avisa mais este grupo (o caso aberto
+        // pela IA avisa pelo caminho do upstream). Ele segue sendo o destino do
+        // aviso da queda do número.
+        o_que: "Escolher o grupo de WhatsApp do cliente que recebe o aviso da queda e da volta do número.",
         situacao: grupo ? "feito" : "opcional",
         tela: "Admin › Número de avisos",
         caminho: "/admin",
