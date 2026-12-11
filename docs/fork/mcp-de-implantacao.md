@@ -1166,6 +1166,37 @@ cadastro. O teto de respostas da IA por conversa (#4590) era variável de ambien
 (`TETO_DE_RESPOSTAS_POR_CONVERSA`); desde a 1.119 é também por empresa, e desde a MIA-602 a
 implantação o grava com `plataforma_configurar_respostas_da_ia`.
 
+### O que chegou do upstream 1.130 (fusão de 11/12, MIA-457)
+
+A fusão entra sem ferramenta nova no MCP de plataforma. Uma cópia nossa mudou: a 9593 do upstream
+(#5381, o reset do gestor preserva a regra de admin) pôs `has_manager_rule` em
+`channel_routing_policies` e mudou `fn_set_channel_routing`, que a 9045 copia. A 9187 leva para a
+`fn_mia_distribuicao_do_numero_pela_plataforma` o upsert que remarca a coluna e a resposta que a
+devolve; sem isso, a lista de responsáveis gravada pela implantação num número que um gestor
+resetou ficaria na tabela e seria ignorada na distribuição. O reset pela plataforma segue o ramo
+de admin (apaga a regra inteira). `crm_delete_task` e `crm_get_channel_status` são do MCP da
+EMPRESA e vêm prontas do upstream.
+
+| novidade do upstream | versão | como o MCP alcança | operação |
+|---|---|---|---|
+| Condição «Motivo da perda» no follow-up (Repescagem) | 1.130 | o montador de follow-up valida pelo `flowGraphSchema` do upstream: a condição nova passa sem mudança | `implantar_configuracao` |
+| Reset do gestor preserva espera da IA e fila (9593) | 1.130 | a cópia 9187 (acima) | `implantar_configuracao` |
+| Avisos do mesmo negócio numa linha só na Central | 1.130 | nada a configurar: tela | |
+| `Idempotency-Key` em `POST /api/v1/tasks` e `POST /api/v1/leads` | 1.130 | nada a configurar: integração por token | |
+| Passagem entre agentes de IA sem anunciar a troca ao cliente | 1.130 | nada a configurar: regra da ferramenta de passagem; a frase do roteador segue opt-in | |
+| Origem deduzida pelo horário do clique não vira conversão | 1.130 | nada a configurar: regra das conversões | |
+| Regras de acesso leem o usuário uma vez por consulta (9517) | 1.130 | nada a configurar: banco | |
+
+Falta no MCP (cada item com o motivo):
+
+- **o destino de venda por conta do Google Ads** (9518, `google_ads_purchase_destinations`,
+  Configurações › Conversões): a implantação de um cliente com mais de uma conta escolheria a ação
+  de conversão da venda de cada conta. `plataforma_garantir_conversoes_do_google` grava só as regras
+  por etapa; é campo novo (ou ferramenta nova) para a próxima tarefa do MCP;
+- **o canal TikTok** (9520, mensagens diretas no Inbox): a conta é conectada pelo cliente em Redes
+  sociais (credencial, fora do MCP pela regra da seção 3). A IA nasce pausada no canal; liberar a IA
+  no canal entra quando o MCP ganhar os canais de rede social.
+
 ### O que chegou do upstream 1.128 e 1.129 (fusão de 28/11, MIA-391)
 
 A fusão entra sem ferramenta nova. Uma gravação espelhada mudou de regra: as regras de conversão
