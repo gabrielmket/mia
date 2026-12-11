@@ -59,6 +59,8 @@ import {
   sincronizarSaudeDaConexao,
 } from "@/lib/channels/health";
 import { restartsEsgotados } from "@/lib/channels/starting-preso";
+// FORK MIA (MIA-648): o "não recebe" do número por QR, pelo atraso das entradas.
+import { completarComAEntrada } from "@/lib/channels/entrada-atrasada";
 import { normalizarIdioma, type Idioma } from "@/lib/i18n/idiomas";
 import { ehNomeDeSessaoE2E } from "@/lib/channels/sessoes-e2e";
 import { logger } from "@/lib/logger";
@@ -219,10 +221,19 @@ async function handle(req: NextRequest): Promise<Response> {
       const adapter = getAdapter((s.provider ?? DEFAULT_CHANNEL_PROVIDER) as ChannelProvider);
       if (!adapter.checkHealth || !sessionRef) continue;
 
-      const saude = await adapter.checkHealth({
-        organizationId: s.organization_id,
-        sessionRef,
-      });
+      // FORK MIA (MIA-648): o número por QR que diz `WORKING` e recebe tudo
+      // com horas de atraso. O transporte não sabe disso; o banco sabe
+      // (`sent_at` contra `created_at`). Aqui, e não na entrada, porque o
+      // `motivoParaGravar` abaixo limparia a cada rodada um defeito que a
+      // sonda não confirmasse. Régua e porquê em `lib/channels/entrada-atrasada.ts`.
+      const saude = await completarComAEntrada(
+        admin,
+        s,
+        await adapter.checkHealth({
+          organizationId: s.organization_id,
+          sessionRef,
+        }),
+      );
       verificadas++;
 
       // ─── UMA pergunta que falha não é uma conexão caída ──────────────────

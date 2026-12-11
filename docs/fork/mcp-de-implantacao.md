@@ -24,7 +24,9 @@ Três regras valem para todas as ferramentas:
   salvo quando um parâmetro pede isso com todas as letras.
 
 O ator de cada escrita é **quem criou o token**. A auditoria guarda a pessoa, o
-token, a ferramenta e os argumentos (`plataforma.mcp_executado`).
+token, a ferramenta e os argumentos (`plataforma.mcp_executado`) e, desde a M5, a
+contagem dos desfechos que a ferramenta respondeu (`resultado.desfechos`), para
+separar a chamada que mudou da que achou tudo como estava.
 
 O id do token de plataforma vai sempre na `metadata` (`token_id` na linha
 `plataforma.mcp_executado`, `token_de_plataforma_id` nas linhas de domínio dos planos e
@@ -53,7 +55,7 @@ decide nada).
    | `liberar_modulo` | ligar módulo vendido | se o cliente contratou algum módulo |
    | `implantar_configuracao` | montar tudo, inclusive os **rascunhos** de agente, follow-up e automação, os planos de tarefa, a fonte de formulário, os ajustes de um número (dias da prospecção, guardar o histórico, pausa agendada) e a coluna do cliente no banco externo | sempre |
    | `colocar_no_ar` | publicar e pausar agente, publicar follow-up, ligar automação, ligar lembrete, ligar o roteador de intenção, submeter modelo à Meta, ligar regra de conversão e a volta dos leads de formulário | quando o agente também publica |
-   | `convidar_equipe` | mandar convite por e-mail com o papel escolhido | quando o agente também convida |
+   | `convidar_equipe` | mandar convite por e-mail com o papel escolhido e, desde a MIA-605, ajustar a equipe: trocar papel, devolver acesso, cancelar convite e revogar acesso (os dois últimos com confirmação na chamada) | quando o agente também convida ou conserta a equipe |
 
    As três últimas são separadas pelo tamanho do estrago. Um token só com
    `implantar_configuracao` monta o cliente inteiro e não faz o sistema mandar
@@ -117,27 +119,29 @@ pessoa faz (com a tela e o caminho).
 | 1 | Criar a organização | `plataforma_criar_cliente` | agente |
 | 2 | Liberar os módulos contratados | `plataforma_listar_modulos`, `plataforma_liberar_modulo` | agente |
 | 3 | Ver o ponto de partida | `plataforma_ver_implantacao` | agente |
-| 4 | Dados da empresa (nome, CNPJ, fuso, modo de venda, a meta do mês) e distribuição do atendimento | `plataforma_configurar_empresa`, `plataforma_configurar_atendimento` | agente |
+| 4 | Dados da empresa (nome, CNPJ, fuso, modo de venda, a meta do mês e, desde a MIA-442, as metas por vendedor) e distribuição do atendimento | `plataforma_configurar_empresa`, `plataforma_configurar_atendimento` | agente |
 | 5 | Funil, etapas, campos, motivos e o vocabulário do segmento (inclusive o nome do compromisso da agenda) | `plataforma_garantir_funil` | agente |
-| 6 | Catálogo, em lote | `plataforma_garantir_produtos` | agente |
+| 6 | Catálogo, em lote; e, desde a MIA-536, os serviços (consulta, projeto com prazo e sinal, plano recorrente) com as variações, quando o módulo `catalogo_servicos` está instalado | `plataforma_garantir_produtos`, `plataforma_garantir_servicos` | agente |
 | 7 | Etiquetas | `plataforma_garantir_etiquetas` | agente |
 | 8 | Memória: as regras da casa e as anotações | `plataforma_gravar_memoria` | agente |
-| 9 | Conhecimento por texto (perguntas e respostas, documento) | `plataforma_garantir_conhecimento` | agente |
+| 9 | Conhecimento por texto (perguntas e respostas, documento; desde a MIA-536, trocar o texto de um documento colado) e, quando um material ficou com erro, reindexar | `plataforma_garantir_conhecimento`, `plataforma_reindexar_conhecimento` | agente |
 | 10 | Instalar os follow-ups (rascunho), de um modelo ou copiados de outra empresa | `plataforma_listar_modelos`, `plataforma_garantir_followup`, `plataforma_copiar_followup` | agente |
 | 11 | Criar o agente de IA (rascunho), com o funil, os materiais, os follow-ups e, desde a .85, o horário de atendimento da IA (as faixas em que ela fica ativa) | `plataforma_garantir_agente` | agente |
+| 11a | Desde a MIA-602, como a IA responde na empresa inteira: o teto de respostas por conversa, os ajustes de estilo e a voz das respostas em áudio (o voice_id que o cliente escolheu ouvindo as prévias na tela); e a skill do catálogo da plataforma que vai ganhar etiquetas, instalada antes de `skills_por_etiqueta` | `plataforma_configurar_respostas_da_ia`, `plataforma_instalar_skill` | agente |
 | 12 | Automações (nascem desligadas), tipos de agendamento, jornada e respostas prontas | `plataforma_garantir_automacao`, `plataforma_garantir_tipos_de_agendamento`, `plataforma_definir_jornada`, `plataforma_garantir_respostas_prontas` | agente |
 | 12a | Planos de tarefa (antes da automação que os aplica) e a fonte de formulário do site (antes da automação que reage a ela) | `plataforma_garantir_planos_de_tarefa`, `plataforma_garantir_fonte_de_formulario` | agente |
 | 13 | **Conectar o número de WhatsApp** | tela **Conexões** (`/app/connections`) | **pessoa do cliente** |
 | 13a | Depois do número: os dias da prospecção, por QR Code guardar o histórico, desde a .83 quem recebe as conversas dele (a distribuição do número: responsáveis, modo próprio e atendente padrão; a equipe já tem de ter aceitado o convite) e, desde a .85, a janela de RESPOSTA do número quando o horário da IA cai fora dela (`plataforma_ver_agentes` avisa) e, da 1.119, o funil de entrada do número quando ele não deve cair no funil padrão | `plataforma_configurar_canal` | agente |
-| 14 | Conferir o rascunho com o cliente antes de pôr no ar | `plataforma_ver_agentes`, `plataforma_ver_followup` | agente e pessoa |
+| 14 | Conferir o rascunho com o cliente antes de pôr no ar e, desde a MIA-602, testá-lo com perguntas reais do cliente (gasta IA, não envia nada) | `plataforma_ver_agentes`, `plataforma_ver_followup`, `plataforma_testar_agente` | agente e pessoa |
 | 15 | Publicar os follow-ups e o agente | `plataforma_publicar_followup`, `plataforma_publicar_agente` | agente |
 | 15a | Só com dois ou mais agentes no MESMO número: montar o roteador de intenção (uma intenção por agente, e o funil de destino de cada uma) e ligá-lo | `plataforma_garantir_roteador`, `plataforma_ligar_roteador` | agente |
 | 16 | Ligar as automações e os lembretes | `plataforma_ligar_automacao`, `plataforma_ligar_lembrete` | agente |
 | 16a | Conversões (opcional, para quem anuncia): montar as regras por etapa, e ligar depois de a pessoa conectar a conta de anúncios | `plataforma_ver_conversoes`, `plataforma_garantir_conversoes_da_meta`, `plataforma_garantir_conversoes_do_google`, `plataforma_ligar_conversoes`, `plataforma_ligar_leads_de_formulario_da_meta`; na empresa dona da fonte do cadastro, também `plataforma_garantir_conversoes_do_site` e `plataforma_testar_conversoes_do_site` (MIA-169) | agente (a conexão é com a pessoa do cliente; a credencial do site é variável do servidor) |
 | 17 | Convidar a equipe (o link curto de cada convite volta na resposta, para mandar por WhatsApp) | `plataforma_convidar_pessoas` | agente |
+| 17a | Depois que a equipe aceitou o convite: os setores de atendimento e quem é de cada um (módulo opcional `setores`; MIA-535) | `plataforma_garantir_setores` | agente |
 | 18 | Conferir o checklist: `pode_atender` e a lista do que ficou com uma pessoa | `plataforma_ver_implantacao` | agente |
 | 18a | Os relatórios e o painel do segmento (montador de relatórios), os números do primeiro dia, e o link para o dono preparado (mandado só quando o cliente pedir) | `plataforma_garantir_relatorios`, `plataforma_ver_relatorios`, `plataforma_ver_paineis`, `plataforma_garantir_link_do_dono` | agente (quem manda o link é uma pessoa) |
-| 18b | E-mail marketing (opcional, módulo `email_marketing`): liberar o módulo e o preço por e-mail, cadastrar o domínio (os seis registros vão a quem cuida do DNS do cliente), remetente e rodapé, a supressão e os aceites da ferramenta anterior, os segmentos e os modelos, e uma campanha em RASCUNHO com o teste para a equipe. **O envio é da pessoa da empresa, pela tela** | `plataforma_liberar_modulo`, `plataforma_definir_preco`, `plataforma_verificar_dominio_de_email`, `plataforma_configurar_email_marketing`, `plataforma_importar_supressao`, `plataforma_importar_consentimentos`, `plataforma_garantir_segmentos`, `plataforma_garantir_modelos_de_email`, `plataforma_criar_campanha_de_email`, `plataforma_ver_email_marketing` | agente (o DNS e o envio são de pessoas) |
+| 18b | E-mail marketing (opcional, módulo `email_marketing`): liberar o módulo e o preço por e-mail, cadastrar o domínio (os seis registros vão a quem cuida do DNS do cliente), remetente e rodapé, a supressão e os aceites da ferramenta anterior, os segmentos e os modelos, e uma campanha em RASCUNHO com o teste para a equipe. **O envio é da pessoa da empresa, pela tela** | `plataforma_liberar_modulo`, `plataforma_definir_preco`, `plataforma_verificar_dominio_de_email`, `plataforma_configurar_email_marketing`, `plataforma_importar_supressao`, `plataforma_garantir_textos_de_consentimento`, `plataforma_importar_consentimentos`, `plataforma_garantir_segmentos`, `plataforma_garantir_modelos_de_email`, `plataforma_criar_campanha_de_email`, `plataforma_ver_email_marketing` | agente (o DNS e o envio são de pessoas) |
 
 ### O que a pessoa faz no meio
 
@@ -197,7 +201,7 @@ ferramenta (desliga, ajusta, religa), como as automações.
 
 ## 3. Todas as ferramentas
 
-São **141** ferramentas no servidor (a .105 somou a de ler o raio-X de novo, a .107 a dos preços do raio-X, a .108 as três da trava de robô, a .109 as duas do produto no negócio, a MIA-18 a da lista de espera da agenda, a MIA-44 a do consumo de IA, [`consumo-de-ia.md`](consumo-de-ia.md), a MIA-67 as três da 1.117: contar os negócios e ver e revogar as conexões do MCP da empresa, a MIA-79 as duas da 1.118: o módulo opcional por empresa e a tela inicial, a MIA-99 as duas do preço que a Meta cobra por mensagem, a MIA-103 as duas leituras da Análise do funil e das conversas do mês, e a MIA-169 as duas das conversões do site: garantir as regras e testar com a Ana Exemplo, [`conversoes-da-meta.md`](conversoes-da-meta.md#conversões-do-site), a MIA-28 as três da coexistência do WhatsApp, a MIA-136 o ranking do consumo de IA da plataforma, [`consumo-de-ia.md`](consumo-de-ia.md), seção 10, a MIA-218 a da IA de cada empresa, [`ia-da-plataforma.md`](ia-da-plataforma.md), a MIA-309 a do teto de IA de uma empresa, a MIA-358 as duas das versões do agente, e a MIA-424 as três da tabela de valores de negociação, veja "A tabela de valores de negociação (MIA-424)", nesta seção): as 133 desta página e as 8 da migração
+São **158** ferramentas no servidor em 05/12/2026 (o número que vale é o tamanho de `NOMES`, veja "Como acrescentar uma ferramenta", abaixo). A MIA-424 somou as três da tabela de valores de negociação (veja "A tabela de valores de negociação (MIA-424)", nesta seção). A MIA-609 somou a das versões do texto de consentimento do e-mail marketing (veja "A catraca do e-mail marketing (MIA-609)", nesta seção). A MIA-607 somou as duas da agenda da empresa: os endereços e os dias fora da rotina (veja "A agenda da empresa: prazos, endereços e dias fora da rotina (MIA-607)", nesta seção). Antes disso (a .105 somou a de ler o raio-X de novo, a .107 a dos preços do raio-X, a .108 as três da trava de robô, a .109 as duas do produto no negócio, a MIA-18 a da lista de espera da agenda, a MIA-44 a do consumo de IA, [`consumo-de-ia.md`](consumo-de-ia.md), a MIA-67 as três da 1.117: contar os negócios e ver e revogar as conexões do MCP da empresa, a MIA-79 as duas da 1.118: o módulo opcional por empresa e a tela inicial, a MIA-99 as duas do preço que a Meta cobra por mensagem, a MIA-103 as duas leituras da Análise do funil e das conversas do mês, e a MIA-169 as duas das conversões do site: garantir as regras e testar com a Ana Exemplo, [`conversoes-da-meta.md`](conversoes-da-meta.md#conversões-do-site), a MIA-28 as três da coexistência do WhatsApp, a MIA-136 o ranking do consumo de IA da plataforma, [`consumo-de-ia.md`](consumo-de-ia.md), seção 10, e a MIA-218 a da IA de cada empresa, [`ia-da-plataforma.md`](ia-da-plataforma.md)): as desta página e as da migração
 ([`mcp-de-migracao.md`](mcp-de-migracao.md)). A .95 (o preço do e-mail por plano) não pediu
 ferramenta nova, só campos: `plataforma_garantir_planos` aceita `preco_email`,
 `plataforma_ver_cobranca` e `plataforma_ver_assinatura` devolvem o preço por e-mail (veja "A
@@ -238,6 +242,20 @@ e `plataforma_revogar_link_do_dono`. As quatro da .76 são
 `plataforma_garantir_planos_de_tarefa`, `plataforma_configurar_canal`,
 `plataforma_garantir_fonte_de_formulario` e `plataforma_configurar_banco_externo`.
 
+### Como acrescentar uma ferramenta (sem número para mudar)
+
+Desde a dívida 29 (MIA-601), o total de ferramentas não está escrito em teste nenhum: é o
+tamanho de `NOMES`, em `tests/unit/mcp-lista-de-ferramentas.test.ts`, um nome por linha, em
+ordem alfabética. Ferramenta nova é uma linha ali, no lugar dela na ordem; o teste diz o que
+falta de cada lado ("está no registro e não em NOMES" ou "está em NOMES e saiu do registro").
+O teste da entrega confere só os nomes dele (`FERRAMENTA_POR_NOME.has`), sem `toHaveLength`.
+Na catraca das rotas (`lib/mcp-plataforma/cobertura-das-rotas.ts`), classificar uma rota é
+tirar a linha dela de `AINDA_SEM_CLASSE` e pôr a classe em `CLASSE_DA_ROTA`, sem teto para
+baixar: `tests/unit/mcp-cobertura-das-rotas.test.ts` confere cada rota de `AINDA_SEM_CLASSE`
+contra `CONGELADAS_NA_ORIGEM`, a lista de 04/12/2026, que nunca é editada, então rota nova
+não entra lá. Com nomes diferentes, dois PRs de MCP mexem em linhas diferentes e o git junta
+os dois sem conflito.
+
 ### Leitura (nenhuma operação: qualquer token de plataforma lê)
 
 | ferramenta | o que devolve | reexecução |
@@ -245,29 +263,34 @@ e `plataforma_revogar_link_do_dono`. As quatro da .76 são
 | `plataforma_listar_clientes` | as organizações da instalação, com busca por nome; desde a .96, `situacao_do_pagamento: "aguardando_primeiro_pagamento"` traz só quem espera o primeiro pagamento, com a forma escolhida, a situação e desde quando | leitura |
 | `plataforma_ver_cliente` | o retrato de um cliente: módulos, números, saldo e, em `configuracao`, a limpeza automática de mídia, o freio do passo "a IA decide", o bloqueio de afirmação clínica e quantos planos de tarefa existem; desde a .96, em `pagamento_inicial`, o passo "Pagamento" do início; desde a 1.118 (MIA-79), em `modulos_opcionais`, cada módulo opcional que se decide por empresa, com o estado escolhido (`herda`, `ligado`, `desligado`), se vale agora (`efetivo`) e se a instalação o tem desligado (`bloqueado_pela_instalacao`); desde a MIA-48, em `aviso_da_queda`, a chave do aviso da queda do número e os últimos avisos de queda e de volta | leitura |
 | `plataforma_listar_modulos` | os módulos que se vendem separado | leitura |
-| `plataforma_ver_saude` | o estado da instalação, e se a chave que cifra o CPF dos contatos está semeada (só sim ou não; o valor nunca sai) | leitura |
+| `plataforma_ver_saude` | o estado da instalação, e se a chave que cifra o CPF dos contatos está semeada (só sim ou não; o valor nunca sai). Desde a MIA-546, `incidentes_abertos`: os incidentes sem baixa de Admin › Incidentes (até 50, dos mais novos: id, empresa, tipo, gravidade, situação e quando abriu; sem o `payload`; `null` = a leitura falhou). A baixa é com `plataforma_resolver_incidente`. Desde a MIA-699, `fila_morta`: a fila morta de Admin › Fila morta, pela mesma leitura da tela (`lerFilaMorta`: `dead`, fora da demonstração), com `total`, `truncado` e até 20 grupos pela causa, dos maiores (assinatura, quantidade, tipos, ids das empresas, o mais antigo e o mais recente; sem id de job, sem o erro inteiro e sem o `payload`; `null` = a leitura falhou). Devolver à fila é na tela. E `numeros_sem_ia`: os números em que a IA não responde a ninguém (conectados, sem arquivar, em `pre_go_live` sem nenhum número nem identidade social de teste, de empresa operante e fora da demonstração; até 50, com `canal_id`, `organization_id`, `nome` e `testadores: 0`; sem a lista de testadores; `null` = a leitura falhou). O `nome` pode ser o número do canal quando ele não tem apelido, a mesma régua de `canais_fora_do_ar`. Abrir a IA do número ou cadastrar testador é na tela do canal | leitura |
 | `plataforma_ver_consumo_de_ia` | o consumo de IA de um cliente num mês do calendário em Brasília ou nos últimos N dias de Brasília (`dias`, a mesma janela das telas; MIA-44 e MIA-78, [`consumo-de-ia.md`](consumo-de-ia.md)): o total, cada agente, a linha "Sistema" (chamadas sem agente) e a quebra por finalidade, cada uma com chamadas, tokens de entrada e saída, quantos vieram do cache, o custo em centavos de dólar (a régua do teto) e em reais (cotação de cada dia). Desde a MIA-99, `mensagens_cobradas`: as mensagens que a Meta cobrou no período, cada uma ao preço que valia no instante dela (o mês fechado não muda com o reajuste; [`consumo-de-ia.md`](consumo-de-ia.md), seção 9). Os mesmos números da aba Uso do cliente. Desde a MIA-136, a soma dos agentes com o Sistema, e a das finalidades, fecha com o total em R$ e em US$ (o total manda; [`consumo-de-ia.md`](consumo-de-ia.md), seção 10). Desde a MIA-309, `teto_de_ia`: o teto mensal da empresa em `ai_budgets` (o freio de emergência, diferente do teto do plano), com `teto_usd_cents` (0 = sem teto), `modo` (`off`, `avisar`, `bloquear`), `limiar_pct`, `parada_vale_desde` e `gravado: false` para quem nunca teve teto; `null` = a leitura falhou. Muda com `plataforma_definir_teto_de_ia` | leitura |
 | `plataforma_ver_ranking_de_consumo_de_ia` | o consumo de IA da PLATAFORMA no mesmo período (`mes` em Brasília ou `dias`; MIA-136, [`consumo-de-ia.md`](consumo-de-ia.md), seção 10): as empresas em ordem de custo, sem as de demonstração, a visão da tela geral de uso (`/admin/usage`) no mesmo período e na mesma ordem por custo (o desempate é por chamadas de IA e nome; na tela geral, por mensagens), cada uma lida por `lerConsumoDoPeriodo` (a conta da aba Uso). Cada empresa com posição, chamadas, tokens, cache, US$, R$ e chamadas sem preço; o `total` da plataforma, com o qual a soma das empresas fecha; `limite` corta a lista, não o total | leitura |
 | `plataforma_ver_ia_das_empresas` | a IA de CADA empresa da instalação (MIA-218, [`ia-da-plataforma.md`](ia-da-plataforma.md)): se segue a IA da plataforma (`origem: "plataforma"`, o par de Admin › Modelo de IA) ou tem escolha própria (`"propria"`), o par em vigor (`provedor`, `provedor_nome`, `modelo`) e de onde sai a chave: `propria` (cadastrada e validada), `instalacao` (a da plataforma) ou `null` (nenhuma: a empresa não responde com IA). `contagem` traz quantas OPERANTES seguem, quantas têm escolha própria e quantas estão sem chave, os mesmos números do cartão do admin, da `/health` e do relatório interno (a suspensa aparece com `operante: false` e não conta). Filtros: `so_sem_chave` e `organization_id`; as sem chave vêm primeiro. A chave em si nunca sai. Desde a MIA-309, por empresa, `agentes_publicados` e `agentes_fora_do_par` (os que respondem num par diferente do em vigor, já com a regra do turno: quem segue a plataforma responde no par dela mesmo com a versão gravada noutro modelo), e `agentes` com a soma das operantes e `fora_do_par_de_quem_segue`, que TEM DE DAR ZERO ([`ia-da-plataforma.md`](ia-da-plataforma.md), seção 3). Não há ferramenta de troca: trocar o modelo é no painel, por uma pessoa, com MFA | leitura |
 | `plataforma_ver_precos_da_meta` | o preço que a Meta cobra por mensagem, por categoria, em centavos de real (MIA-99, [`consumo-de-ia.md`](consumo-de-ia.md), seção 9): o de hoje, as categorias sem preço e o histórico das vigências (`vigente_desde: null` = desde sempre, `vigente_ate: null` = o atual) | leitura |
 | `plataforma_ver_implantacao` | o **checklist**: por área, o que está pronto, o que falta (com a ferramenta) e o que é com uma pessoa (com a tela). Desde a .91, as áreas `primeiros_passos` (onde a empresa está no passo a passo e o número oficial que espera a Time) e `plano_e_cobranca` (assinou ou não, das tabelas de assinatura do upstream), e o `rotulo_do_cliente`: o "o que falta" que a empresa nova vê | leitura |
 | `plataforma_listar_modelos` | os modelos e vocabulários que as outras ferramentas aceitam: modelos de follow-up, pacotes e capacidades do agente, gatilhos e ações de automação, passos do funil, tipos de campo | leitura |
-| `plataforma_ver_funis` | os funis inteiros: etapas (desde a 1.118, com a cor e o `criterio`), passo do agente, campos (desde a 1.118, cada um com `ia_pode_ler`: se a IA lê o valor), motivos | leitura |
+| `plataforma_ver_funis` | os funis inteiros: etapas (desde a 1.118, com a cor e o `criterio`), passo do agente, campos (desde a 1.118, cada um com `ia_pode_ler`: se a IA lê o valor), motivos; desde a MIA-562, `cold_call` (`{ roteiro }` no funil de cold call, `null` nos outros) | leitura |
 | `plataforma_ver_agentes` | os agentes, a versão no ar, o rascunho, o limiar de sentimento, a passagem por assunto jurídico e o que falta para publicar; desde a .85, o horário de atendimento da IA da versão publicada (`horario_de_atendimento`: faixas, fuso, `ativa_agora`, `proxima_troca` e se cai fora da janela de resposta do número); com `agente`, o horário da versão vigente; o bloqueio de afirmação clínica da empresa (`seguranca_da_empresa`); os **roteadores** de intenção (número, se está ligado, agente reserva, janela de contexto do classificador e cada intenção com o agente e o funil de destino); e os servidores MCP de cada agente (`servidores_mcp`, 9095: host, autenticação, chave só como "configurada" e 4 últimos, ferramentas da versão vigente); desde a MIA-250 D, a vaga do plano (`limite_de_agentes`: `em_uso`, todo agente não arquivado, e `limite_do_plano`, null = sem limite); desde a MIA-414, se o agente continua a conversa quando a equipe devolve ao automático (`continuar_quando_a_equipe_devolver`, upstream 1.125, só leitura) | leitura |
 | `plataforma_ver_versoes_do_agente` | (MIA-358) as versões de um agente, da mais nova: número, situação (`publicada`, `rascunho`, `rascunho_superado`, `antiga`), quando foi criada e publicada, quem publicou (`tela`, `token_da_empresa` ou `mcp_de_plataforma`, com a pessoa; lido do `api_audit_log`, sem coluna nova), de qual versão é cópia quando nasceu de uma reversão, o tamanho do prompt (o texto não vem) e o que cada uma tem de diferente da publicada. Até 100 (`limite`, padrão 20) | leitura |
-| `plataforma_ver_catalogo` | os produtos e serviços, com busca e paginação | leitura |
+| `plataforma_ver_respostas_da_ia` | (MIA-602) como a IA responde na EMPRESA INTEIRA: o teto de respostas por conversa (`efetivo`, o `padrao` da instalação lido do mesmo env do worker e se a empresa já `configurado`), com o teto da trava de robô ao lado (os dois convivem e o menor para a IA primeiro); os ajustes de estilo (lista fechada do código); e o voice_id das respostas em áudio (sem ele, o agente com áudio ligado responde em texto) | leitura |
+| `plataforma_ver_catalogo` | os produtos e serviços, com busca e paginação. Desde a MIA-552, com `com_apresentacao`, a APRESENTAÇÃO PELA IA de cada produto da página (`GET /api/v1/products/[id]/ai-presentation`: ligada, tipo, título, texto, fotos, preço e se tem áudio, sem o endereço do áudio) e se a empresa ligou a apresentação de produtos | leitura |
+| `plataforma_ver_servicos` | (MIA-536) os SERVIÇOS do módulo `catalogo_servicos`, como a tela os mostra (`GET /api/v1/servicos`): cada principal com código, tipo, unidade, prazo, o sinal já calculado, o «a partir de», as instruções para a IA, se a IA oferece, a revisão e as variações com o preço de cada uma; 50 por página. Com o módulo da instalação desligado, recusa | leitura |
+| `plataforma_ver_catalogo_financeiro` | (MIA-539) o catálogo financeiro como a tela o mostra (`GET /api/v1/financeiro/catalogo/[tipo]`): as contas (tipo, saldo inicial, moeda), as formas de pagamento com o nome da conta e o plano de contas (entrada ou saida); só os ativos, ou todos com `inativos: true`. Avisa quando há forma sem conta | leitura |
+| `plataforma_ver_modelos_de_proposta` | (MIA-539) os modelos de proposta do cliente (`listarModelosDaOrganizacao`, a lista da tela): slug, nome, origem (plataforma, personalizado, empresa), quantas seções e se está oculto; com `modelo`, as seções na ordem, como `GET /api/v1/settings/proposal-templates/[slug]`. Com as Propostas desligadas, recusa | leitura |
 | `plataforma_ver_obrigacoes` | os documentos e obrigações com vencimento: contadores (vencidos, vencendo em 30 dias, pedidos sem resposta, em dia), os itens por situação e o catálogo de tipos por funil | leitura |
-| `plataforma_ver_configuracao` | o conteúdo do que está configurado, por seção (etiquetas, memória, conhecimento, follow-ups, automações, agenda, equipe, números, atendimento, mensagens, planos de tarefa, fontes de formulário e banco externo). Em equipe, desde a 1.118 (MIA-79), a tela inicial de cada pessoa e a da empresa, com as opções. Em números, também os dias da prospecção, se guarda o histórico, se está pausado, as pausas agendadas e, desde a .83, a distribuição do número (regra própria, modo, atendente padrão e responsáveis, por e-mail); em atendimento, o freio do passo "a IA decide"; nas fontes, nunca o segredo; no banco externo, nunca endereço, usuário ou senha. Desde a MIA-414, quatro escolhas do upstream 1.122 a 1.125 que o MCP só lê: em equipe, quem marcou "Não enviar aviso de caso" (`sem_aviso_de_caso`, id e nome); em números, o "Teto do dia só na abordagem" com o teto do follow-up (`teto_so_abordagem`); em atendimento, o "Bloquear chamadas recebidas" (`bloquear_chamadas_recebidas`) e o menu de atendimento sem IA (`menu_de_atendimento`) | leitura |
+| `plataforma_ver_configuracao` | o conteúdo do que está configurado, por seção (etiquetas, memória, conhecimento, follow-ups, automações, agenda, equipe, números, atendimento, mensagens, planos de tarefa, fontes de formulário, banco externo e, desde a MIA-442, metas). Em agenda, desde a MIA-539, `titulo_da_agenda` (null = «Agendamentos»). Em equipe, desde a 1.118 (MIA-79), a tela inicial de cada pessoa e a da empresa, com as opções. Em números, também os dias da prospecção, se guarda o histórico, se está pausado, as pausas agendadas e, desde a .83, a distribuição do número (regra própria, modo, atendente padrão e responsáveis, por e-mail); em atendimento, o freio do passo "a IA decide" e, desde a MIA-442, `aviso_de_mensagem` (a cor por canal ligada ou não e a cor de cada canal, o token do tema); em metas (MIA-442), as metas de um mês (`mes`, padrão o corrente no fuso da empresa): a de cada vendedor e a da empresa na tela Metas (`crm_metas`) e a do painel "Meta do mês" (`meta_do_mes_do_painel_cents`); nas fontes, nunca o segredo; no banco externo, nunca endereço, usuário ou senha. Desde a MIA-546, em `memoria`, cada anotação ativa traz `id` e `valido_ate`, e `anotacoes_arquivadas` lista as 20 arquivadas mais recentes (com o id, para reativar com `ajustar_anotacoes`). Desde a MIA-552, a seção `broadcasts`: os disparos do Broadcast pelo número oficial (`GET /api/v1/broadcasts`, os 100 mais recentes), com a situação, o modelo, os valores fixos, o preço por mensagem gravado e o andamento contado das linhas (`contarAndamento`); só o `rascunho` é `editavel_pelo_mcp`. Sem o Broadcast contratado, `broadcast_contratado: false`. Desde a MIA-414, quatro escolhas do upstream 1.122 a 1.125 que o MCP só lê: em equipe, quem marcou "Não enviar aviso de caso" (`sem_aviso_de_caso`, id e nome; desde a MIA-469 a marca se grava em `plataforma_configurar_avisos_da_equipe`); em números, o "Teto do dia só na abordagem" com o teto do follow-up (`teto_so_abordagem`); em atendimento, o "Bloquear chamadas recebidas" (`bloquear_chamadas_recebidas`) e o menu de atendimento sem IA (`menu_de_atendimento`) | leitura |
 | `plataforma_ver_followup` | um fluxo de follow-up por dentro: gatilho, nós, textos e esperas, a etapa de destino das caixas de mover e as etiquetas das caixas de etiquetar, e as setas entre os nós | leitura |
 | `plataforma_ver_conversoes` | as conversões de um cliente: as conexões da Meta e do Google **sem segredo**, se a identidade da Meta (ID da Página ou da conta do WhatsApp Business) está preenchida, as regras por funil das duas plataformas, a chave dos leads de formulário, o evento recomendado para cada etapa e os 20 últimos envios com a situação e o motivo . Desde a MIA-169, a seção `site`: as regras das conversões do site, se as variáveis do servidor estão configuradas (sim ou não), o modo de teste e os últimos envios do site, sem dado de pessoa | leitura |
 | `plataforma_listar_demonstracoes` | as empresas de demonstração por segmento (construtora, clínica odontológica, indústria, academia) e a bancada: se existe, o id, quando a semente foi aplicada e as contagens; e qualquer outra organização marcada como demonstração | leitura |
 | `plataforma_diagnosticar_conversoes_da_meta` | o diagnóstico da Meta, o mesmo do botão "Testar conexão": token, destino, permissão, último envio aceito, recusas em 7 dias e modo de teste. Faz três leituras na Meta com o token do cliente; nenhum evento é enviado | leitura |
 | `plataforma_ver_paineis` | os doze PAINÉIS PRONTOS de um cliente (resultado do mês, meta do mês, funil, de onde vêm, por que perdemos, atendimento, tempo de resposta, agenda, follow-up, anúncios, previsão, assuntos), com os números do motor de conta no banco (`fn_mia_relatorio`, 9030): todas as linhas do período, no fuso e na moeda da empresa. Período 7, 30 ou 90 dias, ou o mês; funil opcional; com ou sem valores em reais. Nada de custo de IA, gasto com anúncio, nome ou contato | leitura |
-| `plataforma_ver_relatorios` | o MONTADOR DE RELATÓRIOS de um cliente (.80): os doze relatórios prontos e o funil a que estão ligados, os relatórios e os painéis da equipe (compartilhados ou criados pela implantação) com o que cada um mede e agrupa, e quantos são só de quem criou (esses não são listados: o "só para mim" não aparece para ninguém). Com `numeros: true`, calcula cada relatório dos painéis no banco (`fn_mia_relatorio`) e devolve total e maiores grupos; diz qual relatório fica fora do link do dono por mostrar pessoa da equipe | leitura |
+| `plataforma_ver_relatorios` | o MONTADOR DE RELATÓRIOS de um cliente (.80): os doze relatórios prontos e o funil a que estão ligados, os relatórios e os painéis da equipe (compartilhados ou criados pela implantação) com o que cada um mede e agrupa, e quantos são só de quem criou (esses não são listados: o "só para mim" não aparece para ninguém). Com `numeros: true`, calcula cada relatório dos painéis no banco (`fn_mia_relatorio`) e devolve total e maiores grupos; diz qual relatório fica fora do link do dono por mostrar pessoa da equipe. Com `exportacoes: true`, o registro das exportações (quem da equipe baixou, quando, qual relatório e quantas linhas; as 200 mais recentes, como a tela). As linhas da planilha não passam pelo MCP. | leitura |
 | `plataforma_ver_analise_do_funil` | a ANÁLISE DO FUNIL de um cliente (MIA-103), com os mesmos números da tela Painéis > Análise do funil: a passagem etapa a etapa de cada funil (entraram, passaram, taxa nula sem amostra, desvios), a mediana e os quartis dos dias até fechar dos ganhos, a origem por situação com o valor por moeda, a contra-métrica (turnos e opt-outs de `fn_atrito_metrics`) e as duas parcelas do período (vendido único e recorrência nova mensal). Janela: 7, 30 ou 90 dias até agora (`dias`, como os botões da tela) ou um mês do calendário no fuso da empresa (`mes`, o corrente até agora). A conta é `lib/metrics/funil.ts`, pela mesma sequência da rota `/api/v1/metrics/funil` (`lib/implantacao/analise-do-funil.ts`, espelho conferido na seção 5); a paridade com a rota é medida em teste. Nada de negócio, contato ou nome | leitura |
 | `plataforma_ver_conversas_do_mes` | as CONVERSAS de um cliente num mês do calendário, no fuso da empresa (MIA-103), por quem respondeu: `agente` (só o agente de IA), `equipe` (uma pessoa respondeu) e `sem_resposta`, sempre os três; o total, a taxa de resolvidas pelo agente e o tempo até a primeira resposta do agente e da equipe em segundos (metade e 9 em 10). `por_canal: true` repete os três dentro de cada canal. É o motor dos relatórios (`fn_mia_relatorio`, fonte "conversas", agrupada por "quem"), a mesma conta do painel "Atendimento: agente e equipe" e do montador; cada conversa conta pelo dia em que o cliente escreveu. Sem `mes`, o mês corrente até hoje; mês que ainda não começou é recusado. Nada de conversa, contato ou pessoa da equipe | leitura |
 | `plataforma_ver_email_marketing` | o RETRATO do e-mail marketing (.89): módulo, Amazon ligada no servidor (só sim ou não, nunca a chave), o domínio e os seis registros com o que falta, os remetentes, o "responder para", o rodapé, o ritmo e a janela, o degrau do aquecimento, a saúde dos 30 dias, o preço por e-mail (desde a .95, com a origem: definido à mão, o plano ou o padrão), o saldo, a supressão, os textos de consentimento, os segmentos, os modelos e as PENDÊNCIAS para o primeiro envio | leitura |
 | `plataforma_ver_campanhas_de_email` | as campanhas de e-mail (.89): situação, por que pausou, o andamento e, com `campanha_id`, os resultados (entregues, aberturas como estimativa, cliques únicos sem robô, descadastros, rejeições, reclamações, cobrado e cliques por link) | leitura |
+| `plataforma_ver_campanhas_de_whatsapp` | (MIA-547) as campanhas de WhatsApp de um cliente (`GET /api/v1/campaigns`): estado (só o `rascunho` é editável pelo MCP), número, texto ou modelo, base legal, ritmo e a lista preparada; os textos salvos (`GET /api/v1/campaign-templates`); e a lista de exclusão (`GET /api/v1/campaign-suppressions`), só com os 4 últimos dígitos. Com `previa` (por `campanha` ou por `publico`, com `texto`), a prévia do público pela mesma conta da preparação (`preverAudiencia`, `POST /api/v1/campaigns/preview`): total, elegíveis, excluídos e o motivo de cada exclusão. Não grava e não traz nome de contato (a amostra da tela fica de fora). Sem o Broadcast contratado, responde `broadcast_contratado: false` | leitura |
 | `plataforma_ver_links_do_dono` | os links para o dono do negócio de um cliente: para quem, o endereço, a situação (ativo, vencido, revogado), os painéis, o período, se mostra valores, a validade, o último acesso e quantos acessos | leitura |
 | `plataforma_contar_negocios` | (upstream 1.117, MIA-67) quantos negócios um cliente tem, por funil, etapa (nome ou id) e situação: o total e, sem filtro de situação, o total aberto, ganho e perdido. Só números, pela porta do `crm_count_leads` (`countLeadsHandler`): o negócio de contato pessoal não conta | leitura |
 | `plataforma_ver_conexoes_do_mcp` | (upstream 1.117, 9390, MIA-67) os aplicativos conectados ao MCP da empresa pelo OAuth: o nome que o aplicativo declarou, o host para onde o acesso foi entregue, a situação (ativa, revogada, vencida), o acesso (`ler` ou `ler_e_alterar`), o papel gravado no token, quem autorizou, o nome na tela de API Tokens e o último uso. Nada do token nem do refresh; os tokens colados à mão não aparecem | leitura |
@@ -300,29 +323,43 @@ traz as contagens. Sem `SUPABASE_DB_URL` no app, a recusa ensina o caminho do te
 
 | ferramenta | o que faz | chave natural | teto por chamada |
 |---|---|---|---|
-| `plataforma_configurar_empresa` | nome, razão social, CNPJ, país (desde a .82, trocar o país sem mandar `fuso` leva o fuso sugerido do país, como a tela), fuso, idioma, moeda, modo de venda, retenção de mídia, a limpeza automática de mídia antiga (ligada, apaga sem volta), encarregado e política de privacidade; e, desde a .79, a **meta do mês** (`meta_do_mes`: o faturamento dos ganhos da empresa inteira, em centavos, no mês corrente ou no `mes` pedido), pelo mesmo upsert da tela de Desempenho (`lib/crm/metas/gravar.ts`). É ela que vira a barra do painel "Meta do mês"; e, da 1.125 (MIA-410), os **tipos de link do contato** (`links_de_contato`: a lista inteira, só ids do catálogo; `null` volta ao catálogo inteiro), lidos na área `empresa` de `plataforma_ver_implantacao` | a organização; a meta, pelo mês | só os campos que vieram mudam |
-| `plataforma_configurar_atendimento` | modo de distribuição (manual, rodízio ou menor carga; desde a .83 vale para os números SEM regra própria), visibilidade das conversas, devolução para a IA, quanto a IA espera depois de uma resposta pelo celular, o nome de quem fala (atendente ou IA) em negrito na mensagem (desde a .86, também o nome de cada agente), o freio da empresa para o passo "a IA decide" das automações, desde a .81 as duas opções da agenda (atendentes mexem na agenda dos colegas; Google Meet com acesso aberto) e, desde a .86, a devolução à fila da conversa do rodízio sem resposta, o telefone que entra sozinho na ficha sem número e as etiquetas de contato interno; desde a MIA-48, o aviso no grupo do cliente quando um número dele cai e volta (`aviso_da_queda_do_numero`, `aviso-da-queda.md`) | a organização | idem |
+| `plataforma_configurar_empresa` | nome, razão social, CNPJ, país (desde a .82, trocar o país sem mandar `fuso` leva o fuso sugerido do país, como a tela), fuso, idioma, moeda, modo de venda, retenção de mídia, a limpeza automática de mídia antiga (ligada, apaga sem volta), encarregado e política de privacidade; e, desde a .79, a **meta do mês** (`meta_do_mes`: o faturamento dos ganhos da empresa inteira, em centavos, no mês corrente ou no `mes` pedido), pelo mesmo upsert da tela de Desempenho (`lib/crm/metas/gravar.ts`). É ela que vira a barra do painel "Meta do mês"; e, da 1.125 (MIA-410), os **tipos de link do contato** (`links_de_contato`: a lista inteira, só ids do catálogo; `null` volta ao catálogo inteiro), lidos na área `empresa` de `plataforma_ver_implantacao`. Desde a MIA-442, as **metas por vendedor** (`metas_por_vendedor`: vendedor pelo nome completo ou e-mail, `indicador` `vendas_ganhas` ou `valor_vendido`, `alvo`, `mes`), pelo espelho da tela Metas (`lib/implantacao/metas-por-vendedor.ts`). Desde a MIA-553, as **alíneas do art. 15** (`art15`: `finalidades`, `destinatarios`, `prazo_conservacao`), o texto que o relatório de acesso imprime em nome do cliente, pela régua de `PATCH /api/v1/settings/art15` (`art15SettingsSchema`); o texto VEM DO CLIENTE e a ferramenta nunca redige | a organização; a meta, pelo mês; a do vendedor, por (vendedor, indicador, mês) | só os campos que vieram mudam (no `art15`, só as alíneas que vieram); a meta igual à gravada não escreve |
+| `plataforma_configurar_atendimento` | modo de distribuição (manual, rodízio ou menor carga; desde a .83 vale para os números SEM regra própria), visibilidade das conversas, devolução para a IA, quanto a IA espera depois de uma resposta pelo celular, o nome de quem fala (atendente ou IA) em negrito na mensagem (desde a .86, também o nome de cada agente), o freio da empresa para o passo "a IA decide" das automações, desde a .81 as duas opções da agenda (atendentes mexem na agenda dos colegas; Google Meet com acesso aberto) e, desde a .86, a devolução à fila da conversa do rodízio sem resposta, o telefone que entra sozinho na ficha sem número e as etiquetas de contato interno; desde a MIA-48, o aviso no grupo do cliente quando um número dele cai e volta (`aviso_da_queda_do_numero`, `aviso-da-queda.md`); desde a MIA-442, a cor por canal no aviso de mensagem nova da equipe (`cor_por_canal_no_aviso`) | a organização | idem |
 | `plataforma_garantir_funil` | funil, etapas na ordem, passo do agente por etapa, probabilidade, janela de esfriando (`prazo_esperado_horas`, pela régua da tela: 1 a 8760 horas inteiras), cor e, desde a 1.118, o `criterio` da etapa (o texto que o agente lê para mover o card; cor e critério pela operação da tela de etapas), campos personalizados (desde a 1.118 com a marca `ia_pode_ler`, que a ferramenta só grava quando o pedido manda; com obrigatoriedade por etapa; desde a .84, de quem é o campo, `escopo` negócio ou contato, só no funil padrão, e a lista pesquisável `searchable_select` com `aliases` e `allow_new`), motivos de perda e de ganho, vocabulário (desde a .79 também `compromisso` e `compromisso_plural`, como o segmento chama o que a agenda marca: o plural é o título do painel pronto de agenda) | nome do funil; nome da etapa; `key` do campo; rótulo do motivo | 20 etapas |
-| `plataforma_garantir_produtos` | catálogo em lote, com preço em centavos ou em texto (`"R$ 189,90"`); item com problema é recusado com motivo e não derruba os outros | código do produto (sem código, o nome) | 200 produtos |
+| `plataforma_garantir_cold_call` | (MIA-562) o funil de cold call da empresa (etapas fixas e motivos de perda de `lib/cold-call/regras.ts`, nome «Cold Call» ou «Cold Call (ligações)») e o roteiro da ligação, gravado como veio no pedido. Espelho do POST e do PATCH de `/api/v1/cold-call` (`lib/implantacao/cold-call.ts`). Sem `roteiro`, o funil novo nasce com o roteiro padrão do sistema e o que já existe não muda. O módulo nasce desligado: desligado na instalação ou só na empresa, recusa | o funil marcado em `settings.cold_call` (um por empresa); o roteiro igual ao gravado não escreve | um funil |
+| `plataforma_garantir_produtos` | catálogo em lote, com preço em centavos ou em texto (`"R$ 189,90"`); item com problema é recusado com motivo e não derruba os outros. Desde a MIA-552, a `apresentacao` do item: o texto com que a IA apresenta o produto (`PATCH /api/v1/products/[id]/ai-presentation`), com desfecho próprio em `itens[].apresentacao` (ver "O Broadcast oficial em rascunho e a apresentação do produto pela IA") | código do produto (sem código, o nome); a apresentação, pelo produto | 200 produtos |
+| `plataforma_garantir_broadcasts_oficiais` | (MIA-552) o RASCUNHO do Broadcast pelo número oficial: modelo aprovado, valores fixos e a lista (etiquetas, etapas, funil) montada e peneirada como na tela; `tirar` apaga rascunho. NÃO dispara, não agenda, não cobra (ver a seção da MIA-552) | nome do disparo (sem acento e sem caixa); dois rascunhos de mesmo nome pedem o `id`; a lista, pela gente que ela tem | 10 itens |
 | `plataforma_garantir_etiquetas` | etiquetas no vocabulário, com cor e descrição | nome da etiqueta, sem diferenciar maiúscula | 50 etiquetas |
 | `plataforma_etiquetar_contatos` (.97) | põe ou tira uma etiqueta em todos os contatos de um filtro, sem disparar automação; `apenas_contar` confere antes (operação `importar_base`, ver [`contatos-em-massa.md`](contatos-em-massa.md)) | etiqueta por contato: repetir não duplica | 1000 contatos por chamada, com `cursor` |
-| `plataforma_gravar_memoria` | as regras da casa (documento que todos os agentes seguem) e as anotações | o documento é um só; anotação pelo título | 50 anotações |
-| `plataforma_garantir_conhecimento` | material por **texto**: perguntas e respostas, ou documento | nome do material | 200 perguntas; 200 mil caracteres |
+| `plataforma_gravar_memoria` | as regras da casa (documento que todos os agentes seguem) e as anotações. Desde a MIA-546, `ajustar_anotacoes` corrige uma anotação que já existe (o `PATCH /api/v1/ai/memory/entries/[id]` da tela): arquiva, reativa e muda a validade (`valido_ate`, `null` tira o prazo), achando pelo id ou pelo título de uma ativa. Recusa, sem gravar nada da chamada, o aprendizado proposto (aprova-se na tela IA › Evolução) e reativar um título que já está ativo em outra; os ajustes vêm antes das `anotacoes`, então "arquive a errada e grave a certa" cabe numa chamada | o documento é um só; anotação pelo título; ajuste pelo id ou título (o mesmo ajuste responde `ja_estava` sem gravar) | 50 anotações e 50 ajustes |
+| `plataforma_garantir_conhecimento` | material por **texto**: perguntas e respostas, ou documento. Desde a MIA-536, o documento que já existe com OUTRO texto tem o texto TROCADO no mesmo material, pela regra de `PUT /api/v1/ai/knowledge/sources/[id]/texto` (upstream #4596): regrava o mesmo arquivo, guarda a impressão do texto, pede a indexação e audita `ai.knowledge_source_updated` só com o nome do campo. Recusa documento de arquivo enviado (PDF, planilha), arquivo fora da pasta da empresa e material arquivado. Antes a troca era recusada | nome do material; o documento, pela impressão do texto (igual responde `ja_estava`) | 200 perguntas; 200 mil caracteres |
+| `plataforma_reindexar_conhecimento` | (MIA-536) o «Preparar de novo» de UM material (`material`, pelo nome sem maiúscula nem acento, ou pelo id; `POST /api/v1/ai/knowledge/sources/[id]/reindex`) e o «Preparar tudo» (`todos: true`; `POST /api/v1/ai/knowledge/reindex-all`, pela mesma `enfileirarTodosOsMateriais`, os que não estão prontos primeiro). Limpa o erro anterior, emite `knowledge_source.updated` e audita como a tela. **Gasta IA da empresa** (a chave de indexação): as rotas não têm teto nem trava; o indexador pula o material cujo conteúdo e modelo não mudaram. Recusa material arquivado, nome que não existe (lista os que existem) e pedido sem alvo ou com os dois. Sem chave de indexação, o pedido entra e a resposta avisa. O checklist (`plataforma_ver_implantacao`, área `conhecimento`) aponta esta ferramenta quando há material com erro de indexação | o material; repetir só põe na fila de novo | um material, ou todos |
+| `plataforma_garantir_servicos` | (MIA-536) o catálogo de SERVIÇOS em lote (módulo opcional da instalação `catalogo_servicos`, upstream #3372): principal com tipo (`hora_marcada`, `projeto`, `recorrente`), unidade de cobrança, preço, prazo (só projeto), sinal percentual ou fixo, instruções para a IA e se a IA oferece; variação com `variacao_de` (o código do principal, já gravado ou antes na mesma lista). É o POST e o PATCH de `/api/v1/servicos` em lote: o mesmo contrato (`servicoCreateSchema`, `servicoPatchSchema`, `problemasDoServico`), a mesma escrita (`fn_catalogo_servicos_salvar`, com a revisão lida na hora), a moeda da empresa e as trilhas `catalog_service.*`. Recusa, item a item e com a frase da regra, o que a tela recusa; recusa também o código de um produto de prateleira (não vira serviço) e o código com outra caixa. Com o módulo desligado, recusa e diz o caminho | o código (sem código, o nome), sem diferença de maiúscula; só o campo que veio e mudou é gravado | 50 itens |
 | `plataforma_garantir_followup` | instala um fluxo a partir de um modelo e ajusta textos, esperas, etapa do gatilho e política; no gatilho de silêncio, o teto do silêncio e a pausa antes de recomeçar; e garante as caixas que mexem no negócio sem falar com o cliente (`mover_no_funil` e `etiquetar`), antes de um nó do fluxo; desde a .83, a `midia` do passo de texto fixo (imagem ou PDF por endereço, com o texto de legenda); desde a .84, no gatilho de silêncio, `so_se_a_equipe_respondeu` e `repeticoes_por_contato` | nome do fluxo; a caixa, pelo lugar onde está | um fluxo; 10 caixas de cada tipo |
 | `plataforma_copiar_followup` | (.84) copia um fluxo de follow-up de OUTRA EMPRESA da plataforma (`de_outra_empresa`) ou de um `.fluxo.json` exportado pela tela (`arquivo`), pelo caminho da importação do upstream (#3056): nasce RASCUNHO; etapas, modelos, responsáveis e próximos fluxos casam por id ou por nome, e o que não casa volta em `pendencias` (com a frase da tela e se bloqueia a publicação). Não copia roteiro de atendimento | o NOME no cliente: nome que já existe responde `ja_estava` e nada é copiado | um fluxo |
-| `plataforma_garantir_agente` | cria ou altera o **rascunho** do agente: prompt, capacidades por pacote, funis, materiais, follow-ups, palavras de passagem, passagem por assunto jurídico, o horário de atendimento da IA (faixas por dia; desde a .85), o filtro de palavras (desde a .86), número. O limiar de sentimento e os servidores MCP do agente (`servidores_mcp`, 9095) são do cadastro e valem na hora; o bloqueio de afirmação clínica é da EMPRESA (todos os agentes) e vale na hora. Desde a MIA-250 D, agente NOVO com o teto de agentes do plano cheio é recusado com o teto e os três caminhos (arquivar, aumentar o teto em `plataforma_garantir_planos` campo `agentes`, trocar o plano); o que já existe pelo nome é atualizado e não conta de novo | nome do agente | um agente |
+| `plataforma_garantir_agente` | cria ou altera o **rascunho** do agente: prompt, capacidades por pacote, funis, materiais, follow-ups, palavras de passagem, passagem por assunto jurídico, o horário de atendimento da IA (faixas por dia; desde a .85), o filtro de palavras (desde a .86), número. O limiar de sentimento e os servidores MCP do agente (`servidores_mcp`, 9095) são do cadastro e valem na hora; o bloqueio de afirmação clínica é da EMPRESA (todos os agentes) e vale na hora. Desde a MIA-250 D, agente NOVO com o teto de agentes do plano cheio é recusado com o teto e os três caminhos (arquivar, aumentar o teto em `plataforma_garantir_planos` campo `agentes`, trocar o plano); o que já existe pelo nome é atualizado e não conta de novo. Desde a MIA-546, `copiar_de` (nome ou id) faz o "Duplicar" da tela pelo NOME DE DESTINO: se `nome` ainda não existe, ele nasce como cópia da origem (o rascunho mais novo, sem rascunho a publicada, vira a versão 1 em rascunho, com a IA atual da origem; `duplicateAgentWithVersion`, a mesma função da rota e do botão) e os outros campos do pedido valem por cima; se já existe, nada é copiado. A cópia conta no limite de agentes do plano, não vai ao ar e, sem `numero`, fica com o número da origem (a resposta avisa). Não vai junto com `agente_id` | nome do agente | um agente |
+| `plataforma_configurar_respostas_da_ia` | (MIA-602) três escolhas da EMPRESA que valem na hora para todo agente, cada uma pelo espelho da rota da tela (`lib/implantacao/respostas-da-ia.ts`, impressões na cerca dos espelhos): `teto_de_respostas` (os três campos juntos, como em `PUT /api/v1/ai/pacing/teto-de-respostas`: `por_conversa` 1 a 500, `janela_minutos` 1 a 1440, `silenciar_minutos` 0 a 1440; em `settings.anti_ban.teto_de_respostas`, trilha `ai.teto_de_respostas_updated`); `ajustes_de_estilo` (a lista fechada de `PUT /api/v1/ai/style-adjustments`, hoje `sem_travessao_longo`; upsert em `org_guardrail_layers`, trilha `ai.style_adjustment_changed`); `voz` (só o voice_id de `PATCH /api/v1/ai/voz`: o modelo de voz e a chave são da plataforma, e o modelo gravado fica; trilha `ai.voz_settings_updated`). `settings` grava por comparar-e-trocar. Não mexe no teto da trava de robô (`plataforma_configurar_trava_de_robo`) nem liga o áudio de agente (`voz_enabled`, em `plataforma_garantir_agente`) | a empresa; cada parte igual à gravada responde `ja_estava` sem escrever | as três partes |
+| `plataforma_testar_agente` | (MIA-602) o Testar da tela: simula a mensagem de um cliente contra o rascunho (padrão), a publicada ou um número de versão, pela mesma `testarVersaoDoAgente` da rota `POST /api/v1/ai/agents/[id]/versions/[vid]/test` e do `crm_test_ai_agent_version` (prévia: não chama o canal, não cria mensagem, não toca contato; abre `ai_agent_runs` com `is_dry_run` e audita `ai_agent.tested`). Devolve a resposta, as ferramentas, as ações propostas e a avaliação. Recusa antes de gastar IA o histórico acima de 30 mensagens ou 20.000 caracteres e a versão que não existe (com a lista). **Gasta IA**, como a tela | não há: cada chamada é um teste novo | uma mensagem |
+| `plataforma_instalar_skill` | (MIA-602) o "Instalar" da tela Skills (`POST /api/v1/ai/skills/[name]/install`, `installPlatformSkill`): a empresa ganha a cópia da skill do catálogo da plataforma, que passa a se editar (`skills_por_etiqueta` em `plataforma_garantir_agente`, que antes mandava uma pessoa instalar na tela). A cópia fica parada no texto de hoje. Trilha `ai.skill_installed` | o nome da skill; a que a empresa já tem responde `ja_estava` e NADA é copiado por cima (a rota copia de novo e desfaz a edição) | uma skill |
 | `plataforma_garantir_roteador` | cria ou ajusta o roteador de intenção de um número, **desligado**: nome, número, agente reserva, a janela de contexto do classificador (0 a 16 mensagens, 8 no roteador novo) e as intenções, cada uma com o agente e o funil (e a etapa) de destino do negócio | nome do roteador; nome da intenção | 20 intenções |
 | `plataforma_garantir_automacao` | cria ou ajusta uma regra de automação, **desligada**. É também o webhook de saída: os gatilhos de ganho, perda, reabertura e troca de responsável com a ação `call_webhook`. Aceita o passo "a IA decide" (`ai_decide`, com as ações das opções conferidas pela mesma régua), aplicar um plano de tarefas, etiqueta no contato, o recorte por fonte de formulário e o funil e a etapa dos gatilhos de tempo; desde a .83, a `media_url` da mensagem de WhatsApp (imagem ou PDF, conferida antes de gravar); desde a .84, o RODÍZIO da ação atribuir (`{ "modo": "rodizio", "fila": [...] }`, cada pessoa conferida contra a equipe) e a recusa do gatilho por data num campo do contato | nome da regra | uma regra |
 | `plataforma_garantir_planos_de_tarefa` | os planos de tarefa (a sequência de tarefas que uma automação aplica ao negócio), com título, prazo, prioridade e responsável de cada passo | o `id` do plano, ou o nome | 50 planos; 30 passos por plano |
-| `plataforma_definir_tela_inicial` | (1.118, #4864, MIA-79) a tela que abre depois de entrar: a da EMPRESA (sem `pessoa`) ou a de uma pessoa da equipe (`pessoa`, por e-mail); a da pessoa vence. Só aceita área que está no menu de quem entra (a recusa lista as opções); `null` volta ao padrão. Troca só a chave `inicio` do `interface_settings`, como a tela (o menu e a trava do Inbox ficam), e audita `org.interface_changed` ou `team.interface_changed` | a empresa, ou a pessoa | uma tela |
+| `plataforma_definir_tela_inicial` | (1.118, #4864, MIA-79) a tela que abre depois de entrar: a da EMPRESA (sem `pessoa`) ou a de uma pessoa da equipe (`pessoa`, por e-mail); a da pessoa vence. Só aceita área que está no menu de quem entra (a recusa lista as opções); `null` volta ao padrão. Troca só a chave `inicio` do `interface_settings`, como a tela (o menu e a trava do Inbox ficam), e audita `org.interface_changed` ou `team.interface_changed`. Desde a MIA-553, com `pessoa`, também o **menu** dela (`menu`: `"completa"`, `"simplificada"` ou a lista de áreas), o resto do diálogo Equipe › Interface do membro, pela regra de `PATCH /api/v1/team/[user_id]/interface` (sobra ao menos uma área além das essenciais) | a empresa, ou a pessoa | uma tela e um menu |
 | `plataforma_garantir_fonte_de_formulario` | a fonte de formulário: destino (funil e etapa), as perguntas do formulário, o mapeamento dos campos, o endereço de retorno, a autorização de IA na captação e, desde a .82, a atualização do card no reenvio (`atualizar_card_no_reenvio`); as duas últimas exigem a assinatura, posta pela pessoa. Devolve o caminho do endereço de captação | nome da fonte | uma fonte; 20 perguntas |
 | `plataforma_configurar_canal` | de um número: o nome interno (.81), os dias da prospecção, guardar o histórico (só QR Code; desligar pede confirmação escrita) e a pausa agendada de até 24 horas (de um número ou de todos), com o ajuste dos horários de uma que ainda não começou (.81) e o cancelamento; e, desde a .83, a `distribuicao` do número (os `responsaveis`, o `modo` próprio e o `atendente_padrao`, ou `voltar_ao_padrao_da_organizacao`), gravada pela função do fork da `9045`; e, desde a .85, a `janela_de_resposta` (as horas em que o número responde a quem escreveu, 0 a 24; disparo e prospecção não mudam); e, da 1.119, o `funil_de_entrada` (o funil e a etapa onde a conversa nova do número vira negócio; `funil: null` volta ao padrão); e, da 1.124 (MIA-410), `conversa_nova_cria_negocio` (false: a conversa nova do número não vira card). Nunca credencial, token ou número | o número; a pausa, pelo número e pela janela | um número |
 | `plataforma_configurar_banco_externo` | numa conexão de banco externo que já existe: as fontes liberadas (o modo e a lista de tabelas e colunas que o agente pode ler, .81) e a coluna que identifica o cliente nas conversas (telefone ou e-mail). Desde a .84 a resposta e a leitura dizem o motor (`tipo_do_banco`: PostgreSQL ou MySQL) e o aviso do último teste. Nunca lê nem devolve a conexão ou a senha | o nome da conexão | uma conexão |
 | `plataforma_configurar_servidor_mcp_externo` | (.81) o servidor MCP externo do cliente (o sistema de fora que a IA consulta): o endereço https público e a chave, gravada CIFRADA e nunca devolvida (a resposta traz os quatro últimos caracteres; a trilha leva só o host); `apagar: true` tira. Recusa a empresa de demonstração | a organização | um servidor |
-| `plataforma_garantir_tipos_de_obrigacao` | o catálogo de tipos de documentos e obrigações de um funil, inclusive `modelo_do_segmento` (os tipos prontos do segmento) | nome do tipo dentro do funil | 60 tipos por funil |
-| `plataforma_garantir_tipos_de_agendamento` | tipos de agendamento (duração, local, categoria), com o lembrete desligado; desde a .81, o número que manda o lembrete (`canal_do_lembrete`), com aviso quando a empresa tem 2 ou mais números e um tipo com lembrete está sem ele | nome do tipo | 30 tipos |
+| `plataforma_garantir_tipos_de_obrigacao` | o catálogo de tipos de documentos e obrigações de um funil, inclusive `modelo_do_segmento` (os tipos prontos do segmento). Desde a MIA-539, `tirar` (nomes ou ids) tira tipos do catálogo do funil pelo mesmo `arquivarTipo` de `DELETE /api/v1/obrigacoes/tipos/[id]`: o tipo é ARQUIVADO, os itens que nasceram dele ficam como estão (cada item guarda as próprias regras), a trilha é a mesma (`obrigacao.tipo_arquivado`) e o mesmo nome pode voltar com `tipos`. `tirar` é conferido inteiro antes da primeira escrita: recusa nome que não existe no funil (lista os que existem), o mesmo tipo em `tipos` e em `tirar` e tipo do modelo aplicado na mesma chamada | nome do tipo dentro do funil; tirar de novo responde `ja_estava` | 60 tipos por funil |
+| `plataforma_garantir_tipos_de_agendamento` | tipos de agendamento (duração, local, categoria), com o lembrete desligado; desde a .81, o número que manda o lembrete (`canal_do_lembrete`), com aviso quando a empresa tem 2 ou mais números e um tipo com lembrete está sem ele; desde a MIA-539, `titulo_da_agenda`: o título que a tela Agenda mostra no lugar de «Agendamentos» (até 80 caracteres; null ou vazio volta ao padrão), pelo espelho de `PATCH /api/v1/settings/agenda-apresentacao` (grava só `settings.agenda_presentation.title`, com comparar-e-trocar, e audita `settings.agenda_presentation_updated`). Pode vir sem `tipos` | nome do tipo; o título igual responde `ja_estava` | 30 tipos |
+| `plataforma_garantir_catalogo_financeiro` | (MIA-539) o catálogo financeiro em lote (Financeiro › Catálogo): `contas` (caixa, banco ou outro, saldo inicial em centavos, a moeda da empresa), `formas_de_pagamento` (cada uma com a conta, pelo nome ou id, inclusive criada na mesma chamada; sem conta é aceita e não fecha comanda) e `planos_de_conta` (entrada ou saida, obrigatória no novo). É o POST e o PATCH de `/api/v1/financeiro/catalogo/[tipo]` com o mesmo contrato (`SCHEMA_POR_ENTIDADE`, `lerAlteracao`), a moeda pela `moedaDaOrganizacao` e as trilhas `financeiro.catalogo_criado` e `catalogo_alterado`. Recusa item a item, com a frase da regra, sem derrubar os outros. NÃO inativa (ver "Falta no MCP" abaixo) | o nome entre os ativos de cada entidade, sem diferença de maiúscula nem acento; só o campo que veio e mudou é gravado | 50 itens por lista |
+| `plataforma_ajustar_modelo_de_proposta` | (MIA-539) ajusta um modelo de proposta (nome, descrição, seções com título, texto, obrigatória e condicional), pelo espelho de `PATCH /api/v1/settings/proposal-templates/[slug]`: a mesma porta (Propostas ligadas), `secaoSchema` e `validarModelo`, `proximaVersao`, `secoesParaGravar` e `proposal_template.saved`. O que não vem fica; `secoes` é a lista completa, na ordem, e numa seção existente o que não vier fica o gravado. O modelo PRONTO da plataforma sem cópia é personalizado na hora (o `personalizar` da tela) já com o ajuste. Não gasta IA. NÃO desativa modelo (ver "Falta no MCP" abaixo) | o slug ou o nome do modelo; o igual ao gravado responde `ja_estava` e não sobe a versão | um modelo, até 40 seções |
+| `plataforma_configurar_propostas` | (MIA-605) liga as Propostas da empresa e grava os padrões de toda proposta nova: `ligadas`, `validade_em_dias`, `condicoes` (texto do cliente, gravado como veio; null tira), `followup_dias` e `avisar_no_whatsapp`. Espelho de `PATCH /api/v1/settings/proposals`: o módulo `propostas` pela empresa (desligado, a recusa diz quem liga cada camada), os limites do `patchSchema`, a mescla sobre `settings.proposals` e `proposals.config_changed`. A leitura é `configuracao` em `plataforma_ver_modelos_de_proposta`, e a recusa "Propostas desligadas" das três ferramentas de modelo passou a apontar esta | a organização; só o que veio muda, e o igual ao gravado responde `ja_estava` | uma empresa |
+| `plataforma_configurar_catalogo` | (MIA-605) as duas opções do catálogo da empresa: `apresentacao_pela_ia` (sem ela, o campo `apresentacao` de `plataforma_garantir_produtos` é recusado, e a recusa aponta esta) e `campo_capacidade`. Espelho de `PATCH /api/v1/settings/catalogo`: mescla em `settings.catalogo`, uma trilha por chave (`catalogo.apresentacao_changed`, `catalogo.capacidade_changed`). Desligar não apaga o cadastrado. A leitura é `opcoes_do_catalogo` em `plataforma_ver_catalogo` | a organização; o igual ao gravado responde `ja_estava` | uma empresa |
 | `plataforma_definir_jornada` | a jornada de uma pessoa da equipe, pelo e-mail | a pessoa | uma pessoa |
-| `plataforma_garantir_respostas_prontas` | respostas prontas compartilhadas da equipe; desde a .81, até 5 imagens por resposta, por endereço https público (a lista inteira; a imagem entra pelo conteúdo e repetir não empilha) | título da resposta | 50 respostas |
+| `plataforma_garantir_enderecos_da_agenda` | (MIA-607) os ENDEREÇOS salvos da agenda, que a tela oferece ao marcar presencial. Espelho de `POST /api/v1/agenda/enderecos`: `normalizarEndereco`, o teto de 300 caracteres, o 23505 como já salvo e a trilha `agenda.endereco_salvo`. Recusa item a item. Não apaga (a tela também não) | o endereço sem caixa e sem espaço nas pontas (o índice único `lower(btrim(address))`) | 30 endereços |
+| `plataforma_garantir_dias_fora_da_rotina` | (MIA-607) fecha ou abre a agenda de pessoas num DIA (feriado, folga, férias, o sábado excepcional com `abre: true`), para `pessoas` (e-mails) ou `toda_a_equipe` (cada pessoa ativa hoje); sem `inicio` e `fim`, o dia inteiro; `remover: true` tira. Espelho de `POST` e `DELETE /api/v1/agenda/excecoes`: o contrato do corpo (data AAAA-MM-DD, faixa de 0 a 1440 minutos no fuso da jornada, fim depois do começo, motivo até 200), o DELETE de verdade e as trilhas `agenda.dia_bloqueado`, `agenda.dia_aberto` e `agenda.bloqueio_removido`. A mesma chave com outro fim, sentido ou motivo é recusada, como o 409 da rota, e a recusa diz como trocar. Recusa item a item (pessoa fora da equipe, data que não existe) | a pessoa, o dia e o minuto do começo (o índice único da tabela) | 60 dias |
+| `plataforma_garantir_respostas_prontas` | respostas prontas compartilhadas da equipe; desde a .81, até 5 imagens por resposta, por endereço https público (a lista inteira; a imagem entra pelo conteúdo e repetir não empilha); desde a MIA-535, os GRUPOS da lista (`respostas[].grupo`, `grupos` com `novo_nome` e `na_ordem`, `apagar_grupos` só com `confirmar_apagar_grupos: true`; ver "Setores de atendimento e grupos de respostas prontas") | título da resposta; nome do grupo | 50 respostas; 30 grupos |
+| `plataforma_garantir_setores` | (MIA-535) os setores de atendimento (nome, descrição, cor, horário) e quem é de cada um (a lista inteira de setores de cada pessoa); `apagar` só com `confirmar_apagar: true`. Módulo opcional `setores`: desligado, recusa e diz quem liga | nome do setor; a pessoa, pelo e-mail | 30 setores; 50 pessoas |
 | `plataforma_garantir_conversoes_da_meta` | o que cada etapa aberta de um funil informa à Meta (a régua do upstream, 0524): o evento padrão; com `usar_recomendado: true`, o sistema escolhe o evento pelo nome da etapa. A regra nasce **desligada** | a etapa do funil | 20 regras |
 | `plataforma_garantir_relatorios` | o MONTADOR DE RELATÓRIOS pronto (.80, item 9): liga os doze prontos ao funil do cliente (o principal ou `funil_id`, em `mia_relatorios_da_empresa`), cria os relatórios a mais do segmento (`clinica`, `construtora`, `industria`, `academia` ou `geral`: três do segmento e a conversão por origem) e monta o painel do segmento com oito relatórios, compartilhados com a equipe (`lib/relatorios/segmentos.ts`, a mesma receita da demonstração). Aceita `meta_do_mes` (a mesma de `plataforma_configurar_empresa`) e devolve o link para o dono SUGERIDO (para quem e quais prontos), sem criá-lo | o relatório pela chave natural (`mia_relatorios.chave`); o painel pela dele; no painel só COMPLETA o que faltar: o que o cliente pôs, o tamanho e a ordem que mudou ficam | um segmento |
 | `plataforma_garantir_conversoes_do_google` | o que cada etapa aberta informa ao Google Ads: o nome da conversão e o id da ação de conversão (que já tem de existir na conta do Google); desde a MIA-419, a conta de destino de cada regra (`conta_de_destino`, `conta_gerente`). A regra nasce **desligada** | a etapa do funil e a conta de destino | 20 regras |
@@ -355,6 +392,7 @@ Todas respondem `criou`, `atualizou` ou `ja_estava`, item a item quando a chamad
 | ferramenta | o que faz | reexecução |
 |---|---|---|
 | `plataforma_convidar_pessoas` | convida por e-mail, até 20 pessoas por chamada, cada uma com um papel (`viewer`, `agent`, `manager`, `admin`). Funciona também na empresa de demonstração. Convite que o banco não grava volta como `nao_gravou`, sem e-mail, e os outros seguem. Desde a `9023` cada convite emitido (`convidou`, `reenviou`) volta com `link_curto` (`https://<instalação>/c/<código>`), o mesmo link do e-mail, para mandar por WhatsApp | quem já é da equipe é pulado; convite pendente **não** é reenviado, salvo com `reenviar: true`, e volta **sem** link (o código do e-mail não fica guardado); `gerar_link: true` devolve um link NOVO sem e-mail, e o anterior, inclusive o do e-mail, deixa de valer |
+| `plataforma_ajustar_equipe` | (MIA-605) o conserto da equipe depois do convite: `papeis` (troca o papel de quem já é membro), `cancelar_convites` (pelo e-mail), `revogar` (tira o acesso agora; as conversas abertas da pessoa voltam para a fila) e `reativar` (devolve o acesso com o papel que tinha). Espelho das rotas da tela Equipe (`team/[user_id]`, `.../role`, `.../revoke`, `.../reactivate` e `team/invites/[id]/revoke`), com as mesmas regras e trilhas e `via: mcp_plataforma`. **Revogar e cancelar convite pedem `confirmar_tirar_acesso: true`**: sem isso nada é gravado e a recusa diz quem perderia o acesso e quantas conversas voltariam para a fila. O último admin não é rebaixado nem revogado, quem criou o token não revoga o próprio acesso, e tudo é conferido antes da primeira escrita | o que já está como pedido volta `ja_estava`, sem escrever; desfazer a revogação é `reativar`, e o convite cancelado, um convite novo |
 
 O link curto (migration `9023`, `lib/team/link-curto.ts`): 12 caracteres de um
 alfabeto sem os que se confundem (~59 bits), guardado só como hash (HMAC com o
@@ -473,6 +511,18 @@ O que fica de fora: a tela, editar ou apagar procedimento, desativar tabela e li
 ou à conversa de negociação (fatia 2 do upstream, #4612, que chega pela fusão). Hoje nenhum agente lê a
 tabela. Na empresa de demonstração funciona igual: nada sai para fora.
 
+### Dar baixa em incidente · operação `resolver_incidentes` (MIA-546)
+
+Os incidentes de Admin › Incidentes (`incidents`, do upstream: número caído, backup atrasado, erro de cobrança),
+de um cliente ou da própria instalação (`organization_id` nulo, como o do backup). Até a MIA-546 o MCP não lia
+nem dava baixa neles. A leitura entrou em `plataforma_ver_saude` (`incidentes_abertos`) e a baixa é a escrita de
+`POST /api/v1/admin/incidents/[id]/resolve`. Caixinha própria no token: não muda nada de cliente nenhum e não fala
+com ninguém, mas tira da lista um alerta que a Time precisa ver.
+
+| ferramenta | o que faz | reexecução |
+|---|---|---|
+| `plataforma_resolver_incidente` | marca como resolvido, com a nota (10 a 1000 caracteres), quem deu baixa (o autor do token) e quando, como o botão "Resolver" da tela. A empresa do incidente vem no pedido (`organization_id`, `null` para o da instalação) e filtra a busca e a escrita: o id com a empresa errada é recusado, com o caminho para achar o certo. Mesma auditoria da rota (`incident.resolved`, com a nota, o tipo e a gravidade, e `via: "mcp"`) e o mesmo evento `incident.resolved` no `event_log`. Não conserta o problema, não manda aviso e não reabre | incidente já resolvido responde `ja_estava` com a nota que ficou, sem gravar (a rota responde 409) |
+
 ### O disparo de e-mail marketing (.89)
 
 Função do fork, e entra no MCP na mesma versão. Desenho e passo a passo da Amazon em
@@ -494,6 +544,7 @@ manda e-mail com o domínio do cliente para endereço de fora.
 | `plataforma_garantir_segmentos` | `implantar_configuracao` | os segmentos salvos (o recorte do Broadcast mais empresa e campanha anterior, com a base legal; interesse legítimo exige `lia_ref`) | pelo nome |
 | `plataforma_garantir_modelos_de_email` | `implantar_configuracao` | os modelos do catálogo por segmento de negócio e os escritos à parte | pela chave |
 | `plataforma_importar_supressao` | `implantar_configuracao` | os descadastros da ferramenta anterior entram como `importada` e nunca mais recebem | só acrescenta; o repetido é `ja_estava` |
+| `plataforma_garantir_textos_de_consentimento` | `implantar_configuracao` | (MIA-609) as versões do texto de consentimento da empresa (o texto revisado por ela, no lugar do padrão, que é rascunho para revisão jurídica): `versao` (código curto), `texto` ({empresa} vira o nome) e `inclui_aviso_de_medicao`. É o POST de `/api/v1/email-marketing/textos` pela mesma função (`versaoDoTextoSchema` e `salvarVersaoDoTexto`, em `lib/email-marketing/consentimentos.ts`), com a mesma porta do módulo e a trilha `email_marketing.texto_de_consentimento_salvo`. Versão não se edita: o código gravado com outro texto, ou arquivado, é recusado com a frase da rota. Recusa item a item. Não arquiva versão | o código da versão; o mesmo texto e a mesma marca de medição respondem `ja_estava`, sem escrita nem trilha |
 | `plataforma_importar_consentimentos` | `importar_consentimentos` | aceites com data, ORIGEM (obrigatória), versão do texto e evidência, no contato com aquele e-mail. Quem está na supressão continua fora | o aceite igual não duplica |
 | `plataforma_criar_campanha_de_email` | `criar_campanha_de_email` | o RASCUNHO (de um modelo, de um segmento ou com o conteúdo escrito ali), com `campanha_id` edita; com `teste_para` (até 5, da equipe) manda o teste com [TESTE] no assunto, sem cobrar. Devolve a conferência: quem recebe, quem fica de fora e por quê, o plano dia a dia, o custo, o saldo e o que trava. **Não dispara** | cada chamada sem `campanha_id` cria um rascunho |
 
@@ -502,6 +553,96 @@ envio para pessoas (o aceite importado é o que prova o consentimento), e
 `criar_campanha_de_email` manda e-mail pelo domínio do cliente (o teste, só para a
 equipe). A área nova do checklist (`email_marketing`, em `plataforma_ver_implantacao`) é
 opcional sem o módulo e nunca conta o envio como pendência do implantador.
+
+### As campanhas de WhatsApp em rascunho (MIA-547)
+
+Seis rotas que a catraca do MCP (`lib/mcp-plataforma/cobertura-das-rotas.ts`) marcava como
+lacuna ganharam ferramenta (dívida 25, item K): `campaigns` (POST) e `campaigns/[id]` (PATCH),
+`campaign-templates` (POST) e `campaign-templates/[id]` (PATCH e DELETE),
+`campaign-suppressions` (POST) e `campaigns/preview` (POST, não grava). As operações moram em
+`lib/implantacao/campanhas-de-whatsapp.ts`, sobre as mesmas funções das rotas
+(`criarCampanhaSchema`, `editarCampanhaSchema`, `lerModoDoCanal`, `decidirConteudo`,
+`decidirVelocidade`, `gravarPool`, `preverAudiencia`, `hashDoEndereco`), e as seis rotas estão no
+teste dos espelhos. A prova está em `tests/unit/mcp-de-implantacao-campanhas-de-whatsapp.test.ts`.
+
+**O MCP nunca dispara.** Ele monta o rascunho; preparar a lista, iniciar, agendar, pausar,
+retomar, cancelar, duplicar e testar (`campaigns/[id]/[acao]`) são de uma pessoa da empresa, na
+tela (Broadcast › Número por QR, `/app/campaigns/[id]`). Nenhuma das seis rotas agenda envio: o
+agendamento é a ação `agendar` da `[acao]`.
+
+**A porta do módulo.** No fork, as rotas de campanha ficam atrás do Broadcast contratado (módulo
+`disparador`, `QR_EXIGE_O_MODULO` em `lib/broadcast/canais-do-disparo.ts`). O MCP faz a mesma
+pergunta, com as mesmas funções (`moduloExigidoPeloRecurso` e `moduloLiberado`): sem o módulo,
+escrever e a prévia recusam ensinando a liberar com `plataforma_liberar_modulo`.
+
+| ferramenta | operação | o que faz | reexecução |
+|---|---|---|---|
+| `plataforma_garantir_campanhas_de_whatsapp` | `implantar_configuracao` | `campanhas`: o RASCUNHO pelo nome, com `numero` (nome, telefone ou id), `texto` (número por QR) ou `modelo` aprovado (número oficial), `base_legal` (consentimento, ou interesse_legitimo com `referencia_lia`), `publico` (o recorte da tela), o ritmo (intervalo, janela, tetos, `velocidade`, `dividir_em_baloes`), `numeros_extras` do rodízio e `funil`, `etapa` e `agente` de quem responder. As recusas de conteúdo e de velocidade são as da rota, com a frase da tela (rápida e broadcast só com modelo; modelo no QR e texto no oficial recusados). Campanha fora do rascunho é recusada, inclusive o ritmo. `textos_salvos` (os modelos de campanha) pelo nome e `tirar_textos_salvos`. Na demonstração o rascunho é recusado com a frase da trava (não há número); os textos salvos valem | pelo nome (sem acento e sem caixa); dois rascunhos de mesmo nome pedem o `id`; igual é `ja_estava`, sem escrita nem trilha |
+| `plataforma_excluir_das_campanhas` | `implantar_configuracao` | põe telefones na lista de exclusão das campanhas (hash do telefone, os 4 últimos dígitos, `source: manual`, o contato conferido na organização) com a trilha `campaign.suppression_added` sem o telefone. Até 200 por chamada | pelo hash: o mesmo telefone, escrito de outro jeito, é `ja_estava` |
+
+A trilha é a da tela: `campaign.created` ao criar (com `via: mcp_plataforma`), nada ao editar o
+rascunho (como na rota), e `campaign.suppression_added` ao pôr na lista.
+
+Falta no MCP (cada item com o motivo):
+
+- disparar, pausar, retomar, cancelar, duplicar e testar (`campaigns/[id]/[acao]`): mudam o envio
+  e falam com contatos. São dia a dia, na tela (classe `dia_a_dia` na catraca desde a MIA-609);
+- o ritmo de uma campanha que já saiu do rascunho: a rota aceita (para desacelerar uma campanha em
+  andamento), o MCP não. Só o rascunho se edita pelo MCP;
+- tirar número da lista de exclusão (`campaign-suppressions/[id]`, DELETE): quem pediu para sair
+  não volta pelo MCP. Fica na tela (classe `fica_na_tela` na catraca desde a MIA-609);
+- a campanha de e-mail das Campanhas do upstream (`canal: email`, módulo `campanha_por_email`): o
+  e-mail do fork é o e-mail marketing (`plataforma_criar_campanha_de_email`);
+- a área no checklist `plataforma_ver_implantacao`: campanha não é passo obrigatório da
+  implantação, e a área do e-mail marketing já cobre o disparo opcional.
+
+### O Broadcast oficial em rascunho e a apresentação do produto pela IA (MIA-552)
+
+Três rotas que a catraca do MCP (`lib/mcp-plataforma/cobertura-das-rotas.ts`) marcava como
+lacuna ganharam ferramenta (teto da catraca de 195 para 192): `broadcasts` (POST),
+`broadcasts/[id]` (PATCH e DELETE) e `products/[id]/ai-presentation` (PATCH). As operações moram
+em `lib/implantacao/broadcasts-oficiais.ts` e `lib/implantacao/apresentacao-do-produto.ts`, e as
+três rotas estão no teste dos espelhos. O contrato do disparo saiu de dentro das duas rotas para
+`lib/broadcast/esquemas.ts`, e rota e MCP usam o mesmo. A prova está em
+`tests/unit/mcp-de-implantacao-broadcast-e-apresentacao.test.ts`.
+
+**O MCP nunca dispara nem cobra.** Criar o rascunho lê o saldo e o preço só para AVISAR se dá para
+disparar (`podeComecar`, como a tela): nada é reservado, e o débito só nasce no envio. Disparar e
+agendar (`broadcasts/[id]/disparar`) são de uma pessoa da empresa, na tela (Broadcast › Número
+oficial). Preço por mensagem, saldo e franquia não mudam por aqui.
+
+**A porta do módulo.** As rotas recusam quem não tem o Broadcast contratado (módulo `disparador`);
+o MCP pergunta com a mesma função (`moduloLiberado`) e recusa ensinando `plataforma_liberar_modulo`.
+
+**A reexecução.** O filtro (etiquetas, etapas, funil) não fica gravado no disparo, só a lista que
+ele produziu. Por isso a segunda chamada compara a LISTA: a mesma gente, com os mesmos valores, é
+`ja_estava` sem regravar. Onde o MCP difere da rota de edição: a variável do nome, ao remontar, é a
+do pedido ou o padrão da criação (`"1"`), e não a gravada em `valores_padrao` (que a criação nunca
+grava, e a tela remonta sem nome). Os valores fixos não se editam, como na tela: a recusa ensina a
+tirar e criar de novo.
+
+**A apresentação do produto pela IA** entra como o campo `apresentacao` do item de
+`plataforma_garantir_produtos` (vem só o que muda, o resto fica como está) e se lê com
+`com_apresentacao` em `plataforma_ver_catalogo`. Pede a apresentação de produtos ligada na empresa
+(`settings.catalogo.apresentacao`); desde a MIA-605, ligar é `plataforma_configurar_catalogo`
+(`apresentacao_pela_ia: true`), com o ok da empresa: a IA passa a apresentar o catálogo nas conversas. As recusas são as da rota: ligar sem texto, ligar com áudio
+que não subiu, ligar com as fotos do catálogo sem foto no produto. Na empresa de demonstração a
+apresentação é gravada (é configuração; nada sai de lá).
+
+A trilha é a da tela, com `via: mcp_plataforma`: `broadcast.criado`, `broadcast.editado`,
+`broadcast.excluido` e `catalog_product.ai_presentation_updated`.
+
+Falta no MCP (cada item com o motivo):
+
+- disparar e agendar (`broadcasts/[id]/disparar`): gastam o crédito e falam com contatos. São de
+  uma pessoa da empresa, na tela (classe `dia_a_dia` na catraca desde a MIA-665);
+- a mídia do disparo (`broadcasts/midia`) e o áudio da apresentação
+  (`products/[id]/ai-presentation/audio`): os dois são arquivo binário de até 16 MB (a mídia sobe
+  para a Meta; o áudio vira nota de voz), que não cabe no JSON de uma chamada de ferramenta. Ficam
+  na tela (desde a MIA-616 com a classe `fica_na_tela` na catraca) e sobem pela tela. O DELETE do
+  áudio também fica: a rota é uma só, e a classe vale para ela inteira;
+- o preço do Broadcast e a franquia: estão no protótipo da MIA-484, com o Gabriel;
+- a área no checklist `plataforma_ver_implantacao`: disparo não é passo obrigatório da implantação.
 
 ### A cobrança da jornada de assinatura (.90)
 
@@ -560,6 +701,131 @@ aceita `plano` (com a cobrança ligada) ou `isenta`, e grava a origem `implantac
 plano já liga o módulo (e quando, tirada a liberação, ele continua ligado pelo plano).
 `plataforma_ver_implantacao` não mudou.
 
+### Pessoas, a planilha, o art. 15 e a interface do membro (MIA-553)
+
+As quatro rotas de escrita que a catraca de `cobertura-das-rotas.ts` marcava como
+"lacuna" e que a implantação de um cliente vindo de outro sistema pede. Teto da catraca
+de 195 para 191.
+
+| rota | ferramenta | operação | o que faz | reexecução |
+|---|---|---|---|---|
+| `POST /api/v1/imports` | `plataforma_importar_planilha` (nova) | `importar_base` | A planilha da tela Importações (módulo Vendas B2B), em **CSV como texto, até 512 KB e 2.000 linhas por chamada**: cada linha vira a empresa (CNPJ ou nome), a pessoa ligada a ela (com o cargo) e o contato. `previa: true` só classifica e conta. Usa as peças da rota (`parseImportFile`, `previaDaImportacao`, `processCompaniesPeopleImport`) e a trilha `imports.companies_people` com `via: "mcp_plataforma"`, que `plataforma_ver_importacao` lista. XLSX não passa pelo MCP (salve como CSV, ou suba pela tela). Nunca consulta a Receita. Exige Vendas B2B para o cliente (desligado, a recusa aponta `plataforma_definir_modulo_da_empresa` ou `plataforma_importar_contatos`) | pela régua da rota: contato que já existe (celular com ou sem +55 e o 9, ou e-mail pessoal) volta `ja_existe` e não é tocado; empresa pelo CNPJ (sem CNPJ, pelo mesmo nome) é reaproveitada; a segunda chamada só deixa um lote com zero gravadas |
+| `POST /api/v1/people` | `plataforma_importar_contatos` (e a planilha) | `importar_base` | No fork a pessoa (`people`) nasce do contato com empresa: o gatilho da 9034 (`fn_mia_nova_pessoa_do_contato`) cria a pessoa e o vínculo com cargo, setor, papel e principal. Não precisou de ferramenta nem de campo novo; a descrição de `plataforma_importar_contatos` passou a dizer isso. Pessoa sem telefone e sem e-mail não entra (a rota aceita, de propósito o MCP não: seria cadastro órfão, a mesma régua da planilha) | a de `plataforma_importar_contatos` |
+| `PATCH /api/v1/settings/art15` | `plataforma_configurar_empresa`, campo `art15` | `implantar_configuracao` | As alíneas a), c) e d) do art. 15.º do RGPD que o relatório de acesso imprime em nome do cliente. A ferramenta grava SÓ o texto que veio no pedido, nunca preenche nem sugere; a descrição diz que o dado vem do cliente. Vazio ou `null` apaga (o relatório volta a "não informado pelo controlador"). Trilha `org.art15_updated`, como a rota. Empresa no Brasil grava e recebe o aviso de que a tela só mostra o cartão fora do Brasil. A leitura é `cliente.settings.art15` em `plataforma_ver_cliente` | só as alíneas que vieram mudam; o mesmo texto responde `ja_estava` sem escrever |
+| `PATCH /api/v1/team/[user_id]/interface` | `plataforma_definir_tela_inicial`, campo `menu` (com `pessoa`) | `implantar_configuracao` | O menu da pessoa (`preset` e `destinos` no vínculo), montado como o `InterfaceEditor`: a lista guarda o preset que estava e a tela inicial sobrevive. Com `tela` junto, a tela é conferida contra o menu NOVO. Trilha `team.interface_changed`. A leitura é `menu` de cada membro na seção `equipe` de `plataforma_ver_configuracao`. O menu da EMPRESA não tem rota (é a ação da tela de Configurações) e segue fora | o mesmo menu responde `ja_estava` sem escrever |
+
+Nenhuma das quatro envia mensagem: na empresa de demonstração valem como em qualquer outra
+(o teste cobre). Fora de propósito, na mesma ronda: `contacts/import/agenda` (lê a agenda do
+celular pareado do cliente), `settings/sons` (arquivo de áudio) e `cadencias/**` (esperam a
+MIA-20).
+
+### O funil de cold call e o grupo interno de avisos (MIA-562)
+
+As duas últimas rotas de escrita de montagem que a catraca de `cobertura-das-rotas.ts` marcava
+como "lacuna" sem decisão pendente (ronda de 03/12). Teto da catraca de 195 para 193.
+
+| rota | classe | o que faz | reexecução |
+|---|---|---|---|
+| `POST` e `PATCH /api/v1/cold-call` | ferramenta `plataforma_garantir_cold_call` (nova, `implantar_configuracao`) | Cria o funil de cold call (o funil comum marcado em `settings.cold_call`, com as sete etapas e os motivos de perda que os resultados da ligação gravam) e troca o roteiro. Não é campo de `plataforma_garantir_funil` porque lá as etapas são do pedido, e aqui são fixas: a fila e os botões de resultado andam pelo slug delas. A rota é do upstream e não foi mexida; `lib/implantacao/cold-call.ts` é ESPELHO dela, com a régua de `lib/cold-call/regras.ts` (e a impressão da rota em `mcp-de-implantacao-espelhos.test.ts`). O roteiro é texto da equipe do cliente: a ferramenta grava só o que vier em `roteiro` e nunca escreve roteiro; sem o campo, o funil novo nasce com o roteiro padrão do sistema (o mesmo da tela) e o que já existe não muda. A trava do módulo pergunta pela instalação E pela empresa (a rota só pela instalação): desligado na instalação, a recusa aponta `/admin/sistema`; desligado só na empresa, aponta `plataforma_definir_modulo_da_empresa`. Trilhas `pipeline.created` e `cold_call.script_updated`, como a rota. A leitura é `cold_call` em `plataforma_ver_funis` | empresa que já tem o funil responde `ja_estava` e não cria outro; roteiro igual ao gravado responde `ja_estava` sem escrever |
+| `PUT /api/v1/admin/numero-de-avisos/report` | `fica_na_tela` | O grupo INTERNO da plataforma (crédito de IA acabando, número caído, resumo do dia), o limite do saldo e o resumo diário. Fica pelo mesmo motivo da irmã `admin/numero-de-avisos/grupo` (seção 4): o grupo é escolhido da lista que o número de avisos enxerga, na mesma tela, e um id errado manda dado da plataforma para o lugar errado | |
+
+`cold-call/resultado` continua `dia_a_dia`. Nenhuma das duas envia mensagem: na empresa de
+demonstração a ferramenta vale como em qualquer outra (o teste cobre). Prova:
+`tests/unit/mcp-de-implantacao-cold-call.test.ts`.
+
+### A fatia IA da catraca do MCP (MIA-602)
+
+Dívida 25 da MIA-137, fatia IA: as 13 rotas de escrita de `app/api/v1/ai/` que estavam em
+`AINDA_SEM_CLASSE` (`lib/mcp-plataforma/cobertura-das-rotas.ts`) ganharam classe, e a lista
+congelada foi de 161 para 148. Cinco viraram ferramenta, porque a implantação as usa no meio do
+caminho; as outras ficam na tela ou são do dia a dia, cada uma com o motivo no mapa. Nenhuma ficou
+`pendente`. As ferramentas moram em `lib/mcp-plataforma/ferramentas/configuracao-da-ia.ts`, e a
+prova está em `tests/unit/mcp-de-implantacao-configuracao-da-ia.test.ts`.
+
+| rota | classe | por quê |
+|---|---|---|
+| `ai/agents/[id]/proposals/[pid]/apply` | fica na tela | aplicar proposta do aprendizado publica versão nova do agente, e a rota a declara o gate humano; a proposta só nasce de conversas reais, depois da implantação |
+| `ai/agents/[id]/reconcile` | fica na tela | conserto do agente legado (anterior às versões) que nunca foi ao ar; o agente da implantação nasce com versão |
+| `ai/agents/[id]/versions/[vid]/test` | `plataforma_testar_agente` | testar o rascunho antes de publicar é o passo 14 do roteiro |
+| `ai/followup-flows/[id]/rollback` | fica na tela | voltar fluxo a uma versão anterior é conserto depois do uso; na implantação o fluxo é refeito e publicado |
+| `ai/knowledge/busca` | dia a dia | o operador pergunta ao acervo e a pergunta vira métrica; a implantação confere a base pelo teste do agente |
+| `ai/knowledge/provedor` | fica na tela | a família da base é escolha de IA (MIA-262), exige a chave da família e refaz a base inteira |
+| `ai/pacing/teto-de-respostas` | `plataforma_configurar_respostas_da_ia` | o teto por empresa que a 1.119 trouxe e que estava em "Falta no MCP" |
+| `ai/skills/[name]/install` | `plataforma_instalar_skill` | a recusa de `skills_por_etiqueta` mandava uma pessoa instalar na tela |
+| `ai/skills/[name]/restore` | fica na tela | voltar skill a uma versão anterior é conserto depois do uso, no histórico da tela |
+| `ai/skills/import` | fica na tela | o pacote é um .zip por formulário, que não cabe no JSON de uma chamada (o motivo do `broadcasts/midia`) |
+| `ai/style-adjustments` | `plataforma_configurar_respostas_da_ia` | o estilo do texto da IA é escolha da implantação |
+| `ai/voz` | `plataforma_configurar_respostas_da_ia` | sem voice_id, o agente com áudio ligado responde em texto: a implantação que liga o áudio precisa gravar a voz |
+| `ai/voz/preview` | fica na tela | a prévia é áudio para uma pessoa ouvir, e cada uma é síntese paga |
+
+**O que não mudou.** Nenhuma regra de IA nem o que o cliente vê: as gravações são espelhos das
+rotas (a mesma chave, os mesmos limites, a mesma trilha, com `via: "mcp_plataforma"`), e o teste
+do agente é a mesma função da tela. As quatro rotas espelhadas (teto, estilo, voz e instalar
+skill) estão na cerca dos espelhos. O MCP não escolhe o modelo de voz nem toca chave de
+provedor, e `ai/providers` e `ai/credentials` seguem como estavam.
+
+**Onde o MCP difere da rota, a favor de quem implanta.** Pedido igual ao gravado responde
+`ja_estava` sem escrever. Instalar uma skill que a empresa já tem não copia o catálogo por cima
+(a rota copia, e desfaz a edição da empresa). A voz grava só o voice_id, e o modelo gravado fica.
+
+**Os dois tetos.** O teto de respostas por empresa (o do upstream, 20 em 60 min e 60 min de
+pausa, por padrão) e o teto da trava de robô (o do fork, 30 em 60 min) convivem desde a fusão da
+1.119, enquanto a seção 3.1 do PR #119 não é decidida. O menor para a IA primeiro. Por isso
+`plataforma_ver_respostas_da_ia` mostra os dois lado a lado, e a descrição de
+`plataforma_configurar_respostas_da_ia` avisa que subir só um não deixa a IA responder mais que o
+outro.
+
+### A fatia configuração da empresa da catraca do MCP (MIA-605)
+
+Dívida 25 da MIA-137, fatia configuração da empresa: as 19 rotas de escrita de `settings`, `team` e
+`extensions` que estavam em `AINDA_SEM_CLASSE` (`lib/mcp-plataforma/cobertura-das-rotas.ts`)
+ganharam classe, e a lista congelada foi de 148 para 129. Três ferramentas novas cobrem sete delas,
+porque a implantação as usa no primeiro dia e as ferramentas de hoje paravam mandando uma pessoa
+clicar: `plataforma_ajustar_equipe` (operação `convidar_equipe`), `plataforma_configurar_propostas`
+e `plataforma_configurar_catalogo` (as duas em `implantar_configuracao`). Moram em
+`lib/mcp-plataforma/ferramentas/configuracao-da-empresa.ts`, a regra em
+`lib/implantacao/ajustes-da-equipe.ts` e `lib/implantacao/propostas-e-catalogo.ts`, e a prova em
+`tests/unit/mcp-de-implantacao-configuracao-da-empresa.test.ts`. Uma ficou `pendente`, com a tarefa
+que decide.
+
+| rota | classe | por quê |
+|---|---|---|
+| `settings/campanhas` | fica na tela | os padrões de campanha só pré-preenchem o formulário de campanha nova (o único leitor fora da rota é `hooks/campanhas/useConfiguracao.ts`); o rascunho do MCP já grava o ritmo de cada campanha |
+| `settings/catalogo` | `plataforma_configurar_catalogo` | a apresentação do produto pela IA (MIA-552) era recusada com a capacidade desligada, e ligar só pela tela |
+| `settings/links-de-contato` | pendente, MIA-410 | o campo `links_de_contato` de `plataforma_configurar_empresa` está no #202, que parte da fusão do #195 |
+| `settings/proposals` | `plataforma_configurar_propostas` | as três ferramentas de modelo de proposta recusavam com "Ligue em Configurações › Propostas" |
+| `settings/prospeccao` | fica na tela | a voz e o vocabulário da campanha de prospecção, que o MCP não monta (1.120 e 1.124); o texto da abordagem é do cliente |
+| `settings/sons` | fica na tela | o som do aviso é um arquivo de áudio por formulário, que não cabe no JSON de uma chamada |
+| `team/[user_id]` | `plataforma_ajustar_equipe` | trocar o papel (o dono convidado como atendente) |
+| `team/[user_id]/role` | `plataforma_ajustar_equipe` | o apelido da mesma troca de papel |
+| `team/[user_id]/revoke` | `plataforma_ajustar_equipe` | tirar o acesso de quem não fica, com confirmação na entrada |
+| `team/[user_id]/reactivate` | `plataforma_ajustar_equipe` | o desfazer da revogação |
+| `team/invites/[id]/revoke` | `plataforma_ajustar_equipe` | cancelar o convite do e-mail digitado errado, com confirmação na entrada |
+| `extensions/[id]/configuration` | fica na tela | só de sessão de quem administra a empresa, por desenho do upstream (spec 33), e nenhuma implantação instala módulo conectado |
+| `extensions/[id]/consentimento` | fica na tela | consentir que um módulo de terceiro leia áreas do CRM é ato de quem administra a empresa; o MCP não consente em nome do cliente |
+| `extensions/[id]/remove` | fica na tela | ato do administrador da instalação, com MFA, que vale para todas as empresas |
+| `extensions/[id]/revert` | fica na tela | idem |
+| `extensions/[id]/switch` | fica na tela | idem |
+| `extensions/catalogs` | fica na tela | idem, e o catálogo é um arquivo assinado de até 512 KB |
+| `extensions/install` | fica na tela | idem: baixa e instala o pacote de um módulo de terceiro |
+| `extensions/operations/[id]/cancel` | fica na tela | idem |
+
+**O que não mudou.** Nenhuma das 19 rotas nem o que o cliente vê: as ferramentas são espelhos das
+rotas (a mesma linha, as mesmas regras, a mesma trilha, com `via: "mcp_plataforma"`), e as seis rotas
+espelhadas entraram na cerca dos espelhos. Nenhuma credencial passou pelo MCP (`extensions/token`,
+`extensions/[id]/segredo` e `extensions/[id]/contexto` seguem `credencial`).
+
+**Onde o MCP difere da rota, a favor de quem implanta.** Revogar e cancelar convite pedem
+`confirmar_tirar_acesso: true`; sem ela a recusa mostra o que mudaria. A pessoa é o e-mail, não o id.
+O pedido da equipe é conferido inteiro antes da primeira escrita (a exceção é o limite de pessoas do
+plano, que o banco confere a cada acesso devolvido). Em Propostas vem só o que muda, e o trio que a
+tela sempre manda (ligada, validade, condições) é gravado com o valor que ela já mostrava. Pedido
+igual ao gravado responde `ja_estava` sem escrever.
+
+**As recusas que mudaram.** "Propostas desligadas" (importar, ver e ajustar modelo) e "apresentação
+desligada" (`plataforma_garantir_produtos`) passaram a apontar a ferramenta que liga, e a área
+`modelos_de_proposta` de `plataforma_ver_importacao` passou o item de "só pela tela" para "falta".
+
 ### Recusas
 
 Uma recusa diz o campo, o que era esperado e mostra um exemplo que passa. Campo
@@ -600,6 +866,37 @@ Os avisos são regras de automação: os cinco gatilhos `obrigacao.*` aparecem e
 `plataforma_listar_modelos` (seção `automacoes`, com a configuração de cada um) e
 são aceitos por `plataforma_garantir_automacao`. O checklist tem a área
 `obrigacoes`, opcional: ela nunca entra em "falta".
+
+### Catálogo financeiro, modelo de proposta, tipo de obrigação e título da agenda (MIA-539)
+
+Quatro rotas que a catraca do MCP (`lib/mcp-plataforma/cobertura-das-rotas.ts`) marcava como
+lacuna ganharam ferramenta (dívida 25): `financeiro/catalogo/[tipo]`
+(`plataforma_garantir_catalogo_financeiro` e `plataforma_ver_catalogo_financeiro`),
+`settings/proposal-templates/[slug]` (`plataforma_ajustar_modelo_de_proposta` e
+`plataforma_ver_modelos_de_proposta`), `obrigacoes/tipos/[id]` (`tirar` na
+`plataforma_garantir_tipos_de_obrigacao`) e `settings/agenda-apresentacao` (`titulo_da_agenda` na
+`plataforma_garantir_tipos_de_agendamento`). As quatro rotas estão no teste dos espelhos.
+
+A regra de apagar foi a da tarefa: tirar só pelo que a rota já recusa. Tirar tipo de obrigação
+entrou porque a rota ARQUIVA e nada em uso quebra (o item guarda as próprias regras, e o nome
+pode voltar). Os outros dois ficaram de fora.
+
+Falta no MCP (cada item com o motivo):
+
+- inativar conta, forma de pagamento ou plano de contas (`DELETE` de `financeiro/catalogo/[tipo]`):
+  a rota inativa sem conferir se o item está em uso (a forma de pagamento ativa que aponta para a
+  conta, a recorrência que usa o plano) e não tem volta pela API, porque o `PATCH` não reativa.
+  Fica na tela, em Financeiro › Catálogo. Para pôr no MCP, a rota precisa antes recusar o item em
+  uso (ou o `PATCH` aceitar reativar);
+- desativar um modelo de proposta (`DELETE` de `settings/proposal-templates/[slug]`): a rota
+  desativa a cópia da empresa sem conferir as propostas que ainda usam o modelo. A proposta em
+  rascunho monta o documento pelo slug na hora (`resolverModelo`): com o modelo da empresa
+  desativado, ela fica sem documento (o modelo personalizado cai no pronto da plataforma, que não
+  quebra). Fica na tela até a rota recusar o modelo da empresa em uso;
+- a regra de comissão e o lançamento recorrente, da mesma rota do catálogo: a primeira é do módulo
+  `financeiro` (comanda) e o segundo gera lançamento todo mês. Ficam para pedido próprio;
+- ocultar e mostrar um modelo pronto (`POST` de `settings/proposal-templates`, ações `ocultar` e
+  `mostrar`): a rota já está classificada pela importação, e nenhuma implantação pediu.
 
 ### O que chegou do upstream 1.70 a 1.73
 
@@ -732,6 +1029,8 @@ inteiro (o número da equipe que recebe o caso) não tem ferramenta: a porta do
 upstream (`fn_definir_aviso_de_caso`) exige uma pessoa admin com verificação em
 duas etapas, o número passa a ser INTERNO (o que chega dele deixa de virar
 contato), e a resposta dele retoma a IA com o cliente. Veja a seção 4.
+(Mudou na MIA-469: o aviso de caso, com o responder pelo WhatsApp, entrou em
+`plataforma_configurar_avisos_da_equipe`, pela cópia do fork da porta, migration 9180.)
 
 ### O que chegou do upstream 1.87 e 1.88 (.86)
 
@@ -761,14 +1060,17 @@ Ficou de fora desta fusão, por decisão:
   (`fn_definir_aviso_de_agendamento`) exige uma pessoa admin com a verificação em duas
   etapas provada na sessão, e o número escolhido vira INTERNO (o que chega dele deixa de
   virar atendimento). É a mesma razão do aviso de caso (.84). Configurações › Sua
-  empresa › Aviso de agendamento;
+  empresa › Aviso de agendamento (mudou na MIA-469: entrou em
+  `plataforma_configurar_avisos_da_equipe`, pela cópia do fork das portas, migration 9180);
 - a PROGRAMAÇÃO do serviço da agenda (0716: individual por profissional ou turma com
   capacidade, horários, exceções, profissionais, recursos, bloqueios e o calendário
   Google de destino): a porta (`fn_calendar_service_configure`) confere o ator como
   MEMBRO gerente da empresa ou token dela, e a programação depende das agendas Google de
   cada pessoa. O MCP cria o serviço em rascunho e a pessoa programa e ativa na tela;
 - a CAMPANHA pelo número oficial com modelo aprovado (0710) e a saída configurável da
-  prospecção (0705): são campanhas, operação do dia a dia, e o MCP não monta campanha;
+  prospecção (0705): são campanhas, operação do dia a dia, e o MCP não monta campanha
+  (mudou na MIA-547: o RASCUNHO de campanha de WhatsApp, com o modelo aprovado conferido no
+  número, entrou em `plataforma_garantir_campanhas_de_whatsapp`; disparar segue na tela);
 - a RESPOSTA PRONTA de ÁUDIO (#2833): o MCP segue recebendo imagens; o áudio sobe pela
   tela (Respostas rápidas), que confere os bytes;
 - o nome e o "responder para" do e-mail das automações (Configurações › Marca, #3312):
@@ -805,9 +1107,9 @@ ferramenta nova, e a prova está no mesmo arquivo das novidades.
 | As etiquetas pelas quais a skill entra sem a palavra-chave (`matcher.any_tags`, 9230) | 1.107 | campo novo `skills_por_etiqueta: [{ skill, etiquetas }]` (a lista INTEIRA de cada skill; `[]` tira). É da SKILL, não do agente: vale NA HORA para todo agente que a usa. Grava pelo caminho do `PUT /api/v1/ai/skills/[name]` (versão nova da skill com manifesto e vínculo herdados, arquivos do pacote copiados antes do ponteiro, auditoria `ai.skill_saved`), em `lib/implantacao/skills-do-agente.ts`. Recusa, ANTES de qualquer escrita: a etiqueta que não existe no vocabulário da empresa, a skill de plataforma não instalada, a skill que não existe, a repetida e mais de 20 etiquetas. Etiquetas iguais às gravadas respondem `ja_estava` sem abrir versão. Avisa quando a skill não está nas `skills` do agente. A leitura (`skills_da_empresa`) devolve as etiquetas | `implantar_configuracao` |
 | O lembrete da agenda por MODELO APROVADO da Meta quando a janela de 24 h do cliente fechou (`calendar_event_types.reminder_meta_template_id`, 9092) | 1.100 | campo novo `modelo_do_lembrete` (id ou nome) em `plataforma_garantir_tipos_de_agendamento`, gravado pelo mesmo contrato da rota (`criarComRascunhoSchema`/`alterarSchema`); a conferência (`lib/implantacao/modelos-aprovados.ts`) usa as réguas do upstream (`isStatusSendable`, `variaveisQueOLembretePreenche`, o número dono da linha como o cron confere) e recusa o modelo não aprovado (a rota deixa para o cron; o MCP só escolhe entre aprovados), o de OUTRO número que o do lembrete e o de variável que o lembrete não preenche. `null` tira. A leitura (seção `agenda`) devolve `modelo_do_lembrete` de cada tipo, com `serve` e o porquê | `implantar_configuracao` |
 | Os modelos APROVADOS de cada número, para escolher | 1.100 | seção nova `modelos_aprovados` em `plataforma_ver_configuracao`: por número, os aprovados (`modelosDaConexao`, a mesma busca da tela do aviso) com id, nome, idioma, categoria, variáveis (onde, chave, o que espera), `serve_ao_lembrete` (com o porquê, quando não) e `serve_ao_aviso_da_equipe` (`avaliarModeloDoAviso`) | leitura |
-| O aviso à equipe por modelo aprovado (`config_aviso_de_caso.modelo_id`, 9094; o destino no WhatsApp de um membro, 9099) | 1.100 | SÓ LEITURA: `modelos_aprovados.aviso_da_equipe` devolve o número, o modelo escolhido e se ele ainda serve. Escolher fica na tela Aviso no WhatsApp (`/app/ai/cases/avisos`): a única porta que grava é `fn_definir_aviso_de_caso`, que exige pessoa logada (`auth.uid()`), papel admin e a verificação em duas etapas na sessão (`PUT /api/v1/ai/cases/alerta`). Um token não tem sessão, e gravar a coluna pelo cliente de serviço seria pular a porta (o mesmo motivo dos prazos da agenda) | leitura |
+| O aviso à equipe por modelo aprovado (`config_aviso_de_caso.modelo_id`, 9094; o destino no WhatsApp de um membro, 9099) | 1.100 | SÓ LEITURA: `modelos_aprovados.aviso_da_equipe` devolve o número, o modelo escolhido e se ele ainda serve. Escolher fica na tela Aviso no WhatsApp (`/app/ai/cases/avisos`): a única porta que grava é `fn_definir_aviso_de_caso`, que exige pessoa logada (`auth.uid()`), papel admin e a verificação em duas etapas na sessão (`PUT /api/v1/ai/cases/alerta`). Um token não tem sessão, e gravar a coluna pelo cliente de serviço seria pular a porta (o mesmo motivo dos prazos da agenda). Desde a MIA-469 o modelo se escolhe em `plataforma_configurar_avisos_da_equipe` (`aviso_de_caso.modelo_id`), pela cópia do fork da porta (9180) | leitura |
 | O follow-up envia mesmo com a conversa atribuída a uma pessoa (`followup_flow_pointers.send_when_assigned`, #3974) | 1.107 | campo novo `enviar_com_conversa_atribuida` em `plataforma_garantir_followup`, pela mesma conferência do PATCH da tela (`patchFollowupFlowSchema`); sem o campo, o fluxo nasce com o padrão do banco (desligado), como na tela; num fluxo publicado a chave vale na hora e é recusada até desligar, como o gatilho e `quando_humano_assume`; `plataforma_ver_followup` e a seção `followups` devolvem o valor; `plataforma_copiar_followup` leva a chave, como a importação da tela | `implantar_configuracao` |
-| Os SETORES de atendimento (`attendant_sectors`, #3881), que a ação `define_sector` pede | 1.103 | a seção `equipe` de `plataforma_ver_configuracao` ganhou `setores`, só da organização pedida, com id e nome (sem quem é de cada setor); a recusa do `sector_id` alheio em `plataforma_garantir_automacao` aponta essa leitura | leitura |
+| Os SETORES de atendimento (`attendant_sectors`, #3881), que a ação `define_sector` pede | 1.103 | a seção `equipe` de `plataforma_ver_configuracao` ganhou `setores`, só da organização pedida, com id e nome (sem quem é de cada setor); a recusa do `sector_id` alheio em `plataforma_garantir_automacao` aponta essa leitura. Desde a MIA-535 a mesma seção traz `setores_em_detalhe` (descrição, cor, horário e quem é de cada um) e a escrita é `plataforma_garantir_setores` | leitura |
 | Servidores MCP POR AGENTE, com OAuth por contato (`ai_agent_mcp_servers`, 9095; módulo opcional `mcp_por_agente`, que nasce desligado) | 1.100 a 1.107 | campo novo `servidores_mcp` em `plataforma_garantir_agente`: cada item liga, troca ou tira (`apagar: true`) um servidor pelo NOME, pela mesma régua e pelas mesmas peças da ação da tela (`EntradaDoServidorSchema`, `conferirEndpointDoServidor`, `descobrir`, `registrarCliente`, `cifrar`, `revogarAcessosDoServidor`, auditorias `agent.mcp_servidor_salvo`/`_removido`); o cadastro vale na hora e as `ferramentas` de cada servidor vão para o rascunho (`mcp_externo:<servidor_id>:*`). A chave e o `client_secret` entram cifrados e nunca voltam (só "configurado" e os 4 últimos da chave), nem na trilha (`redigirParaAuditoria`). O que o OAuth pede de uma pessoa volta em `com_o_humano` e o MCP não faz: registrar o aplicativo à mão quando o sistema de fora não tem registro automático (o servidor NÃO é gravado, como na tela, e a resposta traz o endereço de retorno, estável entre as chamadas) e a autorização de cada contato no navegador. A leitura (`plataforma_ver_agentes`) devolve `servidores_mcp` de cada agente, com as ferramentas da versão vigente, e se o módulo está ligado. Módulo desligado e demonstração recusam antes de gravar. Prova em `tests/unit/mcp-de-implantacao-servidores-mcp-do-agente.test.ts` | `implantar_configuracao` |
 | A LISTA DE ESPERA da agenda como módulo opcional (9235, #3414, doc 208): a vaga que abre é oferecida a uma pessoa da fila por vez, com três prazos escolhidos pela empresa | 1.105 | ferramenta nova `plataforma_configurar_lista_de_espera` (`ligada` e os três prazos), espelho de `PATCH /api/v1/agenda/lista-de-espera`: o mesmo `configDaListaDeEsperaSchema` (sem padrão: ligar pela primeira vez pede os três), a mesma chave `settings.lista_de_espera` e a mesma auditoria `agenda.lista_de_espera_configurada`. É por EMPRESA, não por tipo: o upstream guarda os prazos fora do tipo, e quem entra na fila escolhe o serviço na inscrição. Sem o módulo instalado, recusa com "módulo não instalado" e não instala. A leitura (seção `agenda`) devolve `lista_de_espera`: `modulo_instalado`, `ligada` e `prazos` | `colocar_no_ar` |
 | O LUGAR com capacidade por período (mesa, camarote, quadra: recurso `kind='space'`, `sector`, a reserva com `service_party_size`, 9224) | 1.105 | só a leitura: `plataforma_ver_configuracao`, seção `agenda`, devolve em `servico.lugares` de cada tipo o `nome`, a `area`, a `capacidade_de_pessoas` e se está `ativo`. Gravar fica na tela (veja abaixo) | |
@@ -881,9 +1183,10 @@ Fica de fora por natureza (não é montagem da empresa):
 - Agências (9373 a 9379) e o módulo Amigo (9392, 9393): módulos opcionais desligados no
   fork; entram no MCP só se forem ligados.
 
-Nada a configurar pela implantação: o teto de respostas da IA por conversa (#4590) é
-variável de ambiente do worker (`TETO_DE_RESPOSTAS_POR_CONVERSA`), e a origem da conexão
-oficial (9328) é gravada pelo próprio cadastro.
+Nada a configurar pela implantação: a origem da conexão oficial (9328) é gravada pelo próprio
+cadastro. O teto de respostas da IA por conversa (#4590) era variável de ambiente do worker
+(`TETO_DE_RESPOSTAS_POR_CONVERSA`); desde a 1.119 é também por empresa, e desde a MIA-602 a
+implantação o grava com `plataforma_configurar_respostas_da_ia`.
 
 ### O que chegou do upstream 1.128 e 1.129 (fusão de 28/11, MIA-391)
 
@@ -985,7 +1288,11 @@ Falta no MCP (cada item com o motivo):
   passar a montar serviço;
 - o chat no site (canal novo, 9471, aba em Conexões, `channel_sessions` com as origens permitidas
   e a chave do chat): o módulo nasce travado no upstream e continua travado no fork. Fica fora até
-  alguém liberar o canal;
+  alguém liberar o canal. Na catraca das rotas (`lib/mcp-plataforma/cobertura-das-rotas.ts`,
+  MIA-497): `channels/webchat` (criar a conexão e mudar domínios, aparência, textos, coleta e pausa)
+  é `pendente` da MIA-498, que decide se vira ferramenta; `channels/webchat/girar` é credencial (troca
+  a chave); e `webchat/*` (sessão e mensagens do visitante, sem login) é prefixo de infraestrutura,
+  como o webhook;
 - as conversões de etapa do Google Ads com várias contas (`google_customer_id` no modelo de
   rastreamento de cada conta, CHANGELOG 1.126 "Requer atenção"): é configuração na conta do Google
   Ads do cliente, feita pelo administrador dele, não no CRM. A implantação precisa avisar quem tem
@@ -1059,18 +1366,19 @@ A fusão entra sem ferramenta nova e sem ajuste no MCP de plataforma.
 
 | novidade do upstream | versão | como o MCP alcança | operação |
 |---|---|---|---|
-| Na véspera e no dia do feriado nacional, o agente marca pelos horários livres da Agenda quando "Não atender em feriado nacional" está desligada (#5039) | 1.123 | nada a gravar: no fork a opção não tem efeito (ver "Falta no MCP" da 1.108 a 1.116: o horário da IA zera o `business_hours`). O que a implantação faz para fechar no feriado é bloquear o dia na Agenda | |
+| Na véspera e no dia do feriado nacional, o agente marca pelos horários livres da Agenda quando "Não atender em feriado nacional" está desligada (#5039) | 1.123 | nada a gravar: no fork a opção não tem efeito (ver "Falta no MCP" da 1.108 a 1.116: o horário da IA zera o `business_hours`). O que a implantação faz para fechar no feriado é bloquear o dia na Agenda: desde a MIA-607, `plataforma_garantir_dias_fora_da_rotina` com `toda_a_equipe: true` | |
 | A tarefa recorrente concluída pelo MCP gera a próxima (#5058, `lib/mcp/tools/tarefas.ts`) | 1.123 | nada a fazer: é ferramenta do MCP da EMPRESA | |
-| O "Não enviar aviso de caso" por pessoa da equipe (#4989, `lib/escalacao/membros-sem-aviso.ts`) | 1.123 | só leitura; gravar espera decisão. Desde a MIA-414, a seção `equipe` de `plataforma_ver_configuracao` devolve `sem_aviso_de_caso`: a lista de quem está marcado e ativo na equipe, só com `user_id` e `nome` (`membrosSemAvisoDeclarados`, jsonb torto vale ninguém marcado). Gravar fica de fora: o MCP de plataforma ainda não configura a cadeia do aviso de caso, e a marca entra junto quando ela entrar. Nasce desligada (todos recebem, como antes). Prova: `tests/unit/mcp-de-implantacao-escolhas-so-leitura.test.ts`, com a marca da Academia Beta que não aparece para a Academia Alfa | leitura |
+| O "Não enviar aviso de caso" por pessoa da equipe (#4989, `settings.aviso_de_caso_nao_avisar`): no destino `responsavel` a cadeia para em quem está marcado e o caso vai ao número da empresa | 1.123 | (MIA-469) ferramenta nova `plataforma_configurar_avisos_da_equipe`, seção `aviso_de_caso`: `conexao`, `telefone`, `destino` ("fixo" ou "responsavel"), `ligado`, `rotulo`, `responder_pelo_whatsapp`, `modelo_id`, `whatsapp_da_equipe` (por e-mail; quem não vem fica como está, #3935) e `nao_avisar` (por e-mail). A porta do upstream (`fn_definir_aviso_de_caso`) exige sessão de admin com MFA; o MCP grava pela cópia do fork, `fn_mia_aviso_de_caso_pela_plataforma` (migration `9180`), com o token como ator, as mesmas recusas e a mesma trilha `ai.case_alert_settings_changed`. A marca vai pela MESMA `gravarMembrosSemAviso` da tela (só a marca não passa pelo RPC, como o `PATCH`), com a trilha `ai.case_alert_nao_avisar_changed`. Só o que vem muda; sem `ligado`, nada liga. Número que já é de cliente é recusado até `confirma_numero_de_cliente: true`; na demonstração, ligar é recusado. A leitura é a seção `avisos_da_equipe` de `plataforma_ver_configuracao` (telefone só com os 4 últimos dígitos). Remover o destinatário e enviar o teste ficam na tela. Desde a MIA-414, a seção `equipe` de `plataforma_ver_configuracao` também devolve `sem_aviso_de_caso`: a lista de quem está marcado e ativo na equipe, só com `user_id` e `nome` (`membrosSemAvisoDeclarados`, jsonb torto vale ninguém marcado). Prova da leitura: `tests/unit/mcp-de-implantacao-escolhas-so-leitura.test.ts`, com a marca da Academia Beta que não aparece para a Academia Alfa | `implantar_configuracao` |
 
 Falta no MCP (cada item com o motivo):
 
 - o módulo conectado na tela (grupo Módulos, rota `/app/m/[modulo]`, eventos 9445 e 9446):
-  segue fora pelo mesmo motivo da 1.122. As rotas do fork entraram no mapa de áreas do
+  segue fora pelo mesmo motivo da 1.122 (decidido na MIA-605: as rotas `extensions/*` ficam na tela). As rotas do fork entraram no mapa de áreas do
   token de módulo (`lib/auth/portas-de-token/areas.ts`, trechos `FORK MIA`) para o dia em
   que alguém ligar um módulo;
 - os agentes de voz pela aba Telefone (#5066): a voz não tem fiação no fork
-  (docs/FORK-MIA.md, "A voz precisa de fiação").
+  (docs/FORK-MIA.md, "A voz precisa de fiação"). Desde a MIA-616 os números de voz
+  (`phone-numbers`, `phone-numbers/[id]`) ficam na tela na catraca, pelo mesmo motivo.
 
 Nada a configurar pela implantação: a importação com "Conferir arquivo" (#4899), a borda
 arrastável do card da Agenda (#4450), os modelos Gemini aposentados escondidos do seletor e
@@ -1086,16 +1394,14 @@ A fusão entra com um ajuste e sem ferramenta nova.
 | O módulo desligado por empresa passa a valer também em Propostas, Empresas, setores, avisos e nos crons de proposta (#4960, #4963, #4971) | 1.122 | já alcançava: `plataforma_definir_modulo_da_empresa` grava a mesma linha de `organization_modules`. O efeito dela fica maior. No fork a TELA de Empresas continua aberta sem o módulo (docs/fork/empresa-unica.md, seção 4); fecham as rotas do módulo | `gerir_modulo_opcional` |
 | `crm_send_whatsapp_message` aceita `media_storage_path` e `media_filename` (#5034) | 1.122 | nada a fazer: é ferramenta do MCP da EMPRESA, e o MCP de plataforma não envia mensagem | |
 | O "Bloquear chamadas recebidas" (Configurações › Segurança, `organizations.settings.calls.block_incoming`, evento `call.received` do WAHA) | 1.122 | só leitura; gravar espera decisão. Desde a MIA-414, a seção `atendimento` de `plataforma_ver_configuracao` devolve `bloquear_chamadas_recebidas`, pela régua da ingestão (`bloqueioDeChamadasLigado`, `lib/organizacao/bloqueio-de-chamadas.ts`: só o booleano `true` liga). Gravar fica de fora: ligado, a ligação de voz do cliente final é recusada na hora, então pede decisão antes de a implantação ligar sozinha. Nasce desligado. Prova: `tests/unit/mcp-de-implantacao-escolhas-so-leitura.test.ts`, com o bloqueio da Academia Beta que não aparece para a Academia Alfa | leitura |
+| O resumo das 7h só nos dias com agendamento (`config_aviso_de_agendamento.resumo_so_com_agendamento`, 9434, #4988) | 1.122 | (MIA-469) `plataforma_configurar_avisos_da_equipe`, seção `aviso_de_agendamento`: `usar_numero_do_aviso_de_caso` ou `conexao` e `telefone` próprios, `grupo` (conferido no canal, como a tela), `ligado`, `lembrar_antes` (9326) e `resumo_so_com_agendamento`. As três portas do upstream (0753/9060, 9326, 9434) exigem sessão de admin com MFA; o MCP grava pela cópia do fork, `fn_mia_aviso_de_agendamento_pela_plataforma` (migration `9180`), as três numa transação só, com a trilha `agenda.aviso_whatsapp_configurado`. Ausente não mexe no lembrete nem no resumo, e o aviso novo nasce desligado. A leitura é a seção `avisos_da_equipe` de `plataforma_ver_configuracao` | `implantar_configuracao` |
 
 Falta no MCP (cada item com o motivo):
 
-- o resumo das 7h só nos dias com agendamento (9434, `fn_definir_resumo_do_aviso_de_agendamento`):
-  o MCP de plataforma ainda não configura o aviso de agendamento; o campo entra junto quando
-  ele entrar. Nasce desligado;
 - o módulo conectado (9436 a 9442: pacote, interruptor, consentimento por área, token de uma
   hora, rotas `/api/v1/extensions/*`): superfície nova de autorização, instalada pelo
-  administrador da instalação. Fica fora até alguém decidir se a implantação de um cliente
-  instala módulo.
+  administrador da instalação. Decidido na MIA-605: fica na tela (ver "A fatia configuração da
+  empresa da catraca do MCP").
 
 Nada a configurar pela implantação: a foto do contato no card, "Suas campanhas" por nicho,
 o contador de Tarefas no menu, a lista de horários livres como evidência da conferência de
@@ -1233,25 +1539,25 @@ mudou, e nada liga sozinho: cada campo só grava quando vem no pedido. A prova e
 | O funil de entrada por número (`channel_sessions.entry_pipeline_id` e `entry_stage_id`, 9430): a conversa nova de um número vira negócio no funil e na etapa escolhidos | 1.119 | campo `funil_de_entrada: { funil, etapa? }` em `plataforma_configurar_canal`, funil e etapa pelo nome ou id. Espelho de `PATCH /api/v1/channel-sessions/[id]/entrada` (`lib/implantacao/funil-de-entrada.ts`), com as conferências da rota: funil vivo da organização, etapa aberta (nem ganho nem perdido) desse funil, etapa nula sem funil; a trilha é `channel.entry_pipeline_changed`. `funil: null` volta ao funil padrão. Diferente da rota: etapa sem funil é recusada (a rota zera calada). A seção `canais` de `plataforma_ver_configuracao` devolve `funil_de_entrada` de cada número (`padrao`, `funil`, `etapa`). Muda onde nasce o card NOVO; os que existem não mudam, e a campanha com funil próprio e quem já é cliente seguem a regra deles (`lib/leads/nascimento-do-lead.ts`) | `implantar_configuracao` |
 | A Operação do dia (`settings.operacao_do_dia`): as etiquetas de conversa de cada seção da tela, os pedaços de nome de etapa que contam como proposta e o relatório diário (ligado e hora) | 1.119 | campo `operacao_do_dia: { etiquetas?, etapas_de_proposta?, relatorio? }` em `plataforma_configurar_atendimento`. A régua é a de `PATCH /api/v1/operacao/configuracao`: `configuracaoSchema.strict()`, a leitura com padrão `lerConfiguracao` e a mescla da rota (etiquetas e relatório chave a chave, a lista de etapas substituída); a trilha é `settings.operacao_do_dia_updated` com o antes e o depois. Diferente da rota: pedido igual ao lido (inclusive o padrão) não escreve. A seção `atendimento` devolve `operacao_do_dia`. O relatório fica guardado na tela, para a equipe: não é enviado a ninguém | `implantar_configuracao` |
 | O primeiro nome do cliente no aviso de transferência à equipe (`settings.crm.aviso_transferencia_com_nome`, a ação `definirNomeNaTransferencia`) | 1.119 | campo `aviso_de_transferencia_com_nome` em `plataforma_configurar_atendimento`, pela mescla da ação (o resto de `settings.crm` fica), com a trilha dela (`crm.aviso_nome_na_transferencia_alterado`). Ausente no banco continua DESLIGADO (o aviso padrão leva só o link, por privacidade), e pedir `false` numa empresa que nunca mexeu não grava a chave. A seção `atendimento` devolve `aviso_de_transferencia: { avisar_nas_transferencias, com_o_primeiro_nome_do_cliente }`. ATENÇÃO: a lista da fusão dizia "nome do atendente" e "o texto que o cliente final recebe"; no código é o primeiro nome do CLIENTE, no aviso que vai ao número de avisos da EQUIPE. O cliente final não recebe nada diferente; o que muda é dado pessoal saindo para um WhatsApp fora do sistema, e a descrição do campo manda ligar só a pedido da empresa | `implantar_configuracao` |
+| A meta de vendas por vendedor (`crm_metas.vendedor_id`, 9410) e a meta em valor (`valor_vendido`, em centavos), a tela Configurações › Metas (`definirMetaMensal`) | 1.119 | campo `metas_por_vendedor: [{ vendedor, indicador, alvo, mes? }]` em `plataforma_configurar_empresa` (MIA-442). ESPELHO da ação, que é presa à sessão (`lib/implantacao/metas-por-vendedor.ts`, impressão na cerca dos espelhos): os mesmos tetos (1 milhão de vendas, R$ 20 milhões em centavos), o vendedor membro ativo da empresa, a linha buscada pela chave do índice parcial (mês, indicador, sem funil, vendedor) e atualizada ou inserida, a mesma trilha (`crm_meta.created` ou `crm_meta.updated`, com `alvo_anterior`). Diferente da tela: o vendedor é dito pelo nome completo ou pelo e-mail (nome de duas pessoas é recusado, e quem não está na equipe ou saiu também, com a lista de quem existe); o `indicador` é obrigatório (a unidade do alvo muda entre os dois); `mes` ausente é o mês corrente no fuso da empresa; meta igual à gravada responde `ja_estava` e não escreve; o lote inteiro é conferido antes da primeira escrita. A leitura é a seção `metas` de `plataforma_ver_configuracao`. O upstream não tem meta por agente de IA em `crm_metas` (só empresa, funil e vendedor), então não há o que levar. Não muda nada do que o cliente final vê | `implantar_configuracao` |
 
 Falta no MCP (cada item com o motivo):
 
-- o teto de respostas da IA por conversa agora é **por empresa** (#4590): `por_conversa`,
-  `janela_minutos` e `silenciar_minutos` em `organizations.settings.anti_ban`, pela rota
-  `/api/v1/ai/pacing/teto-de-respostas`. Antes era só variável do worker (ver a 1.116,
-  acima). Fica de fora até a decisão do teto duplo (seção 3 do PR #119): a decisão diz
-  também junto de qual ferramenta o campo entra (a da trava de robô ou a do agente);
-- a meta de vendas em valor e por vendedor (`crm_metas.vendedor_id`, 9410): o MCP grava só
-  a meta do mês da empresa inteira (`meta_do_mes` em `plataforma_configurar_empresa`), e não
-  monta metas por pessoa nem por agente. Entra se o MCP passar a montar metas;
-- o catálogo de serviços (9432): módulo opcional, desligado no fork; entra no MCP só se for
-  ligado (o liga e desliga já passa por `plataforma_definir_modulo_da_empresa`);
+- ~~o teto de respostas da IA por conversa por empresa (#4590)~~: entrou na MIA-602, com
+  `plataforma_configurar_respostas_da_ia` e `plataforma_ver_respostas_da_ia` (seção 3, "A fatia
+  IA da catraca do MCP"). A decisão do teto duplo (seção 3.1 do PR #119: conviver ou encaixar o
+  nosso no dele) continua aberta e não muda com isso: os dois tetos convivem como antes, e a
+  leitura mostra os dois lado a lado;
+- ~~o catálogo de serviços (9432)~~: entrou na MIA-536, com `plataforma_garantir_servicos` e
+  `plataforma_ver_servicos` (seção 3). O módulo é da INSTALAÇÃO (módulo de tabela, ADR-0002), e
+  não por empresa: com ele desligado, as duas ferramentas recusam e dizem o caminho;
 - o modelo do decisor do Jev escolhido na tela (`lib/ai/decisao/`), com aceite novo a cada
   troca: muda quem recebe a mensagem do cliente e o aceite de privacidade, então pede decisão
   do Gabriel antes.
 
 Entrou na MIA-96 (ver a tabela): o funil de entrada por número, a Operação do dia e o primeiro
-nome do cliente no aviso de transferência.
+nome do cliente no aviso de transferência. Entrou na MIA-442: a meta de vendas por vendedor e em
+valor (prova em `tests/unit/mcp-de-implantacao-meta-por-vendedor-e-cor-por-canal.test.ts`).
 
 Nada a configurar pela implantação: o fim do envio no ledger (9407), o propósito da leitura do
 CPF (9423), a religação da conexão presa em "Conectando…" e o texto de `crm_list_pipelines` com
@@ -1301,6 +1607,7 @@ A fusão (MIA-62) entrou sem ferramenta nem campo novo: só o ajuste para nada q
 | O OAuth do MCP (9390): o aplicativo conecta ao `/api/mcp` pelo consentimento do administrador da empresa, com um token `dsk_` marcado `aud:mcp` | 1.117 | duas ferramentas novas: `plataforma_ver_conexoes_do_mcp` (leitura) e `plataforma_revogar_conexao_do_mcp` (operação `revogar_conexao_do_mcp`), descritas em "As conexões de aplicativo ao MCP da empresa", nesta seção. Criar conexão fica de fora: o consentimento é da pessoa | `revogar_conexao_do_mcp` |
 | O prazo do passo do plano de tarefas pode contar de um campo de data do negócio (`prazo`, 9404, #4717) | 1.117 | `plataforma_garantir_planos_de_tarefa` grava o passo com `prazo` no modo de sempre (`dias_a_partir_de_hoje`) e mantém `vence_em_dias`; `plataforma_ver_configuracao` (seção `planos_de_tarefa`) passa a devolver o `prazo`, inclusive o de campo de data feito na tela | `implantar_configuracao` |
 | Os prazos dos fluxos de negócio parado, etapa por etapa (tela Follow-up por etapa) | 1.117 | já alcançava: o prazo é o `trigger_config.dias` do próprio fluxo, o mesmo que `plataforma_garantir_automacao` grava | `implantar_configuracao` |
+| A cor por canal no aviso de mensagem nova da equipe (`settings.notificacoes.cor_por_canal`, a ação `definirCorPorCanal`, #4094) | 1.117 | campo `cor_por_canal_no_aviso` em `plataforma_configurar_atendimento` (MIA-442), pela mescla da ação (o resto de `settings.notificacoes`, como o conteúdo na tela bloqueada, fica), lida pela mesma régua (`corPorCanalLigada`), com a trilha dela (`notificacoes.cor_por_canal_alterada`, com `anterior` e `novo`). Espelho conferido pela impressão da ação. Ausente no banco é LIGADA (o padrão da tela), e pedir `true` numa empresa que nunca mexeu não grava a chave. A seção `atendimento` de `plataforma_ver_configuracao` devolve `aviso_de_mensagem: { cor_por_canal, cores, demais_canais }`: cada canal da paleta da tela com o rótulo e a cor (o token do tema, `var(--color-canal-…)`; desligada, todos no neutro). Só visual, para a equipe; o cliente final não vê nada diferente | `implantar_configuracao` |
 
 Falta no MCP (cada item com o motivo):
 
@@ -1312,9 +1619,9 @@ Falta no MCP (cada item com o motivo):
   sempre): campo novo de uma ferramenta que já existe, fora do recorte da MIA-67;
 - o agente da campanha de entrada (`campaign_entry_agent_id`, 9415) e a troca silenciosa
   do roteador: campos novos de campanha e de roteador, e os dois mudam quem responde ao
-  cliente final (ligados, falam com ele), então pedem decisão antes;
-- a cor por canal no aviso de mensagem (`definirCorPorCanal`): campo novo de
-  notificações, que nasce ligado (é só visual).
+  cliente final (ligados, falam com ele), então pedem decisão antes.
+
+A cor por canal no aviso de mensagem saiu desta lista na MIA-442 (ver a tabela).
 
 Nada a configurar pela implantação: as identidades de rede social do contato (9419) são
 gravadas pela ingestão, e o compromisso cancelado que deixa excluir o contato (9405) é
@@ -1411,7 +1718,7 @@ responder chamado).
 | ferramenta | o que faz | operação | reexecução |
 |---|---|---|---|
 | `plataforma_ver_trilhas` | o catálogo das trilhas (passos, o que cada passo confere, o papel) e o progresso de uma empresa por pessoa: nome, feita ou pausada em qual passo, desde quando; as da empresa com `feita_na_empresa` lida agora; a configuração e a recomendada no Início. Sem conversa nenhuma | leitura | |
-| `plataforma_configurar_trilhas` | `desligar` e `ligar` trilhas, `recomendada` (ou `null` para a régua padrão) e `recomecar_progresso` (`"todas"` ou o e-mail de uma pessoa: útil na demonstração). Recusa recomendar a desligada | `implantar_configuracao` | mesma resposta, sem efeito novo |
+| `plataforma_configurar_trilhas` | `desligar` e `ligar` trilhas, `recomendada` (ou `null` para a régua padrão) e `recomecar_progresso` (`"todas"` ou o e-mail de uma pessoa: útil na demonstração). Recusa recomendar a desligada | `implantar_configuracao` | o mesmo pedido responde `desfecho: "ja_estava"`, sem gravar nem auditar; quando muda ou recomeça algum progresso, `"atualizou"` |
 | `plataforma_ver_onde_os_clientes_travam` | o painel de `/admin/assistente`, de todas as empresas: temas mais perguntados (pelo manual que responderia, e se já há trilha ou guia curto), em que passo cada trilha para (% por passo, a maior queda, perguntas e "Já fiz" que não conferiram por passo), trilhas abandonadas, propostas desfeitas por tipo, perguntas sem resposta (só o texto, mascarado) e a lista de melhorias. Por `periodo_dias` (7, 30, 90) e `segmento`. A demonstração não entra | leitura | |
 | `plataforma_anotar_melhoria_do_produto` | anota ou atualiza uma melhoria (`titulo`, `evidencia`, `situacao`: anotada, em_desenvolvimento, no_ar; `origem`). O título é a chave, sem diferença de maiúscula | `responder_chamados` | o mesmo título atualiza (`igual` quando nada mudou) |
 | `plataforma_ver_assistente` (cresce) | `trilhas`: começadas, feitas, pausadas e abandonadas (pausadas há mais de 7 dias), no total e por trilha | leitura | |
@@ -1455,6 +1762,11 @@ cadastro sem pagamento fica na tela, com a verificação em duas etapas. A prova
 
 O MCP não paga, não gera cobrança, não cadastra cartão, não muda os dados fiscais e não lê o
 cartão (o número nunca é gravado).
+
+Falta no MCP: nada que seja montagem. Conferir o pagamento, pôr o cupom e escolher o plano
+(`cobranca/pagamento-inicial/conferir`, `.../cupom` e `.../plano`) são do cliente, no passo do
+pagamento, e ficam na tela (classe `fica_na_tela` na catraca desde a MIA-665), como as irmãs
+`cartao`, `gerar`, `setup` e `dados-fiscais`. A Time troca o plano por `plataforma_atribuir_plano`.
 
 ### Cupons, parceiros e comissão (.98)
 
@@ -1517,6 +1829,7 @@ relatório para o dono. As ferramentas passam pelo mesmo caminho da tela (`lib/r
 | `plataforma_encerrar_raio_x` | derruba a conexão, para a leitura e a análise e agenda a exclusão das conversas (30 dias). O relatório fica | `gerir_raio_x` |
 | `plataforma_reler_raio_x` | (.105) lê de novo um raio-X pronto cujo WhatsApp segue conectado: o rascunho do período sai e a leitura recomeça, esperando o histórico. Recusa cliente ativo, desconectado, encerrado, em andamento e período com relatório revisado. Antes, ver `aparelho.conversas_agora` no `plataforma_ver_raio_x` (também da .105) | `gerir_raio_x` |
 | `plataforma_precos_do_raio_x` | (.107) vê e define o preço da NOVA ANÁLISE do raio-X por cadastro (avulsa e mensal; a primeira é sempre grátis). Sem `tipo`, só mostra; com `tipo` e `valor_centavos` (500 a 1000000) define, `ativo: false` guarda sem vender, `valor_centavos: null` tira. Sem preço ativo, o pedido na área vira interesse. Não cria cobrança nem muda pedido que já existe. Audita `raio_x.precos_alterados` | `gerir_raio_x` |
+| `plataforma_ajustar_raio_x` | (MIA-546) o que se muda depois de criado, como o detalhe da tela (`PATCH /api/v1/admin/raio-x/[id]`, `acaoAlterar`): `organization_id` liga ou, com `null`, desliga a empresa da MIA; `teto_centavos` (500 a 50000) muda o teto de custo da análise. Manda só o que muda; o mesmo valor responde `ja_estava` sem gravar nem auditar. No cliente ativo (`conversas_da_mia`) a empresa é de onde as conversas são lidas e não muda (a recusa manda encerrar e criar outro; a rota não tem essa trava). Não muda o relatório publicado nem os links do dono. Audita `raio_x.alterado` | `gerir_raio_x` |
 
 A quarta (publicar) existe porque a revisão (decisão 10) e o link do dono não cabem nas três do protótipo: ver é leitura, e
 criar e encerrar são as pontas do ciclo. O nome tem o verbo "publicar", que a cerca do MCP amarra a `colocar_no_ar`; a
@@ -1558,6 +1871,35 @@ Fora, de propósito: conectar o número (é credencial e acesso: só a janela da
 sincronização de novo (não existe por desenho: a Meta aceita cada pedido uma vez só por conexão). A área "coexistência" no
 checklist do `plataforma_ver_implantacao` ainda não entrou (fica para a S5, com o roteiro do teste real).
 
+### Setores de atendimento e grupos de respostas prontas (MIA-535)
+
+Seis rotas que a catraca das rotas (`lib/mcp-plataforma/cobertura-das-rotas.ts`) marcava como lacuna: quem implanta
+um cliente cria e arruma os setores, põe cada atendente nos seus e organiza as respostas prontas em grupos, sem abrir a
+tela. **Uma ferramenta nova** (a lista vai de 139 a 140) e campos novos numa que já existia. Nenhuma operação nova:
+as duas são `implantar_configuracao`. Nenhuma migration e nenhuma rota nova: a escrita é a mesma das rotas, pelo
+cliente de serviço e com o filtro de organização à mão, com as mesmas auditorias (`attendant.sector_*`,
+`template_group.*`) e `via: "mcp_plataforma"`. Prova em `tests/unit/mcp-de-implantacao-setores-e-grupos.test.ts`.
+
+| rota | ferramenta | o que muda |
+|---|---|---|
+| `attendants/sectors` (POST), `attendants/sectors/[id]` (PATCH, DELETE) | `plataforma_garantir_setores` | `setores`: cria e ajusta pelo NOME (sem diferenciar caixa nem acento), com `novo_nome`, `descricao`, `cor` (`#rrggbb`) e o horário (`fuso` e `janelas`, a lista inteira; `[]` é 24 horas), conferidos por `sectorCreateSchema` e `sectorPatchSchema`. `apagar` só com `confirmar_apagar: true`: sem ela, a recusa diz quantas pessoas cada setor soltaria; setor que já não existe volta `nao_existia` |
+| `attendants/sector/[user_id]` (PUT) | `plataforma_garantir_setores` | `atendentes`: a lista INTEIRA de setores de cada pessoa da equipe (pelo e-mail), que substitui a dela; insere antes de apagar, como a rota, para a pessoa nunca ficar sem fila no meio. O setor pode ser um criado na mesma chamada. Papel `viewer` entra, com aviso de que não conta na fila |
+| `message-template-groups` (POST), `message-template-groups/[id]` (PATCH, DELETE) | `plataforma_garantir_respostas_prontas` | `respostas[].grupo` liga a resposta ao grupo pelo nome (o grupo que não existe nasce no fim, como na rota; `null` tira do grupo); `grupos` cria e renomeia (`novo_nome`); `apagar_grupos` só com `confirmar_apagar_grupos: true`, e as respostas do grupo voltam para a lista sem grupo |
+| `message-template-groups/[id]/ordem` (PUT) | `plataforma_garantir_respostas_prontas` | `na_ordem: true` põe os grupos na ordem de `grupos` (os da lista primeiro, os outros depois, na ordem em que estavam), renumerando com a conta da rota (`ordemDaRenumeracao`); grupo que já está no lugar não é escrito |
+
+Repetir qualquer pedido responde `ja_estava` e não escreve. Toda recusa vem antes de gravar e diz o que mandar (o setor
+ou o grupo que não existe, com a lista dos que existem; a pessoa fora da equipe, com a equipe; criar e apagar o mesmo
+nome na mesma chamada). Os setores são módulo opcional (`setores`, desligado por padrão): desligado na instalação, a
+recusa manda a quem opera a plataforma (/admin/sistema); desligado só na empresa, aponta
+`plataforma_definir_modulo_da_empresa`. As duas funcionam na empresa de demonstração: são configuração e não falam
+com ninguém de fora. A leitura é `plataforma_ver_configuracao`: seção `equipe` (`setores_em_detalhe`, com
+`modulo_ligado`) e seção `mensagens` (`grupo` de cada resposta e `grupos_de_respostas` na ordem da tela, com quantas
+respostas cada um tem).
+
+Falta no MCP: nada destas seis rotas. Continuam fora, por decisão já registrada na catraca: a fila de UMA conversa
+(`conversations/[id]/sector`, dia a dia do Inbox) e mudar de lugar uma resposta pronta que já existe
+(`message-templates/[id]/ordem`, fica na tela).
+
 ### O que chegou do upstream 1.85 (.83)
 
 Mesma regra, na fusão da v1.85. A prova de cada linha está em
@@ -1592,6 +1934,256 @@ gerente, na tela). Também o modo "o Jev escolhe o agente sozinho" do roteador
 como as tarefas do Jev) e as camadas de segurança que custam IA por mensagem
 (promessa semântica e tentativa de burlar o agente): é custo na conta da plataforma,
 e fica com quem opera, na tela de Segurança do agente.
+
+### Duplicar agente, corrigir memória, ajustar raio-X e dar baixa em incidente (MIA-546)
+
+As quatro rotas que a catraca (`lib/mcp-plataforma/cobertura-das-rotas.ts`) marcava como "lacuna" na dívida 25,
+agora com classe `ferramenta`. Duas viraram CAMPO de uma ferramenta que já existia e duas são ferramentas novas
+(a lista vai de 139 a 141). A prova está em `tests/unit/mcp-de-implantacao-duplicar-memoria-raio-x-incidente.test.ts`:
+o que foi gravado, a reexecução que não escreve, a recusa que ensina sem gravar, o filtro pela empresa e a empresa
+de demonstração.
+
+| rota | no MCP | operação |
+|---|---|---|
+| `ai/agents/[id]/duplicate` (POST) | `copiar_de` em `plataforma_garantir_agente` | `implantar_configuracao` |
+| `ai/memory/entries/[id]` (PATCH) | `ajustar_anotacoes` em `plataforma_gravar_memoria`; ids e validade em `plataforma_ver_configuracao` (`memoria`) | `implantar_configuracao` |
+| `admin/raio-x/[id]` (PATCH; o GET já era `plataforma_ver_raio_x`) | `plataforma_ajustar_raio_x` | `gerir_raio_x` |
+| `admin/incidents/[id]/resolve` (POST) | `plataforma_resolver_incidente`; a leitura em `plataforma_ver_saude` (`incidentes_abertos`) | `resolver_incidentes` (nova) |
+
+O que muda em relação à tela, porque o MCP chega sem ela na frente:
+
+- **Duplicar é pelo nome de destino.** A rota cria "X (cópia)", "X (cópia 2)"… a cada chamada; pelo MCP a chamada
+  repetida acharia dois agentes iguais. `duplicateAgentWithVersion` ganhou o `nome` opcional (sem ele, o de antes).
+  A cópia nasce primeiro e o resto do pedido é aplicado depois: se o resto for recusado (um funil que não existe,
+  por exemplo), a cópia fica e a próxima chamada a acha pelo nome e aplica o que faltou.
+- **A anotação proposta não é tocada** (o aprendizado esperando aprovação em IA › Evolução): reativar pelo MCP
+  pularia a aprovação. E reativar um título que já está ativo em outra é recusado, porque o título é a chave de
+  `anotacoes`.
+- **A empresa do raio-X do cliente ativo não muda**: ali ela é de onde as conversas são lidas
+  (`lib/raio-x/mensagens-da-conta.ts`). A rota ainda aceita a troca: vale uma tarefa própria para a tela ter a mesma trava.
+- **A empresa do incidente filtra a baixa**, e a baixa repetida é `ja_estava` em vez de 409.
+
+Falta no MCP: nada destas quatro rotas. O corpo de uma anotação continua sem edição no lugar (a tela também não
+edita; corpo novo é `anotacoes` com o mesmo título). Reconhecer um incidente (`acknowledged`) não tem rota de
+escrita e segue fora. Nenhuma área nova no checklist `plataforma_ver_implantacao`: nenhuma das quatro trava o
+`pode_atender`.
+
+### A agenda da empresa: prazos, endereços e dias fora da rotina (MIA-607)
+
+A catraca das rotas (`lib/mcp-plataforma/cobertura-das-rotas.ts`) congelou em 01/12 as 25 rotas de
+escrita `agenda/*` sem classe. A MIA-607 deu classe a todas e fez ferramenta do que a implantação
+precisava e só saía pela tela. As duas novas são de montagem (`implantar_configuracao`) e espelhos de
+rotas finas do upstream, em `lib/implantacao/agenda-da-empresa.ts`, com a impressão de cada rota em
+`tests/unit/mcp-de-implantacao-espelhos.test.ts`:
+
+- `plataforma_garantir_enderecos_da_agenda`: os endereços salvos.
+- `plataforma_garantir_dias_fora_da_rotina`: o feriado da empresa (`toda_a_equipe: true`), a folga de
+  uma pessoa e o sábado excepcional (`abre: true`). É o "bloquear o dia na Agenda" que a 1.123 pedia.
+
+A leitura é a seção `agenda` de `plataforma_ver_configuracao`: `prazos` (o que vale, gravado ou
+padrão), `enderecos_salvos` e `dias_fora_da_rotina` (de hoje em diante, a pessoa pelo e-mail, horas em
+"HH:MM"). Os prazos só se LEEM pelo MCP: a gravação continua na tela (veja "Falta no MCP", abaixo).
+
+A classe das outras 23 rotas `agenda/*`:
+
+| rota | classe |
+|---|---|
+| `agenda/tipos` | ferramenta: `plataforma_garantir_tipos_de_agendamento` |
+| `agenda/lista-de-espera` | ferramenta: `plataforma_configurar_lista_de_espera` (o PATCH; o POST, que inscreve um contato com o aceite dele, é dia a dia) |
+| `agenda/aviso` | ferramenta: `plataforma_configurar_avisos_da_equipe` (MIA-469) |
+| `agenda/agendamentos`, `agenda/lista-de-espera/[id]` | dia a dia: marcar, remarcar, cancelar, a resposta à oferta da vaga |
+| `agenda/agendamentos/[id]/google/*` (cinco) e `.../microsoft/resolver` | dia a dia: a sincronia de UM compromisso, decidida por quem o atende |
+| `agenda/google/*` e `agenda/microsoft/*` (calendários, atualizar, desconectar, notificações) | credencial: a conta de cada pessoa, e a entrada da Graph provada pelo segredo da assinatura |
+| `agenda/configuracao` | fica na tela: a gravação exige sessão com MFA (`fn_agenda_settings`). MIA-610 |
+| `agenda/aviso/teste` | fica na tela: manda WhatsApp de verdade |
+| `agenda/servicos`, `agenda/servicos/atualizar` | fica na tela: a programação do serviço (a porta confere gerente membro ou token da empresa; o lugar é o módulo `reservas_de_lugar`, desligado) |
+| `agenda/tipos/reativar` | fica na tela: desativar e reativar têm rota e trilha próprias |
+
+Falta no MCP (cada item com o motivo):
+
+- os PRAZOS da agenda (confirmação, proteção, validade do pedido): a gravação exige sessão com MFA
+  (`fn_agenda_settings`), e o token de plataforma não tem sessão. Uma ferramenta gravaria
+  `settings.agenda` pelo servidor, pulando essa trava; isso pede decisão do Gabriel e, se vier, entra
+  num PR próprio (MIA-610). Os padrões valem até alguém mexer na tela, e a leitura mostra o que vale;
+- ficam de fora também, com a classe acima, a conta Google ou Microsoft de cada pessoa, o teste do
+  aviso, a programação do serviço e reativar tipo.
+
+### A catraca do e-mail marketing (MIA-609)
+
+A catraca das rotas congelou em 01/12 as 19 rotas de escrita `email-marketing/*` sem classe, mais as duas
+de campanha de WhatsApp que a MIA-547 deixou em "pede decisão". A MIA-609 deu classe às 21. Quase tudo
+o que é montagem já tinha ferramenta desde a .89; o que faltava eram as versões do texto de
+consentimento, que ganharam `plataforma_garantir_textos_de_consentimento` (na tabela de "O disparo de
+e-mail marketing", acima). A rota `email-marketing/textos` passou a gravar pela mesma
+`salvarVersaoDoTexto`, sem mudar o que responde.
+
+| rota | classe |
+|---|---|
+| `email-marketing/configuracao`, `email-marketing/remetentes` | ferramenta: `plataforma_configurar_email_marketing` |
+| `email-marketing/dominio` | ferramenta: `plataforma_verificar_dominio_de_email` (a chave da Amazon é do servidor e fica fora) |
+| `email-marketing/segmentos` | ferramenta: `plataforma_garantir_segmentos` |
+| `email-marketing/textos` | ferramenta: `plataforma_garantir_textos_de_consentimento` (MIA-609) |
+| `email-marketing/supressao/importar` | ferramenta: `plataforma_importar_supressao` |
+| `email-marketing/consentimentos/importar` | ferramenta: `plataforma_importar_consentimentos` (operação própria, `importar_consentimentos`) |
+| `email-marketing/campanhas`, `.../campanhas/[id]`, `.../[id]/conferencia`, `.../[id]/teste` | ferramenta: `plataforma_criar_campanha_de_email` (só o RASCUNHO, a conferência e o teste só para a equipe, desde a .89) |
+| `email-marketing/campanhas/[id]/confirmar`, `.../[id]/controle` | dia a dia: o disparo e pausar, retomar e cancelar são de uma pessoa da empresa. O MCP nunca dispara |
+| `email-marketing/campanhas/[id]/acoes` | dia a dia: segmento, tarefa ou negócio para quem clicou numa campanha enviada |
+| `email-marketing/imagens` | dia a dia: o arquivo da imagem de um bloco de campanha (o bloco do MCP leva o endereço) |
+| `email-marketing/publico` | dia a dia: a contagem ao montar a campanha, com nomes de contato; a contagem sem nomes vem na conferência da ferramenta |
+| `email-marketing/supressao` | dia a dia: o pedido de uma pessoa para não receber mais, registrado por quem atende |
+| `email-marketing/remetentes/[id]`, `email-marketing/segmentos/[id]` | fica na tela: arquivar; a implantação cria e ajusta, não desfaz |
+| `campaigns/[id]/[acao]` | dia a dia: preparar, iniciar, agendar, pausar, retomar, cancelar, duplicar e testar a campanha de WhatsApp |
+| `campaign-suppressions/[id]` | fica na tela: tirar um número da lista de exclusão; quem pediu para sair não volta pelo MCP |
+
+Falta no MCP: nada do e-mail marketing que seja montagem. Ficam de fora, com a classe acima, o envio
+(confirmar, pausar, retomar, cancelar), o que se faz com quem clicou, a imagem do bloco, a supressão à
+mão e arquivar remetente ou segmento.
+
+### A catraca do financeiro e dos honorários (MIA-613)
+
+A catraca das rotas congelou em 01/12 as 13 rotas de escrita da comanda, dos lançamentos, da
+fidelidade e dos honorários sem classe. A MIA-613 leu cada uma e deu `dia_a_dia` às 13: todas mexem no
+dinheiro ou no ponto do cliente, de uma pessoa da empresa (as funções do banco que finalizam, estornam e
+pagam parcela recusam sem a sessão dela). Nenhuma é configuração de implantação, então não houve
+ferramenta nova. O que a implantação monta no financeiro já é ferramenta desde a MIA-539 (contas,
+formas de pagamento e plano de contas, `plataforma_garantir_catalogo_financeiro`).
+
+| rota | classe |
+|---|---|
+| `financeiro/comandas`, `.../comandas/[id]`, `.../[id]/itens`, `.../[id]/itens/[itemId]` | dia a dia: abrir a comanda, dar desconto, cancelar, pôr e tirar item, no balcão |
+| `financeiro/comandas/[id]/finalizar` | dia a dia: lança a entrada, gera comissão e ponto e conclui o agendamento |
+| `financeiro/comandas/[id]/estornar` | dia a dia: desfazer dinheiro que já entrou, com papel de gestor |
+| `financeiro/comandas/faturar-lote` | dia a dia: transformar em dinheiro os atendimentos sem comanda |
+| `financeiro/lancamentos`, `financeiro/lancamentos/[id]` | dia a dia: lançar à mão, marcar como pago, apagar pendente |
+| `financeiro/fidelidade` | dia a dia: dar ou resgatar pontos de um cliente. Não há regra de programa para configurar: o ponto da comanda vem de cada finalização |
+| `honorarios/contratos`, `honorarios/contratos/[id]/parcelas` | dia a dia: o contrato de um caso e o calendário de pagamento dele |
+| `honorarios/parcelas/[id]/pagar` | dia a dia: a parcela paga cria a entrada no caixa |
+
+A cerca `tests/unit/mcp-nao-mexe-no-dinheiro-do-cliente.test.ts` segura a decisão: nenhum arquivo de
+`lib/mcp-plataforma` chama `fn_finalizar_comanda`, `fn_estornar_comanda` ou
+`fn_honorarios_parcela_pagar`, nem escreve em `financial_entries`, `loyalty_ledger`, `sales`,
+`sale_items` ou nas tabelas dos honorários, e nenhuma ferramenta tem nome de comanda, estorno,
+faturamento, parcela, fidelidade ou honorário.
+
+Falta no MCP: nada do financeiro que seja montagem. Ficam de fora, com a classe acima, abrir,
+finalizar, estornar e faturar comanda, lançar e pagar, dar ponto e os contratos e parcelas de
+honorários.
+
+### As que tinham regra escrita (MIA-665)
+
+Na .127 sobravam 60 rotas em `AINDA_SEM_CLASSE`, e o #270 (MIA-642) tira as 2 do cadastro
+incorporado. Das 58, 27 diziam "pede decisão", mas a decisão já estava escrita: neste documento, no
+[`pagamento-no-inicio.md`](pagamento-no-inicio.md) ou numa irmã já classificada. A MIA-665 deu a
+classe a elas, com a fonte no motivo (item D3 do documento da dívida técnica, dívida 25). Nenhuma
+ferramenta nova.
+
+| rota | classe |
+|---|---|
+| `broadcasts/[id]/disparar` | dia a dia: disparar e agendar são de uma pessoa da empresa, na tela; o MCP monta o rascunho e nunca dispara nem cobra (MIA-552). A irmã `campaigns/[id]/[acao]` já é dia a dia |
+| `automation-rules/runs/[runId]/disparar`, `.../resend` | dia a dia: o botão do aviso na Central (as ações que a automação segurou no modo assistido) e a repetição do webhook de um run. Operação, não configuração; a regra é `plataforma_garantir_automacao` |
+| `mensagens-agendadas`, `mensagens-agendadas/[id]` | dia a dia: mandar mensagem numa conversa, o exemplo do próprio tipo `dia_a_dia` |
+| `leads/bulk` | dia a dia: mover, atribuir, etiquetar e apagar cards em lote (o exemplo do tipo é "mover card") |
+| `contacts/merge`, `empresas/mesclar` | dia a dia: a irmã `contacts/[id]/mesma-pessoa` já é dia a dia |
+| `carteira/compras`, `carteira/compras/[id]/conferir` | fica na tela: comprar créditos gera o Pix, e o MCP nunca dispara nem cobra (MIA-552) nem gera cobrança ("O pagamento no início") |
+| `cobranca/assinatura/sincronizar` | fica na tela: o "Já paguei" do cliente. As irmãs `cobranca/assinatura/cancelar` e `.../gerenciar` já ficam na tela |
+| `cobranca/pagamento-inicial/conferir`, `.../cupom`, `.../plano` | fica na tela: pagar é sempre do cliente (`pagamento-no-inicio.md`, seção 8), como as irmãs `cartao`, `gerar`, `setup` e `dados-fiscais`. O MCP não põe nem troca o cupom de um cliente ("Cupons, parceiros e comissão"); a Time troca o plano por `plataforma_atribuir_plano` |
+| `lgpd/anonymize`, `lgpd/requests/[id]/approve`, `.../art12` | fica na tela: ato sobre o titular, irreversível ou com prazo legal. O MCP não anonimiza parceiro, e a cópia LGPD dos dados de cobrança fica fora do MCP, de propósito |
+| `relatorios/exportar`, `relatorios/lista` | fica na tela: devolvem linha a linha, com nome e telefone de cliente, como `external-db/connections/[id]/recipes/preview` (MIA-616). O relatório em si é `plataforma_garantir_relatorios` e `plataforma_ver_relatorios` |
+| `marca/logo` | fica na tela: arquivo binário, como `broadcasts/midia` (MIA-552 e MIA-616) |
+| `modulos/instalar` | fica na tela: mesmo contrato e mesma guarda (`requireExtensionPlatform`) de `extensions/install`, que já fica na tela; nenhuma implantação instala módulo |
+| `system/update` | fica na tela: o clique do dono para atualizar a instalação. Na MIA, a versão sai pela implantação da noite (`mia-implantacao`) |
+| `system/agent`, `system/relogio/tick` | infraestrutura (`PREFIXOS_DE_INFRAESTRUTURA`): rota de máquina (o agente do host, e o relógio com `INTERNAL_SECRET`), como cron e webhook. Cada uma pelo prefixo exato, para não abrir `system/update` |
+| `tenants/provision` | credencial: um sistema de fora cria a organização e recebe a chave `dsk_`, e chave é credencial |
+| `admin/tenants/[id]/impersonate`, `admin/impersonate/end` | credencial: o acompanhamento é acesso à conta do cliente por uma pessoa da Time, com a verificação em duas etapas, e o MCP tem token próprio |
+
+Ficaram em `AINDA_SEM_CLASSE` as 26 que pediam decisão de verdade (dinheiro, suspensão ou acesso da
+plataforma, ou mudam o envio) e as 5 que esperam PR ou tarefa (`channel-sessions/[id]/negocio-da-conversa`
+no #202, `tabelas-de-valores` e `.../[id]/importar` no #209, `leads-da-meta` e `.../formularios` na
+MIA-481), cada uma com o mesmo comentário de antes. Das 26, 25 ganharam classe na MIA-692 (seção
+"As 25 decididas pelo Diretor (MIA-692)", abaixo); `channel-sessions/[id]/ai-access` espera o Gabriel.
+
+A prova está em `tests/unit/mcp-cobertura-das-rotas-com-regra-escrita.test.ts`.
+
+Falta no MCP: nada destas 27 que seja montagem.
+
+### As 13 que sobravam sem decisão (MIA-616)
+
+Depois da MIA-613, sobravam em `AINDA_SEM_CLASSE` 13 rotas que não pediam decisão de ninguém nem
+esperavam outro PR. Três delas chegaram classificadas pela .126 e ficam com a classe que receberam lá
+(tabelas da MIA-602 e da MIA-605, acima): `ai/knowledge/busca` é dia a dia e `ai/voz/preview` fica na
+tela (#258, fatia IA); `settings/sons` fica na tela (#259, configuração). A MIA-616 leu as outras 10 e
+deu a classe. Nenhuma ferramenta nova: 8 ficam na tela, com o motivo, e as duas das cadências ficam
+`pendente` da MIA-20.
+
+| rota | classe |
+|---|---|
+| `external-db/connections/[id]/recipes/preview` | fica na tela: roda a consulta no banco do cliente, com a credencial dele, e devolve linhas. Linha do banco do cliente não passa pelo MCP de plataforma |
+| `relatorios/valores` | fica na tela: só lê os valores de um filtro do editor de relatórios. O relatório é `plataforma_garantir_relatorios` |
+| `metrics/atrito` | fica na tela: o PATCH troca a régua do abandono do Índice de Atrito (padrão 72 h) e muda a leitura de todos os períodos. É decisão do gestor, e a implantação não precisa mexer |
+| `contacts/import/agenda` | fica na tela: lê a agenda do celular pareado por QR Code, em passadas com cursor, e depende da opção do acervo no número. A base da implantação entra por `plataforma_importar_contatos` e `plataforma_importar_planilha` |
+| `broadcasts/midia`, `products/[id]/ai-presentation/audio` | fica na tela: arquivo binário de até 16 MB, que não cabe no JSON do MCP (MIA-552) |
+| `phone-numbers`, `phone-numbers/[id]` | fica na tela: sem fiação no fork (docs/FORK-MIA.md, "A voz precisa de fiação") |
+| `cadencias`, `cadencias/configuracao` | `pendente` da MIA-20: as cadências de e-mail encostam no e-mail marketing e na marca travada, e esperam a decisão do Gabriel. `cadencias/[id]` e `cadencias/[id]/inscricoes` ganharam classe na MIA-692 (seção "As 25 decididas pelo Diretor (MIA-692)", abaixo) |
+
+`contacts/import/agenda` não é passo da implantação de um cliente novo: a agenda do celular é
+importação feita pela pessoa, com o número dela (o mesmo vale para `settings/sons`, que tem o bipe do
+produto como padrão). Por isso não houve tarefa nova de ferramenta.
+
+A prova está em `tests/unit/mcp-cobertura-das-rotas-sem-decisao.test.ts`.
+
+Falta no MCP: nada destas 10 que seja montagem. As cadências entram quando a MIA-20 decidir.
+
+### As duas do cadastro incorporado (MIA-642)
+
+`admin/cadastro-incorporado` e `admin/cadastro-incorporado/numeros` estavam em `AINDA_SEM_CLASSE`
+esperando a MIA-402, que fechou em 02/12. As duas viram `credencial`: o POST da primeira amarra uma
+conta da Meta que chegou pelo cadastro incorporado a um cliente e cria o canal oficial (o PUT grava o
+link do login da Meta), e a `/numeros` só pergunta à Meta os números daquela conta para escolher qual
+amarrar. É conectar número, que fica de fora (seção 4). A amarração continua em Admin › Cadastro
+incorporado até a MIA-481 tirar a tela do caminho. Nenhuma ferramenta nova. A prova está em
+`tests/unit/mcp-cobertura-cadastro-incorporado.test.ts`.
+
+### As 25 decididas pelo Diretor (MIA-692)
+
+Das 26 rotas que pediam decisão de verdade, o pacote da MIA-687 (documento da dívida técnica, "Pacote
+de decisão: as 26 rotas da catraca do MCP", dívida 25) separou as 25 em que a classe deixa o MCP longe
+de dinheiro, suspensão, acesso da plataforma e envio. O Diretor de Desenvolvimento decidiu todas com
+a classe do pacote, e a MIA-692 as tirou de `AINDA_SEM_CLASSE`, com a fonte no motivo. Nada muda para
+o cliente nem para a Time: a tela continua fazendo o que faz hoje, e a catraca só para de dizer "pede
+decisão". Nenhuma ferramenta nova: 20 ficam na tela, 3 são credencial, 1 é dia a dia e 1 espera a
+MIA-20.
+
+| rota | classe |
+|---|---|
+| `admin/ai-saldo`, `admin/ai-saldo/[id]` | fica na tela: o lançamento do saldo de IA (saldo lido na conta do provedor, recarga paga, cotação do dólar) vem de quem olhou a conta ou pagou, e o MCP não tem essa fonte. Escrita de dono com MFA, como a irmã `admin/modelo-de-ia`; apagar é o par |
+| `admin/cobranca/comissao` | fica na tela: a alíquota e o calendário do repasse valem para todo parceiro, e o MCP não manda dinheiro ("Cupons, parceiros e comissão"); como `admin/planos-mia/[id]/setup` |
+| `admin/cobranca/nota-fiscal` | fica na tela: o serviço municipal e os impostos da nota que a Time emite; um valor errado sai em toda assinatura na rodada seguinte ([`pagamento-no-inicio.md`](pagamento-no-inicio.md), decisão 8; "O pagamento no início": o MCP não muda dados fiscais) |
+| `admin/cobranca/regua` | fica na tela: quantos dias de atraso até suspender é a régua de todos os clientes, escrita de dono com MFA. O caso de um cliente já sai por `plataforma_ajustar_cobranca` (dar prazo, isentar) |
+| `admin/fila-morta` | fica na tela: devolver jobs à fila faz o agente responder agora mensagens de horas atrás, em várias empresas; o MCP de plataforma não envia mensagem (seção 4) |
+| `admin/numero-de-avisos`, `.../origem` | fica na tela: o número que avisa todos os clientes e por qual número sai o aviso de um cliente, na mesma tela e lista das irmãs `.../grupo` e `.../report` (seção 4) |
+| `admin/platform-admins` | credencial: quem é admin da plataforma é acesso, e a rota nem escreve (POST, PATCH e DELETE respondem 405, T-04: só por SQL) |
+| `admin/repasses/extratos` | fica na tela: reenvia por e-mail o extrato a todos os parceiros do mês, mensagem para fora que o fechamento já manda sozinho; como `admin/repasses/[id]/anexo` |
+| `admin/tenants/[id]/suspend`, `.../reactivate` | fica na tela: a suspensão administrativa derruba, numa transação, os jobs pendentes e as mensagens na fila do cliente. Ato de pessoa da Time com MFA, como `admin/tenants/[id]/delete` (fora do MCP desde a .76). A suspensão por cobrança não sai por aqui (409) e já tem saída por `plataforma_ajustar_cobranca` |
+| `admin/tenants/[id]/agencia` | fica na tela: dá a uma organização o poder de criar e abrir outras, acesso de pessoa da Time com MFA. O módulo `agencias` está desligado |
+| `agencia/clientes` | fica na tela: é a agência, pela sessão dela, criando o cliente dela; a Time cria cliente por `plataforma_criar_cliente` |
+| `agencia/clientes/[id]/abrir`, `agencia/sessao/encerrar` | credencial: a agência entra na conta do cliente e sai dela, acesso à conta como `admin/tenants/[id]/impersonate` e `admin/impersonate/end` (MIA-665) |
+| `cadencias/[id]` | `pendente` da MIA-20: editar e apagar a cadência têm a mesma espera de `cadencias` e `cadencias/configuracao` (MIA-616) |
+| `cadencias/[id]/inscricoes` | dia a dia: pôr um negócio na cadência é o vendedor decidindo que o lead entra (papel `agent`); a irmã `.../inscricoes/[inscricaoId]` (tirar) já é dia a dia |
+| `channel-sessions/[id]/groups` | fica na tela: qual grupo do número entra na Inbox e onde a IA responde; um id errado põe a IA falando no grupo errado (o motivo de `admin/numero-de-avisos/grupo`, seção 4) |
+| `channel-sessions/[id]/historico` | fica na tela: a importação pode criar fichas em volume e a análise gasta IA da plataforma contra o teto do mês, com a prévia do custo na tela. Guardar o histórico já é `plataforma_configurar_canal` (`guardar_historico`), e o andamento é `plataforma_ver_sincronizacao_do_app` |
+| `channels/templates/[id]` | fica na tela: editar modelo aprovado o devolve à análise da Meta e ele para de disparar; apagar tira de uso. A implantação monta, desfazer é de uma pessoa (seção 4). Criar já é `plataforma_submeter_modelo_whatsapp` |
+| `channels/partner/templates`, `channels/graph-partner/templates` | fica na tela: modelos no provedor intermediado e no canal parceiro, onde não há número da produção; a imagem do cabeçalho (`channels/partner/templates/media`) já fica na tela. Volta se um cliente usar, com o submeter ganhando o adaptador |
+| `products/feed` | fica na tela: escreve o preço que a IA responde; o módulo `catalogo_por_feed` está desligado e entra se for ligado, com a régua feed contra `plataforma_garantir_produtos` em aberto ("O que chegou do upstream 1.108 a 1.116") |
+| `voice/opt-in` | fica na tela: ligar a voz é a empresa aceitar o risco de bloqueio da conta do WhatsApp, consentimento dado por um gerente dela; a rota usa o cliente da sessão de propósito, para o RLS segurar papel e empresa |
+
+A 26ª, `channel-sessions/[id]/ai-access`, segue em `AINDA_SEM_CLASSE`: abrir a IA do número para
+todos muda o envio, e o pacote a leva ao Gabriel recomendando ferramenta (`acesso_da_ia` em
+`plataforma_configurar_canal`). Com ela, sobram 6 na lista: `ai-access` e as 5 que esperam PR ou
+tarefa.
+
+A prova está em `tests/unit/mcp-cobertura-das-rotas-decididas.test.ts`.
+
+Falta no MCP: nada destas 25 que seja montagem. `ai-access` entra se o Gabriel aprovar.
 
 ---
 
@@ -1629,8 +2221,8 @@ O checklist (`plataforma_ver_implantacao`) lista cada item abaixo em
 | Enviar arquivo (PDF, planilha) ou site como conhecimento | IA › Conhecimento · `/app/ai/knowledge/sources` | upload não cabe numa chamada de ferramenta; por aqui entra o que é texto |
 | Modelo oficial com cabeçalho de imagem, vídeo ou documento | Configurações › Modelos · `/app/settings/templates` | a amostra de mídia é enviada por upload |
 | Segredo de webhook numa automação | Automações · `/app/webhooks` | segredo é credencial |
-| Aviso de caso (o número da equipe que recebe o caso que a IA abre) e, desde a v1.86, responder ao caso por esse WhatsApp | Configurações › Atendimento · aviso de caso | a porta do upstream exige uma pessoa admin com verificação em duas etapas; o número vira INTERNO (o que chega dele deixa de virar contato, e se ele já é cliente a tela pergunta); responder por ele retoma a IA com o cliente |
-| Grupo de WhatsApp que recebe os avisos de passagem para humano | Admin › Número de avisos · `/admin` | o grupo é escolhido de uma lista; um id errado manda nome e resumo de lead para o lugar errado |
+| Remover o destinatário do aviso de caso e mandar o aviso de TESTE (o aviso em si e o de agendamento entram por `plataforma_configurar_avisos_da_equipe` desde a MIA-469) | Casos › Avisos · `/app/ai/cases/avisos` | remover devolve o número ao Inbox na hora; o teste manda WhatsApp, e o MCP de plataforma não envia mensagem |
+| Grupo de WhatsApp que recebe os avisos de passagem para humano, e (desde a MIA-562, na mesma conta) o grupo INTERNO da plataforma que recebe crédito de IA acabando, número caído e resumo do dia | Admin › Número de avisos · `/admin` | o grupo é escolhido de uma lista; um id errado manda nome e resumo de lead (ou, no interno, saldo, cliente com número caído e resumo do dia da plataforma) para o lugar errado |
 | Apagar ou arquivar agente, funil e material | a tela de cada um | a implantação monta; desfazer é decisão de uma pessoa |
 
 Também ficaram de fora, por desenho:
@@ -1690,7 +2282,10 @@ Também ficaram de fora, por desenho:
   `fn_mia_distribuicao_do_numero_pela_plataforma`), pelo mesmo motivo e no mesmo
   molde: a porta das regras por número (`fn_set_channel_routing`, 0663) exige
   sessão de gerente membro com MFA; a cópia leva o token como ator, e a cerca guarda
-  a impressão da função do upstream. O resto cabe nas tabelas que existem. Desde
+  a impressão da função do upstream. E a `9180` (MIA-469,
+  `fn_mia_aviso_de_caso_pela_plataforma` e `fn_mia_aviso_de_agendamento_pela_plataforma`),
+  no mesmo molde: as portas do aviso de caso e do aviso de agendamento (com o lembrete e
+  o resumo das 7h) exigem sessão de admin com MFA, e a cerca guarda a impressão das quatro. O resto cabe nas tabelas que existem. Desde
   a .72 as de conversões da Meta gravam na régua do UPSTREAM
   (`meta_ads_conversion_rules`, 0524), pela gravação da tela dele, e a volta dos
   leads de formulário na chave da 9017
@@ -1764,8 +2359,12 @@ Testes:
 | `tests/unit/link-do-dono-teto-e-resposta-neutra.test.ts` | o teto do link do dono é por IP, não por link (MIA-361): passado o teto, token bom, ruim, vencido e revogado recebem a mesma resposta sem ir ao banco; vencido, revogado, inexistente, de outra linha e de empresa parada dão o mesmo 404 pelo `resolverLink` de verdade; o contador não barra; a prévia não conta; cada troca de período conta |
 | `tests/invariants/desempenho-por-atendente-isola-a-empresa.test.ts` | `fn_attendant_metrics` sem RLS (o caminho do token): a Ana Exemplo em duas empresas, e a conta de uma não traz nada da outra em nenhuma das seis leituras; a janela meia-aberta `[de, até)` (MIA-361) |
 | `tests/unit/periodo-do-desempenho-e-da-evolucao.test.ts` | o período que a tela diz é o que a conta usa (MIA-361): Desempenho pede `[agora − 30 dias, agora)` na organização da sessão; na Evolução da IA, os dias dos campos são os dias que a rota lê e devolve, e o padrão da rota é o da página |
+| `tests/invariants/avisos-da-equipe-pela-plataforma.test.ts` | (MIA-469) as duas funções da 9180 no Postgres de verdade: o controle negativo (as portas do upstream recusam o ator da plataforma), o autor das colunas, a chave `whatsapp` ausente que não mexe, as recusas copiadas, o resumo e o lembrete na mesma gravação com o `null` que não mexe, as recusas do ator e que só o `service_role` executa |
+| `tests/unit/mcp-de-implantacao-avisos-da-equipe.test.ts` | (MIA-469) `plataforma_configurar_avisos_da_equipe` e a seção `avisos_da_equipe`: o que grava, a reexecução, sem o campo nada muda (nasce desligado), a pergunta do número de cliente, a marca que não regrava a configuração, a trava da demonstração, as trilhas da tela e o telefone só com o final |
+| `tests/unit/mcp-de-implantacao-cold-call.test.ts` | (MIA-562) `plataforma_garantir_cold_call` e `cold_call` em `plataforma_ver_funis`: o funil com as etapas e os motivos da régua, o roteiro do pedido gravado como veio, a reexecução sem escrita (funil e roteiro), o resto do `settings` preservado, o arquivado e o nome em uso, o filtro por empresa, as duas recusas do módulo, a trava da demonstração |
 | `tests/invariants/dono-do-contato-pela-plataforma.test.ts` | a função da 9022 no Postgres de verdade: o controle negativo (a porta do upstream recusa o ator da plataforma), o mesmo efeito da porta do upstream, as recusas do ator e que só o `service_role` executa |
 | `tests/unit/produto-da-implantacao-se-edita-na-tela.test.ts` | o produto que entrou pela implantação ou pela demonstração abre editável na tela do upstream, e a lista de origens do fork não envelhece |
+| `tests/unit/mcp-de-implantacao-meta-por-vendedor-e-cor-por-canal.test.ts` | (MIA-442) a meta por vendedor (o vendedor pelo nome e pelo e-mail, a linha e a trilha da tela, o `ja_estava` sem escrita, a correção com o alvo anterior, a meta da empresa que fica, o mês no fuso da empresa, as recusas do nome ambíguo, de quem não está ou saiu da equipe, do teto e da meta repetida, o lote conferido antes, a operação, a leitura) e a cor por canal no aviso (o padrão ligado, a mescla que guarda a opção vizinha, a trilha, o `ja_estava`, a chave que não nasce sem mudança) |
 | `tests/unit/mcp-de-implantacao-espelhos.test.ts` | as rotas espelhadas não mudaram sem alguém reler o espelho, e a função do upstream que a 9022 copia também não |
 | `tests/unit/mcp-de-implantacao-pela-porta-http.test.ts` | o mesmo servidor pela rota HTTP de verdade, com o cabeçalho `Authorization` |
 | `tests/invariants/mcp-de-implantacao-ponta-a-ponta.test.ts` | o roteiro inteiro no Postgres de verdade, e que rodar de novo não muda uma linha |

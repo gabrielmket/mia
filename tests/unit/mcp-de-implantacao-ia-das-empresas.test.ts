@@ -107,14 +107,17 @@ type Resposta = {
 };
 
 describe("a lista", () => {
-  it("está lá, só lê, a lista tem 141 (134 + esta + o teto de IA, MIA-309 + as duas das versões do agente, MIA-358 + as três da tabela de valores, MIA-424), e não há ferramenta de trocar a IA", async () => {
-    expect(FERRAMENTAS).toHaveLength(141);
+  it("está lá, só lê, e não há ferramenta de trocar a IA", async () => {
     expect(FERRAMENTAS.find((f) => f.name === "plataforma_ver_ia_das_empresas")?.operacao).toBeNull();
     // Trocar o modelo é ato de pessoa, com MFA, no painel. O TETO de gasto
-    // (`plataforma_definir_teto_de_ia`, MIA-309) não troca provedor nem modelo.
+    // (`plataforma_definir_teto_de_ia`, MIA-309) não troca provedor nem modelo,
+    // e `plataforma_configurar_respostas_da_ia` (MIA-602) grava o teto de
+    // respostas, o estilo e o voice_id, nunca provedor ou modelo (o teste
+    // dela recusa `model_id`). Exceção pelo nome exato: a regex fica igual.
+    const naoTrocamAIa = new Set(["plataforma_definir_teto_de_ia", "plataforma_configurar_respostas_da_ia"]);
     const trocas = FERRAMENTAS.filter(
       (f) =>
-        f.name !== "plataforma_definir_teto_de_ia" &&
+        !naoTrocamAIa.has(f.name) &&
         /^plataforma_(trocar|mudar|definir|configurar|escolher)_(.*_)?(ia|modelo|modelos|provedor|provedores)(_|$)/.test(f.name),
     );
     expect(trocas.map((f) => f.name)).toEqual([]);

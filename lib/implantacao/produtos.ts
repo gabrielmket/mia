@@ -33,6 +33,13 @@ import { MODULO_SERVICOS, sinaisFixosQueTravamPreco } from "@/lib/catalogo/servi
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { COLUNAS_DO_PRODUTO, precoParaCentavos, produtoCreateSchema } from "@/lib/schemas/produtos";
 
+import {
+  capacidadeDaApresentacao,
+  FRASE_DA_CAPACIDADE_DESLIGADA,
+  garantirApresentacaoDoProduto,
+  type ApresentacaoGarantida,
+  type ApresentacaoPedida,
+} from "./apresentacao-do-produto";
 import type { Desfecho, Implantacao } from "./base";
 
 /** Quantos produtos uma chamada aceita. Listas maiores vão em mais de uma chamada. */
@@ -59,6 +66,8 @@ export interface ProdutoPedido {
   quantidade?: number;
   ativo?: boolean;
   imagem_url?: string;
+  /** FORK MIA (MIA-552): a apresentação do produto pela IA (`lib/implantacao/apresentacao-do-produto.ts`). */
+  apresentacao?: ApresentacaoPedida;
 }
 
 export interface ItemDoCatalogo {
@@ -70,6 +79,8 @@ export interface ItemDoCatalogo {
   /** Os campos que mudaram, ou o motivo da recusa. */
   mudancas?: string[];
   motivo?: string;
+  /** FORK MIA (MIA-552): o que aconteceu com a apresentação pela IA, quando o item a pediu. */
+  apresentacao?: ApresentacaoGarantida;
 }
 
 export interface CatalogoGarantido {
@@ -79,6 +90,8 @@ export interface CatalogoGarantido {
   ja_estavam: number;
   recusados: number;
   itens: ItemDoCatalogo[];
+  /** FORK MIA (MIA-552): a conta das apresentações, só quando algum item pediu. */
+  apresentacoes?: { criadas: number; atualizadas: number; ja_estavam: number; recusadas: number };
 }
 
 /** Sem código no pedido, o nome vira a identidade, como na planilha. Cabe em 60 caracteres. */
@@ -360,6 +373,10 @@ export async function garantirProdutos(c: Implantacao, pedidos: ProdutoPedido[])
   }
 
   itens.sort((a, b) => a.posicao - b.posicao);
+
+  // ── 5. a apresentação pela IA, depois do produto (FORK MIA, MIA-552) ──────
+  const apresentacoes = await garantirAsApresentacoes(c, pedidos, itens);
+
   const conta = (d: ItemDoCatalogo["desfecho"]) => itens.filter((i) => i.desfecho === d).length;
   const resumo: CatalogoGarantido = {
     total: pedidos.length,
@@ -368,6 +385,7 @@ export async function garantirProdutos(c: Implantacao, pedidos: ProdutoPedido[])
     ja_estavam: conta("ja_estava"),
     recusados: conta("recusado"),
     itens,
+    ...(apresentacoes ? { apresentacoes } : {}),
   };
 
   if (resumo.criados + resumo.atualizados > 0) {
@@ -391,4 +409,51 @@ export async function garantirProdutos(c: Implantacao, pedidos: ProdutoPedido[])
   }
 
   return resumo;
+}
+
+/**
+ * FORK MIA (MIA-552): a apresentação de cada item que a pediu, sobre o produto
+ * já gravado. O produto recusado não ganha apresentação; com a capacidade
+ * desligada, a apresentação é recusada e o produto fica como foi gravado.
+ */
+async function garantirAsApresentacoes(
+  c: Implantacao,
+  pedidos: readonly ProdutoPedido[],
+  itens: ItemDoCatalogo[],
+): Promise<CatalogoGarantido["apresentacoes"] | null> {
+  const pedem = itens.filter((it) => pedidos[it.posicao - 1]?.apresentacao !== undefined);
+  if (pedem.length === 0) return null;
+
+  const ligada = await capacidadeDaApresentacao(c);
+  const gravados = pedem.filter((it) => it.desfecho !== "recusado" && it.codigo);
+  const porCodigo = new Map<string, { id: string; fotos: unknown[] }>();
+  if (ligada && gravados.length > 0) {
+    const { data, error } = await c.admin
+      .from("catalog_products")
+      .select("id, codigo, fotos")
+      .eq("organization_id", c.orgId)
+      .in("codigo", gravados.map((it) => it.codigo as string));
+    if (error) throw new Error(`não consegui ler os produtos para a apresentação: ${error.message}`);
+    for (const p of (data ?? []) as Array<{ id: string; codigo: string; fotos: unknown[] | null }>) {
+      porCodigo.set(p.codigo, { id: p.id, fotos: p.fotos ?? [] });
+    }
+  }
+
+  for (const it of pedem) {
+    if (it.desfecho === "recusado") {
+      it.apresentacao = { desfecho: "recusado", motivo: "o produto não foi gravado, e a apresentação também não." };
+      continue;
+    }
+    if (!ligada) {
+      it.apresentacao = { desfecho: "recusado", motivo: FRASE_DA_CAPACIDADE_DESLIGADA };
+      continue;
+    }
+    const produto = porCodigo.get(it.codigo as string);
+    it.apresentacao = produto
+      ? await garantirApresentacaoDoProduto(c, produto, pedidos[it.posicao - 1]!.apresentacao!)
+      : { desfecho: "recusado", motivo: "o produto sumiu do catálogo antes da apresentação. Chame de novo." };
+  }
+
+  const conta = (d: ApresentacaoGarantida["desfecho"]) => pedem.filter((it) => it.apresentacao?.desfecho === d).length;
+  return { criadas: conta("criou"), atualizadas: conta("atualizou"), ja_estavam: conta("ja_estava"), recusadas: conta("recusado") };
 }

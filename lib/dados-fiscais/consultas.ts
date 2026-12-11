@@ -16,6 +16,7 @@
 import { z } from "zod";
 
 import { createBrasilApiClient, mapBrasilApiToCompanyFields, type BrasilApiClient } from "@/lib/brasil-api/client";
+import { normalizeCnpj } from "@/lib/crm-b2b/normalize";
 
 const BASE = "https://brasilapi.com.br/api";
 const USER_AGENT = "self-hosted-crm/1.0";
@@ -42,9 +43,13 @@ export async function consultarCnpjParaANota(
   cnpj: string,
   cliente: BrasilApiClient = createBrasilApiClient(),
 ): Promise<ResultadoDoCnpj> {
-  const digitos = cnpj.replace(/\D/g, "");
-  if (!/^\d{14}$/.test(digitos)) return { ok: false, motivo: "cnpj_invalido" };
-  const r = await cliente.lookupCnpj(digitos);
+  // A régua do resto do sistema (D4, MIA-697): só a máscara sai, a letra do
+  // CNPJ alfanumérico da Receita passa em MAIÚSCULA, e o dígito verificador é
+  // conferido aqui, antes de gastar a consulta. Tirar "tudo que não é dígito"
+  // recusava o alfanumérico e transformava texto em volta em número.
+  const normalizado = normalizeCnpj(cnpj);
+  if (!normalizado) return { ok: false, motivo: "cnpj_invalido" };
+  const r = await cliente.lookupCnpj(normalizado);
   if (!r.ok) return { ok: false, motivo: r.code === "not_found" ? "nao_encontrado" : r.code === "invalid_cnpj" ? "cnpj_invalido" : "falhou" };
   const c = mapBrasilApiToCompanyFields(r.data);
   const cep = limpo(c.zip_code)?.replace(/\D/g, "") ?? null;

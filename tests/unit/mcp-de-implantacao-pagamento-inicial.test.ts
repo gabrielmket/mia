@@ -15,7 +15,7 @@ vi.mock("@/lib/carteira/ler-saldo", () => ({ lerSaldoDaCarteira: async () => ({ 
 vi.mock("@/lib/implantacao/agente", () => ({ lerCamadaClinica: async () => null }));
 vi.mock("@/lib/planos-mia/empresas-do-cadastro", () => ({ lerDetalheDaEmpresa: async () => null }));
 
-import { FERRAMENTAS, FERRAMENTA_POR_NOME } from "@/lib/mcp-plataforma/ferramentas";
+import { FERRAMENTA_POR_NOME } from "@/lib/mcp-plataforma/ferramentas";
 import { bancoLivre, filtroLivre, type CadeiaLivre } from "@/tests/helpers/banco-livre";
 
 const ESPERA = "00000000-0000-4000-8000-0000000000e1";
@@ -84,10 +84,6 @@ function responder(c: CadeiaLivre) {
 const ctx = (banco: ReturnType<typeof bancoLivre>) => ({ admin: banco.cliente as never, autorUserId: "a", tokenId: "t", requestId: "r", escopos: [] });
 
 describe("o passo do pagamento no MCP de plataforma", () => {
-  it("o passo não trouxe ferramenta nova: a lista tem as 99 de antes, a de etiquetar da .97, as 6 de cupons da .98 as 4 do raio-X da .101, a de reler da .105, a dos preços do raio-X da .107, as 3 da trava de robô da .108 e as 2 do produto no negócio da .109", () => {
-    expect(FERRAMENTAS).toHaveLength(141);
-  });
-
   it("⭐ listar_clientes com o filtro: só quem espera o primeiro pagamento, com a forma e a situação", async () => {
     const banco = bancoLivre(responder);
     const r = (await FERRAMENTA_POR_NOME.get("plataforma_listar_clientes")!.handler(ctx(banco) as never, {

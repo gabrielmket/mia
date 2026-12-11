@@ -55,11 +55,12 @@ import { z } from "zod";
 
 import { audit } from "@/lib/audit";
 import { contatosDonosDosExtras, escolherContatoCanonico } from "@/lib/channels/contato-por-telefone";
-import { phoneLookupVariants } from "@/lib/channels/phone-variants";
+import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-variants";
 import { normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { papelContaDeCarteira } from "@/lib/carteira/dono";
 import { contactCreateSchema } from "@/lib/schemas/contacts";
-import { apenasDigitos } from "@/lib/schemas/empresas";
+import { formaDoCnpj } from "@/lib/empresas/formato";
+import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 import { normalizePhoneBR } from "@/lib/webhooks/inbound";
 
 import {
@@ -74,9 +75,11 @@ import {
   origemDaImportacao,
   registrarImportacao,
   requestIdDe,
+  semCorte,
   somarEtiquetas,
   sourceDaImportacao,
   texto,
+  type RespostaDaFatia,
 } from "./base";
 import { redigirLote } from "./auditoria";
 import { EmpresasDaBase } from "./empresas";
@@ -216,12 +219,323 @@ export async function acharContatoPorEmail(
     .from("contacts")
     .select(COLUNAS)
     .eq("organization_id", orgId)
-    .eq("email_normalized", email.trim().toLowerCase())
+    .eq("email_normalized", chaveDoEmail(email))
     .is("is_merged_into", null)
     .order("created_at", { ascending: true })
     .limit(1);
   if (error) throw new Error(`não consegui procurar o contato pelo e-mail: ${error.message}`);
   return ((data ?? []) as unknown as ContatoNaBase[])[0] ?? null;
+}
+
+/** A forma do e-mail em `contacts.email_normalized` (coluna gerada: `lower(trim(email))`). */
+export function chaveDoEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+/**
+ * Teto, em bytes já codificados na URL, dos e-mails de uma leitura do lote.
+ * E-mail não é uuid (até 320 caracteres, com `@` e `+`): sem o teto em bytes,
+ * 100 deles podiam passar dos 8.192 B de URL do Kong (`lib/supabase/em-lotes.ts`).
+ */
+export const BYTES_DE_EMAILS_POR_LEITURA = 4096;
+
+/** A linha que a leitura do lote traz: o contato inteiro e a pessoa dele. */
+interface ContatoDoLote extends ContatoNaBase {
+  person_id: string | null;
+}
+
+/** Só a leitura do lote pede a pessoa; as outras consultas seguem com `COLUNAS`. */
+const COLUNAS_DO_LOTE = `${COLUNAS}, person_id`;
+
+/** O que a porta da 9034 espelha em todas as fichas da mesma pessoa (`fn_mia_contato_empresa_vira_vinculo`). */
+const COLUNAS_DA_EMPRESA = ["empresa_id", "cargo", "setor", "papel_na_empresa", "principal_na_empresa"] as const;
+
+/** A nota que guarda a observação trazida de uma origem. */
+interface NotaDaObservacao {
+  id: string;
+  body: string;
+}
+
+function semRepetir(valores: Iterable<string>): string[] {
+  return [...new Set(valores)];
+}
+
+/**
+ * QUEM JÁ ESTÁ NA BASE, lido UMA vez por chamada (dívida 24, MIA-495 e MIA-729).
+ *
+ * Sem isto, cada contato custava de 3 a 4 idas ao banco só nas buscas: o
+ * telefone, o telefone extra (`contact_phones`), o e-mail (mesmo quando o
+ * telefone já achou, porque a resposta compara os dois: `emailLivre`,
+ * `telefoneLivre`) e a nota da observação antes de decidir. Com 200 por
+ * chamada, centenas de idas numa chamada só, e repetir a chamada, o que a
+ * migração manda fazer sempre que vem aviso, custava quase o mesmo de novo.
+ * Aqui as buscas viram uma leitura por TIPO para o lote inteiro, em fatias que
+ * cabem na URL: os contatos vivos pelas grafias do telefone, pelos números
+ * extras e pelo e-mail, com a linha INTEIRA (`COLUNAS` e a pessoa), e as notas
+ * da observação desses contatos.
+ *
+ * A escolha é a mesma da busca por item: o principal pela régua de
+ * `escolherContatoCanonico`, o dono do número extra quando o principal não
+ * acha, a única ficha viva com o e-mail (o índice único garante uma) e a nota
+ * mais antiga com a manchete da origem.
+ *
+ * ── A linha do lote vale até a primeira escrita que a toque ────────────────
+ *
+ * Ela pode envelhecer durante a própria chamada, e por mais do que o item
+ * pediu: a porta da 9034 espelha a empresa do cartão, o cargo, o setor, o papel
+ * e o principal em todas as fichas da mesma pessoa, e marcar o principal de uma
+ * empresa tira o principal de quem era, que é OUTRA pessoa. Por isso cada
+ * escrita, antes de ir ao banco, deixa "sujo" o que pode mudar (a mesma régua
+ * dos vínculos, `vinculos.ts`):
+ *
+ *  - o `update` em `contacts` suja o contato e a pessoa dele; se mexe na
+ *    empresa, no cargo, no setor, no papel ou no principal, suja também as
+ *    empresas envolvidas (toda ficha do lote que mostra uma delas no cartão);
+ *  - o contato criado com empresa suja a empresa, pela mesma razão;
+ *  - `fn_mia_vincular_pessoa` suja o contato, a pessoa e a empresa;
+ *  - `fn_mia_definir_dono_do_contato_pela_plataforma` (9022) suja o contato e a
+ *    pessoa. Pode ser exagero, mas custa pouco;
+ *  - a nota gravada suja a nota daquele contato.
+ *
+ * Item que encosta em algo sujo faz a busca por item, que é sempre a resposta
+ * certa. Contato que a leitura não trouxe e que a chamada não criou, ao ser
+ * gravado, desliga a leitura inteira: não há como saber o que ele toca.
+ *
+ * O "NÃO existe" continua valendo do mesmo jeito: dentro da chamada, só ganha
+ * telefone ou e-mail quem a própria chamada gravou, e esse fica em
+ * `JaVistosNoLote`, que é consultado ANTES. O contato que a chamada acabou de
+ * criar não tem nota, e isso também é sabido sem ler.
+ *
+ * Por isso a resposta, item por item e na mesma ordem, é a mesma da busca por
+ * item (`tests/unit/mcp-de-migracao-contatos-lote.test.ts` compara as duas).
+ *
+ * Três saídas de volta para a busca por item: a leitura que falha (o lote segue
+ * como antes, item a item), a fatia que volta no teto de linhas do PostgREST
+ * (`semCorte`, em `base.ts`: conta como leitura que falhou) e o item que
+ * estoura no meio da gravação (`desligar`): o contato pode ter sido criado ou
+ * alterado sem chegar a `JaVistosNoLote`.
+ *
+ * O que ela não cobre, como a busca por item também não cobria: alguém gravar
+ * o mesmo telefone por outro caminho enquanto a chamada roda. O insert recusa
+ * com 23505 e a resposta já manda repetir a chamada.
+ */
+class QuemPodeJaEstarNaBase {
+  private ligada = true;
+  private readonly contatosSujos = new Set<string>();
+  private readonly pessoasSujas = new Set<string>();
+  private readonly empresasSujas = new Set<string>();
+  private readonly notasSujas = new Set<string>();
+  /** Os contatos que esta chamada criou: a pessoa deles é nova, e nota eles não têm. */
+  private readonly criados = new Set<string>();
+
+  private constructor(
+    private readonly admin: SupabaseClient,
+    private readonly orgId: string,
+    /** Todo contato vivo da organização que o lote leu, pelo id. */
+    private readonly contatos: ReadonlyMap<string, ContatoDoLote>,
+    /** Os contatos vivos por `phone_number` (o principal da ficha). */
+    private readonly porTelefone: ReadonlyMap<string, ContatoDoLote[]>,
+    /** Número extra (forma canônica) → a ficha viva dona dele. */
+    private readonly donoDoExtra: ReadonlyMap<string, string>,
+    /** `email_normalized` → as fichas vivas com ele (o índice único deixa uma). */
+    private readonly porEmail: ReadonlyMap<string, ContatoDoLote[]>,
+    /** A nota da observação de cada contato lido (`null`: não tem). Só quando algum item traz observação. */
+    private readonly notas: Map<string, NotaDaObservacao | null>,
+  ) {}
+
+  /**
+   * Lê o lote. `null` quando a leitura falha: aí cada item faz a própria busca, como antes.
+   * `manchete`: a da observação desta origem, quando algum item traz observação.
+   */
+  static async ler(
+    admin: SupabaseClient,
+    orgId: string,
+    lidos: readonly ContatoLido[],
+    manchete: string | null,
+  ): Promise<QuemPodeJaEstarNaBase | null> {
+    const variantes = semRepetir(lidos.flatMap((c) => (c.phone_number ? phoneLookupVariants(c.phone_number) : [])));
+    const canonicos = semRepetir(variantes.map((v) => canonicalPhoneBR(v)).filter((n) => n !== ""));
+    const emails = semRepetir(lidos.flatMap((c) => (c.email ? [chaveDoEmail(c.email)] : [])));
+
+    const contatosPor = (coluna: string, valores: readonly string[], opcoes?: { bytesPorLote?: number }) =>
+      buscaEmLotes<ContatoDoLote>(
+        valores,
+        semCorte(
+          (lote) =>
+            admin
+              .from("contacts")
+              .select(COLUNAS_DO_LOTE)
+              .eq("organization_id", orgId)
+              .in(coluna, lote)
+              .is("is_merged_into", null) as unknown as PromiseLike<RespostaDaFatia<ContatoDoLote>>,
+        ),
+        opcoes,
+      );
+    // O extra e a ficha dona, encadeados: a dona só conta se estiver viva (`contatosDonosDosExtras`).
+    const donasDosExtras = async () => {
+      const extras = await buscaEmLotes<{ phone_number: string; contact_id: string }>(
+        canonicos,
+        semCorte((lote) =>
+          admin.from("contact_phones").select("phone_number, contact_id").eq("organization_id", orgId).in("phone_number", lote),
+        ),
+      );
+      if (extras.error) return { extras: [], donas: { data: [] as ContatoDoLote[], error: extras.error } };
+      return { extras: extras.data, donas: await contatosPor("id", semRepetir(extras.data.map((e) => e.contact_id))) };
+    };
+
+    try {
+      const [principais, comEmail, doExtra] = await Promise.all([
+        contatosPor("phone_number", variantes),
+        contatosPor("email_normalized", emails, { bytesPorLote: BYTES_DE_EMAILS_POR_LEITURA }),
+        donasDosExtras(),
+      ]);
+      if (principais.error || comEmail.error || doExtra.donas.error) return null;
+
+      const contatos = new Map<string, ContatoDoLote>();
+      for (const c of [...principais.data, ...comEmail.data, ...doExtra.donas.data]) contatos.set(c.id, c);
+      const porTelefone = new Map<string, ContatoDoLote[]>();
+      for (const c of principais.data) {
+        if (!c.phone_number) continue;
+        const lista = porTelefone.get(c.phone_number) ?? [];
+        if (!lista.some((x) => x.id === c.id)) lista.push(c);
+        porTelefone.set(c.phone_number, lista);
+      }
+      const donoDoExtra = new Map<string, string>();
+      for (const e of doExtra.extras) if (contatos.has(e.contact_id)) donoDoExtra.set(e.phone_number, e.contact_id);
+      const porEmail = new Map<string, ContatoDoLote[]>();
+      for (const c of comEmail.data) {
+        if (!c.email_normalized) continue;
+        const lista = porEmail.get(c.email_normalized) ?? [];
+        if (!lista.some((x) => x.id === c.id)) lista.push(c);
+        porEmail.set(c.email_normalized, lista);
+      }
+
+      const notas = new Map<string, NotaDaObservacao | null>();
+      if (manchete) {
+        const ids = [...contatos.keys()];
+        const lidas = await buscaEmLotes<NotaDaObservacao & { contact_id: string }>(
+          ids,
+          semCorte(
+            (lote) =>
+              admin
+                .from("lead_notes")
+                .select("id, body, contact_id")
+                .eq("organization_id", orgId)
+                .eq("headline", manchete)
+                .in("contact_id", lote)
+                .order("created_at", { ascending: true }) as unknown as PromiseLike<
+                RespostaDaFatia<NotaDaObservacao & { contact_id: string }>
+              >,
+          ),
+        );
+        if (lidas.error) return null;
+        for (const id of ids) notas.set(id, null);
+        // A mais antiga, como o `order("created_at").limit(1)` de `lerObservacao`.
+        for (const n of lidas.data) if (notas.get(n.contact_id) === null) notas.set(n.contact_id, { id: n.id, body: n.body });
+      }
+
+      return new QuemPodeJaEstarNaBase(admin, orgId, contatos, porTelefone, donoDoExtra, porEmail, notas);
+    } catch {
+      return null;
+    }
+  }
+
+  private sujo(c: ContatoDoLote): boolean {
+    return (
+      this.contatosSujos.has(c.id) ||
+      (c.person_id !== null && this.pessoasSujas.has(c.person_id)) ||
+      (c.empresa_id !== null && this.empresasSujas.has(c.empresa_id))
+    );
+  }
+
+  /** O contato VIVO com este telefone: a escolha de `acharContatoPorTelefone`, sobre o que o lote leu. */
+  async contatoPeloTelefone(telefone: string): Promise<ContatoNaBase | null> {
+    const buscar = () => acharContatoPorTelefone(this.admin, this.orgId, telefone);
+    if (!this.ligada) return buscar();
+    const variantes = phoneLookupVariants(telefone);
+    const candidatos = semRepetir(variantes).flatMap((v) => this.porTelefone.get(v) ?? []);
+    if (candidatos.some((c) => this.sujo(c))) return buscar();
+    const principal = escolherContatoCanonico(candidatos, telefone);
+    if (principal) return principal;
+    // O dono do extra na ordem das variantes, como `[...donos.values()][0]`.
+    for (const canonico of semRepetir(variantes.map((v) => canonicalPhoneBR(v)).filter((n) => n !== ""))) {
+      const dono = this.contatos.get(this.donoDoExtra.get(canonico) ?? "");
+      if (dono) return this.sujo(dono) ? buscar() : dono;
+    }
+    return null;
+  }
+
+  /** O contato VIVO com este e-mail: a escolha de `acharContatoPorEmail`, sobre o que o lote leu. */
+  async contatoPeloEmail(email: string): Promise<ContatoNaBase | null> {
+    const buscar = () => acharContatoPorEmail(this.admin, this.orgId, email);
+    if (!this.ligada) return buscar();
+    const linhas = this.porEmail.get(chaveDoEmail(email)) ?? [];
+    if (linhas.length === 0) return null;
+    // Duas fichas vivas com o mesmo e-mail o índice único não deixa; se houver, quem desempata é o banco.
+    return linhas.length > 1 || this.sujo(linhas[0]!) ? buscar() : linhas[0]!;
+  }
+
+  /** A nota da observação do contato, do lote quando ele a leu e nenhuma escrita a tocou. */
+  async observacao(contatoId: string, ler: () => Promise<NotaDaObservacao | null>): Promise<NotaDaObservacao | null> {
+    if (!this.ligada || this.notasSujas.has(contatoId) || !this.notas.has(contatoId)) return ler();
+    return this.notas.get(contatoId) ?? null;
+  }
+
+  // ── avisos de escrita, dados ANTES da escrita ─────────────────────────────
+
+  vaiAtualizar(contato: ContatoNaBase, patch: Record<string, unknown>): void {
+    this.sujarContato(contato.id);
+    if (COLUNAS_DA_EMPRESA.some((coluna) => coluna in patch)) {
+      this.sujarEmpresa(contato.empresa_id);
+      this.sujarEmpresa(typeof patch.empresa_id === "string" ? patch.empresa_id : null);
+    }
+  }
+
+  vaiVincular(contato: ContatoNaBase, empresaId: string): void {
+    this.sujarContato(contato.id);
+    this.sujarEmpresa(empresaId);
+  }
+
+  vaiDefinirDono(contato: ContatoNaBase): void {
+    this.sujarContato(contato.id);
+  }
+
+  vaiGravarNota(contatoId: string): void {
+    this.notasSujas.add(contatoId);
+  }
+
+  vaiCriar(empresaId: string | null): void {
+    this.sujarEmpresa(empresaId);
+  }
+
+  /** O contato que esta chamada acabou de criar: não tem nota (`lead_notes` aponta para o contato). */
+  criou(contatoId: string): void {
+    this.criados.add(contatoId);
+    this.notas.set(contatoId, null);
+  }
+
+  /** Daqui em diante, cada item faz a própria busca. */
+  desligar(): void {
+    this.ligada = false;
+  }
+
+  /** O contato e a pessoa dele. Contato que o lote não leu e a chamada não criou: não há como saber o que ele toca. */
+  private sujarContato(contatoId: string): void {
+    this.contatosSujos.add(contatoId);
+    const lido = this.contatos.get(contatoId);
+    if (lido) {
+      if (lido.person_id) this.pessoasSujas.add(lido.person_id);
+    } else if (!this.criados.has(contatoId)) {
+      this.desligar();
+    }
+  }
+
+  /** O cartão de quem mostra esta empresa pode mudar (o principal passa de pessoa): essas fichas e as pessoas delas. */
+  private sujarEmpresa(empresaId: string | null): void {
+    if (!empresaId) return;
+    this.empresasSujas.add(empresaId);
+    for (const c of this.contatos.values()) if (c.empresa_id === empresaId && c.person_id) this.pessoasSujas.add(c.person_id);
+  }
 }
 
 // ── consentimento ─────────────────────────────────────────────────────────
@@ -412,7 +726,8 @@ export function lerContato(item: unknown): Leitura {
       };
     }
     const e = item.empresa;
-    const cnpj = apenasDigitos(texto(e.cnpj, 40) ?? "");
+    // A forma da 9184 (letras e dígitos, maiúsculas): o alfanumérico acha a empresa (MIA-715).
+    const cnpj = formaDoCnpj(texto(e.cnpj, 40));
     const nomeDaEmpresa = texto(e.nome, 200);
     if (cnpj && cnpj.length !== 14) {
       avisos.push("O CNPJ da empresa não tem 14 dígitos e foi ignorado" + (nomeDaEmpresa ? ": procurei a empresa pelo nome." : "."));
@@ -705,6 +1020,25 @@ export function mancheteDaObservacao(origem: string): string {
   return `Observação trazida de ${origem}`;
 }
 
+/** A nota da observação desta origem no contato: a mais antiga com a manchete. */
+async function lerObservacao(
+  admin: SupabaseClient,
+  orgId: string,
+  contatoId: string,
+  manchete: string,
+): Promise<NotaDaObservacao | null> {
+  const { data, error } = await admin
+    .from("lead_notes")
+    .select("id, body")
+    .eq("organization_id", orgId)
+    .eq("contact_id", contatoId)
+    .eq("headline", manchete)
+    .order("created_at", { ascending: true })
+    .limit(1);
+  if (error) throw new Error(`não consegui ler as notas do contato: ${error.message}`);
+  return ((data ?? []) as NotaDaObservacao[])[0] ?? null;
+}
+
 /**
  * Grava a observação do CRM de origem como nota do contato (`lead_notes`).
  *
@@ -722,20 +1056,14 @@ async function gravarObservacao(
   origem: string,
   corpo: string,
   modo: QuandoJaExiste,
+  jaNaBase: QuemPodeJaEstarNaBase | null,
 ): Promise<"criou" | "atualizou" | "igual" | "manteve"> {
   const manchete = mancheteDaObservacao(origem);
-  const { data, error } = await admin
-    .from("lead_notes")
-    .select("id, body")
-    .eq("organization_id", orgId)
-    .eq("contact_id", contatoId)
-    .eq("headline", manchete)
-    .order("created_at", { ascending: true })
-    .limit(1);
-  if (error) throw new Error(`não consegui ler as notas do contato: ${error.message}`);
-  const existente = ((data ?? []) as Array<{ id: string; body: string }>)[0];
+  const ler = () => lerObservacao(admin, orgId, contatoId, manchete);
+  const existente = jaNaBase ? await jaNaBase.observacao(contatoId, ler) : await ler();
 
   if (!existente) {
+    jaNaBase?.vaiGravarNota(contatoId);
     const { error: erroInsert } = await admin
       .from("lead_notes")
       .insert({ organization_id: orgId, contact_id: contatoId, headline: manchete, body: corpo });
@@ -744,6 +1072,7 @@ async function gravarObservacao(
   }
   if (existente.body === corpo) return "igual";
   if (modo !== "atualizar") return "manteve";
+  jaNaBase?.vaiGravarNota(contatoId);
   const { error: erroUpdate } = await admin
     .from("lead_notes")
     .update({ body: corpo, updated_at: new Date().toISOString() })
@@ -802,6 +1131,7 @@ async function aplicarDono(
   pedido: string,
   modo: QuandoJaExiste,
   equipe: Map<string, string>,
+  jaNaBase: QuemPodeJaEstarNaBase | null,
 ): Promise<{ gravou: boolean; aviso?: string }> {
   const ref = pedido.trim();
   const dono = equipe.get(ref.toLowerCase()) ?? equipe.get(ref);
@@ -821,6 +1151,7 @@ async function aplicarDono(
       aviso: 'O contato já tem outro vendedor responsável, e ele foi mantido. Para trocar, repita com quando_ja_existe: "atualizar".',
     };
   }
+  jaNaBase?.vaiDefinirDono(contato);
   const { error } = await ctx.admin.rpc(FUNCAO_DO_DONO_DO_CONTATO, {
     p_org: orgId,
     p_token: ctx.tokenId,
@@ -876,6 +1207,27 @@ export async function importarContatos(
   ctx: ContextoDaFerramenta,
   args: Record<string, unknown>,
 ): Promise<ResultadoDoLote> {
+  return importar(ctx, args, { lerOLote: true });
+}
+
+/**
+ * A mesma importação SEM a leitura do lote: cada item faz as próprias buscas,
+ * como era antes da MIA-495. Não é ferramenta: é a régua da equivalência
+ * (`tests/unit/mcp-de-migracao-contatos-lote.test.ts`), e é também o que a
+ * importação faz sozinha quando a leitura do lote falha.
+ */
+export async function importarContatosItemAItem(
+  ctx: ContextoDaFerramenta,
+  args: Record<string, unknown>,
+): Promise<ResultadoDoLote> {
+  return importar(ctx, args, { lerOLote: false });
+}
+
+async function importar(
+  ctx: ContextoDaFerramenta,
+  args: Record<string, unknown>,
+  opcoes: { lerOLote: boolean },
+): Promise<ResultadoDoLote> {
   const organizacao = await organizacaoDaImportacao(ctx.admin, args.organization_id);
   const itens = listaDeItens(args, "contatos", TETO_DE_CONTATOS, EXEMPLO_DE_CONTATO);
   const modo = modoQuandoJaExiste(args.quando_ja_existe);
@@ -889,9 +1241,22 @@ export async function importarContatos(
   let empresas: EmpresasDaBase | null = null;
   let equipe: Map<string, string> | null = null;
 
+  // `lerContato` é puro: ler tudo antes dá a lista de telefones e e-mails do
+  // lote e não muda o que cada item recebe.
+  const leituras = itens.map((item) => lerContato(item));
+  const validos = leituras.flatMap((l) => (l.ok ? [l.contato] : []));
+  const jaNaBase = opcoes.lerOLote
+    ? await QuemPodeJaEstarNaBase.ler(
+        ctx.admin,
+        orgId,
+        validos,
+        validos.some((c) => c.observacao) ? mancheteDaObservacao(origem) : null,
+      )
+    : null;
+
   for (let i = 0; i < itens.length; i += 1) {
     const posicao = i + 1;
-    const lido = lerContato(itens[i]);
+    const lido = leituras[i]!;
     if (!lido.ok) {
       coletor.recusar(posicao, lido.campo, lido.esperado, lido.exemplo);
       continue;
@@ -917,11 +1282,15 @@ export async function importarContatos(
         }
       }
 
-      const peloTelefone = novo.phone_number
-        ? (vistos.doTelefone(novo.phone_number) ?? (await acharContatoPorTelefone(ctx.admin, orgId, novo.phone_number)))
+      const telefone = novo.phone_number;
+      const email = novo.email;
+      // Quem esta chamada já gravou vem antes da leitura do lote: a linha dela é a de depois da escrita.
+      const peloTelefone = telefone
+        ? (vistos.doTelefone(telefone) ??
+          (await (jaNaBase?.contatoPeloTelefone(telefone) ?? acharContatoPorTelefone(ctx.admin, orgId, telefone))))
         : null;
-      const peloEmail = novo.email
-        ? (vistos.doEmail(novo.email) ?? (await acharContatoPorEmail(ctx.admin, orgId, novo.email)))
+      const peloEmail = email
+        ? (vistos.doEmail(email) ?? (await (jaNaBase?.contatoPeloEmail(email) ?? acharContatoPorEmail(ctx.admin, orgId, email))))
         : null;
       // O telefone manda: é a identidade da pessoa no canal em que o produto atende.
       const existente = peloTelefone ?? peloEmail;
@@ -957,6 +1326,7 @@ export async function importarContatos(
         let mudou = false;
         let naBase: ContatoNaBase = existente;
         if (Object.keys(patch).length > 0) {
+          jaNaBase?.vaiAtualizar(existente, patch);
           const { data, error } = await ctx.admin
             .from("contacts")
             .update({ ...patch, updated_at: agora })
@@ -980,6 +1350,7 @@ export async function importarContatos(
         }
         if (tambemNaEmpresa) {
           // FORK MIA (.79): mais uma empresa da pessoa, pela porta da 9034.
+          jaNaBase?.vaiVincular(existente, tambemNaEmpresa);
           const { error: erroDoVinculo } = await ctx.admin.rpc("fn_mia_vincular_pessoa", {
             p_organization_id: orgId,
             p_contato_id: existente.id,
@@ -1002,7 +1373,7 @@ export async function importarContatos(
           }
         }
         if (novo.observacao) {
-          const nota = await gravarObservacao(ctx.admin, orgId, existente.id, origem, novo.observacao, modo);
+          const nota = await gravarObservacao(ctx.admin, orgId, existente.id, origem, novo.observacao, modo, jaNaBase);
           if (nota === "criou" || nota === "atualizou") mudou = true;
           if (nota === "manteve") {
             avisos.push(
@@ -1012,7 +1383,7 @@ export async function importarContatos(
         }
         if (novo.vendedor_responsavel) {
           equipe ??= await equipeQuePodeSerDona(ctx, orgId);
-          const dono = await aplicarDono(ctx, orgId, naBase, novo.vendedor_responsavel, modo, equipe);
+          const dono = await aplicarDono(ctx, orgId, naBase, novo.vendedor_responsavel, modo, equipe, jaNaBase);
           if (dono.gravou) mudou = true;
           if (dono.aviso) avisos.push(dono.aviso);
         }
@@ -1021,6 +1392,7 @@ export async function importarContatos(
         continue;
       }
 
+      jaNaBase?.vaiCriar(empresaId);
       const { data, error } = await ctx.admin
         .from("contacts")
         .insert({
@@ -1067,16 +1439,20 @@ export async function importarContatos(
         continue;
       }
       const criado = data as unknown as ContatoNaBase;
+      jaNaBase?.criou(criado.id);
       if (novo.sempre_atendimento_humano) auditarSempreHumano(ctx, orgId, criado.id, requestId);
-      if (novo.observacao) await gravarObservacao(ctx.admin, orgId, criado.id, origem, novo.observacao, modo);
+      if (novo.observacao) await gravarObservacao(ctx.admin, orgId, criado.id, origem, novo.observacao, modo, jaNaBase);
       if (novo.vendedor_responsavel) {
         equipe ??= await equipeQuePodeSerDona(ctx, orgId);
-        const dono = await aplicarDono(ctx, orgId, criado, novo.vendedor_responsavel, modo, equipe);
+        const dono = await aplicarDono(ctx, orgId, criado, novo.vendedor_responsavel, modo, equipe, jaNaBase);
         if (dono.aviso) avisos.push(dono.aviso);
       }
       vistos.lembrar(criado);
       coletor.registrar(posicao, "criou", { id: criado.id, avisos });
     } catch (err) {
+      // O item pode ter gravado o contato antes de estourar, sem chegar a
+      // `vistos`: o "não existe" e as linhas da leitura do lote deixam de valer.
+      jaNaBase?.desligar();
       coletor.recusar(posicao, "(gravação)", err instanceof Error ? `${err.message}.` : "falha inesperada.");
     }
   }
@@ -1127,6 +1503,9 @@ export const FERRAMENTA_IMPORTAR_CONTATOS: FerramentaDeImportacao = {
     "O DONO DO CONTATO: `vendedor_responsavel` (o e-mail de uma pessoa que JÁ é da equipe como atendente, gerente ou administrador) grava o vendedor " +
     "responsável pelo cliente: o negócio novo desse cliente nasce com ele, os negócios abertos sem dono passam para ele, e ele é avisado por tarefa quando o " +
     "cliente escreve numa conversa que está com outro vendedor. O dono que já existe só é trocado com quando_ja_existe: \"atualizar\".\n\n" +
+    "A PESSOA (módulo Vendas B2B): o contato que vem com `empresa` é também a pessoa daquela empresa, com cargo, setor, papel e " +
+    "principal (a mesma linha que a tela Pessoas cria); é por aqui que se cadastra uma pessoa pelo MCP. Pessoa sem telefone e sem " +
+    "e-mail não entra. Para a planilha da tela Importações (empresas, pessoas e contatos num CSV), use plataforma_importar_planilha.\n\n" +
     "Só importe base que o cliente tem direito de usar (LGPD): pessoas com quem ele tem relação ou que consentiram.",
   inputSchema: {
     organization_id: z.string().describe("O id do cliente que recebe a base (de plataforma_listar_clientes)."),

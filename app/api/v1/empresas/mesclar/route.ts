@@ -70,10 +70,14 @@ export async function POST(req: NextRequest): Promise<Response> {
   const parsed = corpoSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail("validation_failed", "Escolha inválida.", 422, { requestId });
 
+  // A ficha que fica é o recurso da auditoria: é por ela que a tela de
+  // auditoria (filtro por `resource_type`) acha a fusão, como nas irmãs.
+  const vencedoraId = parsed.data.vencedora;
+
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("fn_mesclar_empresas", {
     p_organization_id: authz.org.orgId,
-    p_vencedora: parsed.data.vencedora,
+    p_vencedora: vencedoraId,
     p_perdedora: parsed.data.perdedora,
   });
 
@@ -91,6 +95,8 @@ export async function POST(req: NextRequest): Promise<Response> {
     actorUserId: authz.user.id,
     organizationId: authz.org.orgId,
     requestId,
+    resourceType: "companies",
+    resourceId: vencedoraId,
     // `repontado` diz QUANTAS linhas mudaram de dono em cada tabela. É o que
     // responde "o que essa fusão mexeu" meses depois, sem reconstituir nada.
     metadata: { ...parsed.data, resultado: data },

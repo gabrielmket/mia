@@ -60,7 +60,7 @@ export const VISUAL_DA_ACAO: Record<ActionType, VisualDaCaixa> = {
   start_message_flow: { icon: FlowArrow, paleta: "Iniciar follow-up", ...SUCESSO },
   create_task: { icon: Bell, paleta: "Tarefa interna", ...AVISO },
   apply_task_plan: { icon: ListChecks, paleta: "Plano de tarefas", ...AVISO },
-  // FORK MIA: o aviso ao time num grupo do WhatsApp (`notify_group`, lib/avisos/).
+  // FORK MIA: o "Aviso no grupo" (`notify_group`), o aviso ao time num grupo do WhatsApp.
   notify_group: { icon: UsersThree, paleta: "Aviso no grupo", ...AVISO },
   // #3727 — a caixa que grava um dado em vez de falar: CalendarCheck porque o
   // dado é a data do COMPARECIMENTO, e INFO porque é escrita no card, não

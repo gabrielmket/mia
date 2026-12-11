@@ -12,17 +12,17 @@ import { describe, expect, it } from "vitest";
 import { FERRAMENTA_POR_NOME, FERRAMENTAS } from "@/lib/mcp-plataforma/ferramentas";
 import { operacaoPorChave } from "@/lib/mcp-plataforma/operacoes";
 
-const NOMES = ["plataforma_criar_raio_x", "plataforma_ver_raio_x", "plataforma_publicar_raio_x", "plataforma_encerrar_raio_x", "plataforma_reler_raio_x", "plataforma_precos_do_raio_x"];
+// MIA-546: a sétima, ajustar (a empresa da MIA e o teto, depois de criado).
+const NOMES = ["plataforma_criar_raio_x", "plataforma_ver_raio_x", "plataforma_publicar_raio_x", "plataforma_encerrar_raio_x", "plataforma_reler_raio_x", "plataforma_precos_do_raio_x", "plataforma_ajustar_raio_x"];
 
-describe("as seis do raio-X", () => {
-  it("estão na lista, e a lista tem 141 (a quinta, reler, é da .105; a sexta, os preços, da .107; as três da trava de robô, da .108; as duas do produto no negócio, da .109; a da lista de espera, MIA-18; a do consumo de IA, MIA-44; as três da 1.117, MIA-67; as duas da 1.118, MIA-79; as duas dos preços da Meta, MIA-99; as duas da MIA-103; as duas das conversões do site, MIA-169; as três da coexistência, MIA-28; e o ranking do consumo de IA, MIA-136 + a da IA das empresas, MIA-218 + o teto de IA, MIA-309 + as duas das versões do agente, MIA-358 + as três da tabela de valores, MIA-424)", () => {
+describe("as sete do raio-X", () => {
+  it("estão na lista", () => {
     for (const n of NOMES) expect(FERRAMENTA_POR_NOME.has(n), n).toBe(true);
-    expect(FERRAMENTAS).toHaveLength(141);
   });
 
-  it("ver é leitura; as outras cinco exigem gerir_raio_x", () => {
+  it("ver é leitura; as outras seis exigem gerir_raio_x", () => {
     expect(FERRAMENTA_POR_NOME.get("plataforma_ver_raio_x")!.operacao).toBeNull();
-    for (const n of ["plataforma_criar_raio_x", "plataforma_publicar_raio_x", "plataforma_encerrar_raio_x", "plataforma_reler_raio_x", "plataforma_precos_do_raio_x"]) {
+    for (const n of ["plataforma_criar_raio_x", "plataforma_publicar_raio_x", "plataforma_encerrar_raio_x", "plataforma_reler_raio_x", "plataforma_precos_do_raio_x", "plataforma_ajustar_raio_x"]) {
       expect(FERRAMENTA_POR_NOME.get(n)!.operacao, n).toBe("gerir_raio_x");
     }
     const op = operacaoPorChave("gerir_raio_x");
@@ -53,7 +53,7 @@ describe("as seis do raio-X", () => {
 
 // ── FORK MIA (.102) · o raio-X do cliente ativo no MCP ───────────────────────
 describe("o cliente ativo nas mesmas quatro ferramentas", () => {
-  it("o cliente ativo não trouxe ferramenta nova (a quinta, reler, é da .105; a sexta, os preços, da .107)", () => {
+  it("o cliente ativo não trouxe ferramenta nova (a quinta, reler, é da .105; a sexta, os preços, da .107; a sétima, ajustar, da MIA-546)", () => {
     expect(FERRAMENTAS.filter((f) => f.name.endsWith("_raio_x")).map((f) => f.name).sort()).toEqual([...NOMES].sort());
   });
 

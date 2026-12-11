@@ -38,6 +38,7 @@
  */
 import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
 import { comoDia, diaNoFuso, type Dia } from "@/lib/obrigacoes/datas";
+import { audit } from "@/lib/audit";
 import {
   MODELOS_DE_TIPO,
   ROTULO_DO_SEGMENTO_DE_OBRIGACAO,
@@ -47,6 +48,7 @@ import {
 } from "@/lib/obrigacoes/catalogo";
 import {
   aplicarModeloDoSegmento,
+  arquivarTipo,
   garantirTipos,
   lerTipos,
   type EntradaDeTipo,
@@ -91,7 +93,7 @@ import { EmpresasDaBase } from "@/lib/mcp-plataforma/importacao/empresas";
 import type { ResultadoDoLote } from "@/lib/mcp-plataforma/importacao/tipos";
 import { Recusa } from "@/lib/mcp-plataforma/recusa";
 import type { ContextoDaFerramenta } from "@/lib/mcp-plataforma/tipos";
-import { apenasDigitos } from "@/lib/schemas/empresas";
+import { formaDoCnpj } from "@/lib/empresas/formato";
 import { normalizePhoneBR } from "@/lib/webhooks/inbound";
 
 import { acharPorNomeOuId, type Implantacao } from "./base";
@@ -260,15 +262,92 @@ export interface PedidoDeTipos {
   funil?: string | null;
   modelo_do_segmento?: string;
   tipos?: EntradaDeTipo[];
+  /** FORK MIA (MIA-539): nomes (ou ids) de tipos a TIRAR do catálogo do funil. */
+  tirar?: string[];
+}
+
+/** O que `tirar` decidiu para cada nome, antes de qualquer escrita. */
+type TipoATirar = { referencia: string; id: string; nome: string } | { referencia: string; id: null; nome: string };
+
+/**
+ * FORK MIA (MIA-539) · Resolve os tipos de `tirar` ANTES de gravar qualquer coisa.
+ *
+ * Tirar é o `arquivarTipo` da rota `DELETE /api/v1/obrigacoes/tipos/[id]`: o
+ * tipo é arquivado, não apagado, e os itens que nasceram dele continuam como
+ * estão (cada item guarda as próprias regras). A rota não recusa tipo "em uso"
+ * porque não há o que quebrar; a ferramenta segue a rota.
+ *
+ * Reexecução: o tipo que já está arquivado neste funil responde `ja_estava`, e
+ * não "não encontrado" como a rota (que recebe um id e não um nome). Nome que
+ * nunca existiu no funil é recusado com os que existem.
+ */
+async function resolverTiposATirar(
+  c: Implantacao,
+  pipelineId: string | null,
+  pedido: PedidoDeTipos,
+): Promise<TipoATirar[]> {
+  const tirar = pedido.tirar ?? [];
+  if (tirar.length === 0) return [];
+  const nomesDaLista = new Set((pedido.tipos ?? []).map((t) => chaveDoNome(String(t.nome ?? ""))));
+  const doModelo =
+    pedido.modelo_do_segmento && ehSegmentoDeObrigacao(pedido.modelo_do_segmento)
+      ? new Set(MODELOS_DE_TIPO.filter((m) => m.segmento === pedido.modelo_do_segmento).map((m) => chaveDoNome(m.nome)))
+      : new Set<string>();
+  const ativos = (await lerTipos(c.admin, c.orgId)).filter((t) => t.pipeline_id === pipelineId);
+  const { data, error } = await c.admin
+    .from("mia_obrigacoes_tipos")
+    .select("id, nome, pipeline_id, arquivado_em")
+    .eq("organization_id", c.orgId);
+  if (error) throw new Error(`não consegui ler os tipos arquivados: ${error.message}`);
+  const arquivados = ((data ?? []) as Array<{ id: string; nome: string; pipeline_id: string | null; arquivado_em: string | null }>).filter(
+    (t) => t.arquivado_em !== null && t.pipeline_id === pipelineId,
+  );
+
+  const vistos = new Set<string>();
+  const saida: TipoATirar[] = [];
+  for (const referencia of tirar) {
+    const ref = referencia.trim();
+    const chave = chaveDoNome(ref);
+    if (vistos.has(chave)) throw new Recusa(`O tipo «${ref}» aparece duas vezes em \`tirar\`. Nada foi gravado.`);
+    vistos.add(chave);
+    if (nomesDaLista.has(chave)) {
+      throw new Recusa(`O tipo «${ref}» está em \`tipos\` e em \`tirar\` na mesma chamada. Escolha um dos dois. Nada foi gravado.`);
+    }
+    if (doModelo.has(chave)) {
+      throw new Recusa(
+        `O tipo «${ref}» é do modelo do segmento pedido nesta chamada: aplicar o modelo o poria de volta a cada chamada. ` +
+          "Aplique o modelo numa chamada e tire o tipo em outra. Nada foi gravado.",
+      );
+    }
+    const porId = pareceUuid(ref) ? ativos.find((t) => t.id === ref) : undefined;
+    const porNome = ativos.filter((t) => chaveDoNome(t.nome) === chave);
+    const ativo = porId ?? (porNome.length === 1 ? porNome[0] : undefined);
+    if (ativo) {
+      saida.push({ referencia: ref, id: ativo.id, nome: ativo.nome });
+      continue;
+    }
+    const arquivado = arquivados.find((t) => t.id === ref || chaveDoNome(t.nome) === chave);
+    if (arquivado) {
+      saida.push({ referencia: ref, id: null, nome: arquivado.nome });
+      continue;
+    }
+    const existentes = ativos.map((t) => `«${t.nome}»`).slice(0, 30);
+    throw new Recusa(
+      `Não achei o tipo «${ref}» ${pipelineId ? "neste funil" : "nos tipos de todos os funis"}. ` +
+        (existentes.length > 0 ? `Os que existem: ${existentes.join(", ")}. ` : "Ainda não há nenhum. ") +
+        "Confira em plataforma_ver_obrigacoes (o catálogo vem por funil); o tipo de um funil só sai com o mesmo `funil`. Nada foi gravado.",
+    );
+  }
+  return saida;
 }
 
 /** Garante o catálogo de tipos de um funil (ou de todos, sem `funil`). */
 export async function garantirTiposDeObrigacao(c: Implantacao, pedido: PedidoDeTipos): Promise<Record<string, unknown>> {
-  if (!pedido.modelo_do_segmento && !(pedido.tipos && pedido.tipos.length > 0)) {
+  if (!pedido.modelo_do_segmento && !(pedido.tipos && pedido.tipos.length > 0) && !(pedido.tirar && pedido.tirar.length > 0)) {
     throw new Recusa(
       "Informe `modelo_do_segmento` (um de: " +
         SEGMENTOS_DE_OBRIGACAO.join(", ") +
-        "), `tipos`, ou os dois. Os modelos de cada segmento estão em plataforma_listar_modelos, seção obrigacoes.",
+        "), `tipos`, `tirar`, ou mais de um. Os modelos de cada segmento estão em plataforma_listar_modelos, seção obrigacoes.",
     );
   }
   if (pedido.modelo_do_segmento !== undefined && !ehSegmentoDeObrigacao(pedido.modelo_do_segmento)) {
@@ -287,18 +366,40 @@ export async function garantirTiposDeObrigacao(c: Implantacao, pedido: PedidoDeT
     nomeDoFunil = funil.name;
   }
   const alvo = { org: c.orgId, ator: c.autorUserId, pipelineId };
+  // FORK MIA (MIA-539): `tirar` é conferido inteiro antes da primeira escrita.
+  const aTirar = await resolverTiposATirar(c, pipelineId, pedido);
   try {
     const doModelo = pedido.modelo_do_segmento && ehSegmentoDeObrigacao(pedido.modelo_do_segmento)
       ? await aplicarModeloDoSegmento(c.admin, alvo, pedido.modelo_do_segmento)
       : [];
     const daLista = pedido.tipos?.length ? await garantirTipos(c.admin, alvo, pedido.tipos) : [];
     const tipos = [...doModelo, ...daLista].map(({ nome, desfecho, mudancas }) => ({ nome, desfecho, mudancas }));
+    const tirados: Array<{ nome: string; desfecho: "tirou" | "ja_estava" }> = [];
+    for (const t of aTirar) {
+      if (t.id === null) {
+        tirados.push({ nome: t.nome, desfecho: "ja_estava" });
+        continue;
+      }
+      // A mesma escrita e a mesma trilha da rota DELETE /api/v1/obrigacoes/tipos/[id].
+      const { nome } = await arquivarTipo(c.admin, c.orgId, t.id);
+      await audit({
+        organizationId: c.orgId,
+        actorUserId: c.autorUserId,
+        action: "obrigacao.tipo_arquivado",
+        resourceType: "mia_obrigacoes_tipos",
+        resourceId: t.id,
+        requestId: c.requestId,
+        metadata: { nome, via: "mcp_plataforma" },
+      });
+      tirados.push({ nome, desfecho: "tirou" });
+    }
     return {
       funil: nomeDoFunil ?? "(todos os funis)",
       criados: tipos.filter((t) => t.desfecho === "criou").length,
       atualizados: tipos.filter((t) => t.desfecho === "atualizou").length,
       ja_estavam: tipos.filter((t) => t.desfecho === "ja_estava").length,
       tipos,
+      ...(aTirar.length > 0 ? { tirados } : {}),
     };
   } catch (err) {
     if (err instanceof ErroDeObrigacao) throw new Recusa(err.message);
@@ -450,7 +551,8 @@ export async function garantirObrigacoesEmLote(
     }
 
     let empresaId: string | null = null;
-    const cnpj = apenasDigitos(texto(bruto.empresa_cnpj, 40) ?? "") || null;
+    // A forma da 9184 (letras e dígitos, maiúsculas): o alfanumérico acha a empresa (MIA-715).
+    const cnpj = formaDoCnpj(texto(bruto.empresa_cnpj, 40)) || null;
     const nomeDaEmpresa = texto(bruto.empresa_nome, 200);
     if (bruto.empresa_id !== undefined && bruto.empresa_id !== null) {
       if (!pareceUuid(bruto.empresa_id)) {

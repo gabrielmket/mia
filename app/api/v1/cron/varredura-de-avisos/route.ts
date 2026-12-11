@@ -26,6 +26,14 @@
  * assim sai depois do prazo. Nenhum aviso fica aberto para sempre por acidente
  * — só por decisão escrita.
  *
+ * Toda lista de ids vai ao banco em lotes de `IDS_POR_LOTE` (100), por
+ * `buscaEmLotes`: o id viaja na URL do `.in()`, e o Kong 2.8.1 responde 414 a
+ * partir de 187 ids. Num `.in()` só, um tipo com 187 avisos para fechar na
+ * mesma rodada falhava toda hora e parava de fechar para sempre (MIA-655).
+ *
+ * Limite conhecido: no máximo `LIMITE` (500) abertos por regra e rodada; se os
+ * 500 primeiros ainda valem, os seguintes esperam (o maior tipo tinha 90 em 06/12).
+ *
  * Auth: Bearer INTERNAL_CRON_SECRET|INTERNAL_SECRET (fail-closed), como os demais.
  *
  * NOTA DE DEPLOY: o agendamento vive no serviço `scheduler` do
@@ -40,6 +48,7 @@ import { autorizaCron } from "@/lib/auth/cron-auth";
 import { avisosQueVencem, tetosDeSeguranca } from "@/lib/inbox-do-agente/como-cada-aviso-fecha";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 
 export const dynamic = "force-dynamic";
 
@@ -63,25 +72,42 @@ async function handle(req: NextRequest): Promise<Response> {
 
   async function fechar(chaveDoLog: string, ids: string[]): Promise<void> {
     if (ids.length === 0) return;
-    const { data, error } = await admin
-      .from("agent_inbox_items")
-      .update({ status: "resolved", resolved_at: agora })
-      .in("id", ids)
-      // Cinto contra corrida: alguém pode ter fechado à mão entre a leitura e a
-      // escrita, e recontar isso como "o vigia fechou" inflaria o número que
-      // esta rota devolve — o único jeito de saber se a varredura está fazendo
-      // alguma coisa.
-      .eq("status", "open")
-      .select("id");
+    // Conta lote a lote: `buscaEmLotes` devolve só o erro quando um lote falha,
+    // mas os que passaram FECHARAM, e o número que esta rota devolve tem de
+    // dizer quantos.
+    let quantos = 0;
+    const { error } = await buscaEmLotes(ids, async (lote) => {
+      const resposta = await admin
+        .from("agent_inbox_items")
+        .update({ status: "resolved", resolved_at: agora })
+        .in("id", lote)
+        // Cinto contra corrida: alguém pode ter fechado à mão entre a leitura e a
+        // escrita, e recontar isso como "o vigia fechou" inflaria o número que
+        // esta rota devolve — o único jeito de saber se a varredura está fazendo
+        // alguma coisa.
+        .eq("status", "open")
+        .select("id");
+      if (!resposta.error) quantos += (resposta.data ?? []).length;
+      return resposta;
+    });
     if (error) {
       logger.warn("[varredura-de-avisos] falhou ao fechar", {
         regra: chaveDoLog,
         detail: error.message,
         requestId,
       });
-      return;
     }
-    fechados[chaveDoLog] = (fechados[chaveDoLog] ?? 0) + (data ?? []).length;
+    if (quantos > 0 || !error) fechados[chaveDoLog] = (fechados[chaveDoLog] ?? 0) + quantos;
+  }
+
+  /** Erro na leitura da condição não fecha nada, mas não pode seguir calado. */
+  function avisarLeitura(chaveDoLog: string, error: { message: string } | null): void {
+    if (!error) return;
+    logger.warn("[varredura-de-avisos] falhou ao ler a condição", {
+      regra: chaveDoLog,
+      detail: error.message,
+      requestId,
+    });
   }
 
   // ── 1. Por CONDIÇÃO: a conversa saiu do estado que gerou o aviso ──────────
@@ -104,13 +130,11 @@ async function handle(req: NextRequest): Promise<Response> {
   }>;
 
   if (porConversa.length > 0) {
-    const { data: conversas } = await admin
-      .from("conversations")
-      .select("id, status, assigned_to_user_id")
-      .in(
-        "id",
-        porConversa.map((a) => a.ref_id),
-      );
+    const { data: conversas, error } = await buscaEmLotes(
+      porConversa.map((a) => a.ref_id),
+      (lote) => admin.from("conversations").select("id, status, assigned_to_user_id").in("id", lote),
+    );
+    avisarLeitura("conversa_assumida", error);
 
     const estado = new Map(
       (conversas ?? []).map((c) => {
@@ -146,14 +170,11 @@ async function handle(req: NextRequest): Promise<Response> {
 
   const porJob = (abertosDeJob ?? []) as Array<{ id: string; ref_id: string }>;
   if (porJob.length > 0) {
-    const { data: jobs } = await admin
-      .from("job_queue")
-      .select("id, status")
-      .in(
-        "id",
-        porJob.map((a) => a.ref_id),
-      )
-      .neq("status", "dead");
+    const { data: jobs, error } = await buscaEmLotes(
+      porJob.map((a) => a.ref_id),
+      (lote) => admin.from("job_queue").select("id, status").in("id", lote).neq("status", "dead"),
+    );
+    avisarLeitura("job_de_volta", error);
     const vivos = new Set((jobs ?? []).map((j) => (j as { id: string }).id));
     await fechar(
       "job_de_volta",
@@ -176,14 +197,11 @@ async function handle(req: NextRequest): Promise<Response> {
 
   const porTarefa = (abertosDeTarefa ?? []) as Array<{ id: string; ref_id: string }>;
   if (porTarefa.length > 0) {
-    const { data: encerradas } = await admin
-      .from("crm_tasks")
-      .select("id")
-      .in(
-        "id",
-        porTarefa.map((a) => a.ref_id),
-      )
-      .in("status", ["done", "cancelled"]);
+    const { data: encerradas, error } = await buscaEmLotes(
+      porTarefa.map((a) => a.ref_id),
+      (lote) => admin.from("crm_tasks").select("id").in("id", lote).in("status", ["done", "cancelled"]),
+    );
+    avisarLeitura("tarefa_encerrada", error);
     const terminadas = new Set((encerradas ?? []).map((t) => (t as { id: string }).id));
     await fechar(
       "tarefa_encerrada",

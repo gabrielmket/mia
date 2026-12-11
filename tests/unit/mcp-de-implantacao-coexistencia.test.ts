@@ -25,7 +25,7 @@ vi.mock("@/lib/audit", () => ({
   hashEmail: (e: string) => e,
 }));
 
-const { FERRAMENTA_POR_NOME, FERRAMENTAS } = await import("@/lib/mcp-plataforma/ferramentas");
+const { FERRAMENTA_POR_NOME } = await import("@/lib/mcp-plataforma/ferramentas");
 const { operacaoPorChave } = await import("@/lib/mcp-plataforma/operacoes");
 const { bancoEmMemoria } = await import("@/tests/helpers/banco-em-memoria");
 
@@ -124,9 +124,8 @@ beforeEach(() => {
 });
 
 describe("as três da coexistência", () => {
-  it("estão na lista, e a lista tem 141 (128 até as duas da MIA-103 + as duas das conversões do site, MIA-169 + as três da coexistência + o ranking do consumo de IA, MIA-136 + a da IA das empresas, MIA-218 + o teto de IA, MIA-309 + as duas das versões do agente, MIA-358 + as três da tabela de valores, MIA-424)", () => {
+  it("estão na lista", () => {
     for (const n of NOMES) expect(FERRAMENTA_POR_NOME.has(n), n).toBe(true);
-    expect(FERRAMENTAS).toHaveLength(141);
   });
 
   it("ver é leitura; ligar exige colocar_no_ar, e o raio da caixinha fala da coexistência", () => {

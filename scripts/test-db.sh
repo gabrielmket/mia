@@ -61,6 +61,26 @@ PUBLICACAO="127.0.0.1::5432"
 DONO_WORKTREE="$ROOT"
 DONO_BRANCH="$(git -C "$ROOT" branch --show-current 2>/dev/null || echo desconhecida)"
 CONTAINER="deskcomm-test-db-$$"
+# UM BANCO POR TRABALHADOR DO VITEST (MIA-399). Quem PEDE escolhe quantos, quem não
+# pede fica em 1 — a suíte em série, como sempre foi. Medido em 29/11/2026 (tabela em
+# docs/fork/fatias-dos-invariantes.md): numa fatia do CI, subir o Postgres e aplicar
+# os dois baselines leva ~23 s; o vitest, 12 a 19 min. O peso é teste, e o teste é
+# em série porque cada arquivo supõe que ninguém mais mexe no CLUSTER ao mesmo
+# tempo (papéis, ACL, `fileParallelism: false` citado em dezenas de invariantes).
+# Banco separado no mesmo cluster não serve: papel é do cluster. Cluster separado
+# serve: com N, sobem N containers iguais, cada um preparado do zero pelo MESMO
+# caminho abaixo (prelude, sondas, install, update, conferência do kit), e o
+# setupFile (tests/db/banco-limpo-por-arquivo.ts) prende cada trabalhador ao seu
+# pelo `VITEST_POOL_ID`. Dentro de cada container a suíte continua em série.
+# Quem guarda: tests/unit/test-db-um-banco-por-trabalhador.test.ts.
+TRABALHADORES="${TEST_DB_TRABALHADORES:-1}"
+case "$TRABALHADORES" in
+  [1-8]) ;;
+  *) echo "FATAL: TEST_DB_TRABALHADORES=$TRABALHADORES — use um número de 1 a 8." >&2; exit 1 ;;
+esac
+# O primeiro guarda o nome de sempre: é o que sai no log e o que se digita para depurar.
+CONTAINERS=("$CONTAINER")
+for n in $(seq 2 "$TRABALHADORES"); do CONTAINERS+=("$CONTAINER-$n"); done
 # A MAJOR da imagem: quem PEDE escolhe, quem não pede fica no PISO — mesma
 # forma da PORTA acima, e pelo mesmo motivo (mecanismo, não disciplina de quem
 # chama). A matriz do job `invariants` (ci.yml) passa `TEST_DB_IMAGE` para
@@ -116,7 +136,7 @@ arvore_mexeu() {
 }
 
 cleanup() {
-  echo "==> teardown: removendo container $CONTAINER"
+  echo "==> teardown: removendo ${CONTAINERS[*]}"
   # `-v` REMOVE OS VOLUMES ANÔNIMOS, e sem ele cada rodada vazava ~68 MB.
   #
   # A imagem `pgvector/pgvector` — em qualquer das tags que este harness usa,
@@ -135,20 +155,10 @@ cleanup() {
   #
   # O sintoma não aponta para cá: o disco enche horas depois, e quem paga é a
   # próxima sessão a rodar qualquer coisa.
-  docker rm -fv "$CONTAINER" >/dev/null 2>&1 || true
+  docker rm -fv "${CONTAINERS[@]}" >/dev/null 2>&1 || true
   rm -f "$CARIMBO"
 }
 trap cleanup EXIT
-
-echo "==> subindo $IMAGE como $CONTAINER (worktree $DONO_WORKTREE, branch $DONO_BRANCH)"
-docker run -d --rm --name "$CONTAINER" \
-  -p "$PUBLICACAO" \
-  --label "deskcomm.harness=test-db" \
-  --label "deskcomm.worktree=$DONO_WORKTREE" \
-  --label "deskcomm.branch=$DONO_BRANCH" \
-  -e POSTGRES_PASSWORD=postgres \
-  -e POSTGRES_DB=postgres \
-  "$IMAGE" >/dev/null
 
 # A porta EFETIVA só se sabe depois de o daemon alocar.
 #
@@ -157,23 +167,42 @@ docker run -d --rm --name "$CONTAINER" \
 # por acidente — a env do shell de quem chamou é herdada. Com a porta escolhida
 # aqui dentro, sem o export os 49 iriam bater na 54329, que é de outra pessoa ou
 # de ninguém.
-PORT="$(docker port "$CONTAINER" 5432/tcp | head -1 | sed 's/.*://')"
-[ -n "$PORT" ] || { echo "FATAL: não consegui ler a porta publicada do container" >&2; exit 1; }
+# A porta PEDIDA vale só para o primeiro container: os outros deixam o daemon
+# escolher, senão o segundo colidiria com o primeiro na mesma porta.
+PORTAS=()
+for c in "${CONTAINERS[@]}"; do
+  publicacao="127.0.0.1::5432"
+  [ "$c" = "$CONTAINER" ] && publicacao="$PUBLICACAO"
+  echo "==> subindo $IMAGE como $c (worktree $DONO_WORKTREE, branch $DONO_BRANCH)"
+  docker run -d --rm --name "$c" \
+    -p "$publicacao" \
+    --label "deskcomm.harness=test-db" \
+    --label "deskcomm.worktree=$DONO_WORKTREE" \
+    --label "deskcomm.branch=$DONO_BRANCH" \
+    -e POSTGRES_PASSWORD=postgres \
+    -e POSTGRES_DB=postgres \
+    "$IMAGE" >/dev/null
+  porta="$(docker port "$c" 5432/tcp | head -1 | sed 's/.*://')"
+  [ -n "$porta" ] || { echo "FATAL: não consegui ler a porta publicada de $c" >&2; exit 1; }
+  PORTAS+=("$porta")
+  echo "    ✓ publicado em 127.0.0.1:$porta"
+done
+PORT="${PORTAS[0]}"
 export TEST_DB_PORT="$PORT"
-echo "    ✓ publicado em 127.0.0.1:$PORT"
 
 # Espera o servidor DEFINITIVO (o initdb sobe um temporário só em socket;
-# testar via TCP 127.0.0.1 evita o falso-ready da fase de init).
-ready=0
-for _ in $(seq 1 60); do
-  if docker exec "$CONTAINER" psql -h 127.0.0.1 -U postgres -d postgres -c "select 1" >/dev/null 2>&1; then
-    ready=1; break
-  fi
-  sleep 1
+# testar via TCP 127.0.0.1 evita o falso-ready da fase de init). Os containers
+# sobem juntos acima, então a espera do segundo em diante quase não custa.
+for c in "${CONTAINERS[@]}"; do
+  ready=0
+  for _ in $(seq 1 60); do
+    if docker exec "$c" psql -h 127.0.0.1 -U postgres -d postgres -c "select 1" >/dev/null 2>&1; then
+      ready=1; break
+    fi
+    sleep 1
+  done
+  [ "$ready" = 1 ] || { echo "FATAL: postgres de $c não ficou pronto em 60s" >&2; exit 1; }
 done
-[ "$ready" = 1 ] || { echo "FATAL: postgres não ficou pronto em 60s" >&2; exit 1; }
-
-docker exec "$CONTAINER" psql -U postgres -d postgres -q -c "create database $TEMPLATE" >/dev/null
 
 psql_install() {
   docker exec -i "$CONTAINER" psql -U postgres -d "$TEMPLATE" -v ON_ERROR_STOP=1 -q -f - "$@"
@@ -198,6 +227,14 @@ create table if not exists test_db.aplicacoes_do_baseline (aplicada_em timestamp
 insert into test_db.aplicacoes_do_baseline default values;
 SQL
 }
+
+# A PREPARAÇÃO DE UM CONTAINER, do molde vazio ao banco `postgres` pronto. Roda uma
+# vez por container (MIA-399), sobre o `$CONTAINER` da vez: todos passam pelas
+# mesmas sondas, pelas duas aplicações e pela conferência do kit, então nenhum
+# trabalhador do vitest lê um banco montado por outro caminho.
+preparar_banco() {
+docker exec "$CONTAINER" psql -U postgres -d postgres -q -c "create database $TEMPLATE" >/dev/null
+
 
 echo "==> prelude: stubs mínimos do Supabase (roles, auth.uid(), extensions)"
 # Um Postgres cru não tem os roles/schemas do Supabase que o baseline (pg_dump) supõe.
@@ -616,13 +653,26 @@ docker exec -i "$CONTAINER" psql -U postgres -d template1 -q -v ON_ERROR_STOP=1 
 drop database if exists postgres with (force);
 create database postgres template $TEMPLATE;
 SQL
+}
+
+for n in "${!CONTAINERS[@]}"; do
+  CONTAINER="${CONTAINERS[$n]}"
+  echo "==> banco $((n + 1)) de $TRABALHADORES: $CONTAINER"
+  preparar_banco
+done
+CONTAINER="${CONTAINERS[0]}"
 
 echo "==> invariantes: vitest (tests/invariants) — banco novo por ARQUIVO, ordem sorteada"
 # `--sequence.shuffle.files`: com o isolamento por arquivo a ordem deixa de ser
 # variável escondida, e sortear é o que impede a próxima colisão de fixture de
 # ficar dormente até alguém renomear um arquivo.
+# Com mais de um trabalhador, `TEST_DB_CONTAINERS`/`TEST_DB_PORTS` levam a lista
+# (na mesma ordem) e o setupFile troca o par `TEST_DB_CONTAINER`/`TEST_DB_PORT` pelo
+# do trabalhador; `TEST_DB_TRABALHADORES` é o `maxWorkers` de vitest.db.config.ts.
 TEST_DB_CONTAINER="$CONTAINER" TEST_DB_TEMPLATE="$TEMPLATE" TEST_DB_PORT="$PORT" \
   TEST_DB_TEMPLATE_UMA_APLICACAO="$TEMPLATE_UMA_APLICACAO" \
+  TEST_DB_CONTAINERS="${CONTAINERS[*]}" TEST_DB_PORTS="${PORTAS[*]}" \
+  TEST_DB_TRABALHADORES="$TRABALHADORES" \
   vitest run --config vitest.db.config.ts --sequence.shuffle.files=true "$@"
 
 # A RECUSA. Vem depois do vitest e ANTES da palavra "verde", porque o que se

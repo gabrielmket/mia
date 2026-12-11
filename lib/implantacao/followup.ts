@@ -900,12 +900,16 @@ export async function publicarFollowup(
   // Publicado e sem mudança no rascunho: publicar de novo criaria uma versão
   // idêntica a cada rodada da implantação.
   if (fluxo.status === "active" && fluxo.active_version_id) {
-    const { data: versao } = await c.admin
+    const { data: versao, error: erroDaVersao } = await c.admin
       .from("followup_flow_versions")
       .select("graph")
       .eq("id", fluxo.active_version_id)
       .eq("organization_id", c.orgId)
       .maybeSingle();
+    // MIA-801 (M10): sem ler a versão em vigor não dá para dizer `ja_estava`, e
+    // seguir publicaria uma versão possivelmente idêntica. Para aqui, antes de
+    // gravar qualquer coisa: repetir a chamada é seguro.
+    if (erroDaVersao) throw new Error(`não consegui conferir a versão publicada do fluxo: ${erroDaVersao.message}`);
     if (versao && mesmoConteudo((versao as { graph: unknown }).graph, fluxo.draft_graph)) {
       return { fluxo: { id: fluxo.id, nome: fluxo.name, situacao: "active" }, desfecho: "ja_estava", avisos };
     }
@@ -976,7 +980,7 @@ export async function publicarFollowup(
 
   if (kind !== "manual" && kind !== "webhook") {
     // Gatilho automático só inscreve se um agente PUBLICADO tem o fluxo.
-    const { data: versoes } = await c.admin
+    const { data: versoes, error: erroDosAgentes } = await c.admin
       .from("ai_agent_versions")
       .select("id, followup, status")
       .eq("organization_id", c.orgId)
@@ -984,7 +988,13 @@ export async function publicarFollowup(
     const armado = ((versoes ?? []) as Array<{ followup: { enabled?: boolean; flow_pointer_ids?: string[] } | null }>).some(
       (v) => v.followup?.enabled === true && (v.followup.flow_pointer_ids ?? []).includes(fluxo.id),
     );
-    if (!armado) {
+    if (erroDosAgentes) {
+      // MIA-801 (M10): a publicação já aconteceu, então a resposta continua
+      // `publicou`; só não afirma que nenhum agente tem o fluxo sem ter lido.
+      avisos.push(
+        "Não consegui conferir se algum agente PUBLICADO tem este fluxo armado. Confira em plataforma_ver_agentes antes de mexer no agente.",
+      );
+    } else if (!armado) {
       avisos.push(
         "O fluxo está publicado, mas nenhum agente PUBLICADO o tem armado: ele não vai inscrever ninguém sozinho. " +
           "Chame plataforma_garantir_agente com `followups` e depois plataforma_publicar_agente.",
