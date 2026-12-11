@@ -21,6 +21,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { podeComecar } from "@/lib/broadcast/plano";
 import { lerSaldoDaCarteira } from "@/lib/carteira/ler-saldo";
 import { requireSupportWrite } from "@/lib/impersonate/support";
+import { logger } from "@/lib/logger";
 import { moduloLiberado } from "@/lib/modulos/liberacao";
 import { createAdminClient } from "@/lib/supabase/admin";
 // FORK MIA (.90): o preço por mensagem do plano (docs/fork/jornada-de-assinatura.md).
@@ -44,6 +45,33 @@ const corpoSchema = z
     agendado_para: z.string().datetime({ offset: true }).nullish(),
   })
   .nullish();
+
+/**
+ * FORK MIA (D25, MIA-845): a leitura que falhou responde 500 e não grava nada.
+ *
+ * Sem isto, o banco que falha no clique virava veredicto: o saldo não lido vinha
+ * zero e a rota dizia "saldo insuficiente, faltam R$ X" (a pessoa ia comprar um
+ * crédito que não falta); o preço combinado não lido caía no do plano e era
+ * congelado na campanha; o modelo não lido virava "não aprovado"; a fila não lida,
+ * "lista vazia"; a campanha não lida, "não encontrada". A frase é a de hoje.
+ */
+function leituraFalhou(
+  requestId: string,
+  broadcastId: string,
+  leitura: "campanha" | "fila" | "saldo" | "preco" | "modelo",
+  error: { message?: string; code?: string } | string,
+): Response {
+  logger.error("[broadcast] leitura falhou ao disparar", {
+    request_id: requestId,
+    broadcast_id: broadcastId,
+    leitura,
+    error:
+      typeof error === "string"
+        ? error.slice(0, 300)
+        : `${error.code ?? "sem_codigo"}: ${(error.message ?? "").slice(0, 300)}`,
+  });
+  return fail("db_error", "Falha ao disparar a campanha.", 500, { requestId });
+}
 
 export async function POST(
   req: NextRequest,
@@ -79,12 +107,14 @@ export async function POST(
   }
 
   const { id } = await ctx.params;
-  const { data: campanha } = await db
+  const { data: campanha, error: erroDaCampanha } = await db
     .from("broadcasts")
     .select("id, status, template_name, template_language, preco_cents")
     .eq("id", id)
     .eq("organization_id", authz.org.orgId)
     .maybeSingle();
+  // FORK MIA (D25, MIA-845): a leitura que falha não é "campanha não encontrada".
+  if (erroDaCampanha) return leituraFalhou(requestId, id, "campanha", erroDaCampanha);
   if (!campanha) return fail("not_found", "Campanha não encontrada.", 404, { requestId });
 
   // Só rascunho e pausada saem daqui. Reenviar uma concluída seria mandar tudo
@@ -93,7 +123,12 @@ export async function POST(
     return fail("state_conflict", `A campanha está ${campanha.status}.`, 409, { requestId });
   }
 
-  const [{ count }, saldoLido, { data: preco }, { data: template }] = await Promise.all([
+  const [
+    { count, error: erroDaFila },
+    saldoLido,
+    { data: preco, error: erroDoPreco },
+    { data: template, error: erroDoModelo },
+  ] = await Promise.all([
     db
       .from("broadcast_recipients")
       .select("id", { count: "exact", head: true })
@@ -115,6 +150,15 @@ export async function POST(
       .eq("language", campanha.template_language)
       .maybeSingle(),
   ]);
+
+  // FORK MIA (D25, MIA-845): cada leitura que falhou responde 500 aqui, antes do veredicto e
+  // de qualquer escrita. No lugar disso, o saldo não lido (zero) daria "saldo insuficiente" e
+  // a pessoa compraria um crédito que não falta; o preço combinado não lido congelaria o do
+  // plano na campanha. `saldoLido.truncado` segue como está, só com o log da carteira.
+  if (erroDaFila) return leituraFalhou(requestId, id, "fila", erroDaFila);
+  if (saldoLido.erro) return leituraFalhou(requestId, id, "saldo", saldoLido.erro);
+  if (erroDoPreco) return leituraFalhou(requestId, id, "preco", erroDoPreco);
+  if (erroDoModelo) return leituraFalhou(requestId, id, "modelo", erroDoModelo);
 
   // FORK MIA (.90): sem preço combinado com a empresa, vale o do plano dela
   // (lib/planos-mia/preco-por-mensagem.ts). Sem nenhum dos dois, recusa, como sempre.
