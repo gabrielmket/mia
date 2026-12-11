@@ -1166,6 +1166,32 @@ cadastro. O teto de respostas da IA por conversa (#4590) era variável de ambien
 (`TETO_DE_RESPOSTAS_POR_CONVERSA`); desde a 1.119 é também por empresa, e desde a MIA-602 a
 implantação o grava com `plataforma_configurar_respostas_da_ia`.
 
+### O que chegou do upstream 1.131 e 1.132 (fusão de 11/12, MIA-537)
+
+A fusão entra sem ferramenta nova e sem campo novo no MCP de plataforma. As duas novidades do
+follow-up e a regra "sem mensagem" em horas passam pelos montadores que já existem, porque eles
+validam pelo schema do upstream. Fica de fora a tag de contato novo (abaixo).
+
+| novidade do upstream | versão | como o MCP alcança | operação |
+|---|---|---|---|
+| Espera do follow-up pela data de um campo do negócio (`wait.mode: until_lead_date`, ramo `sem_data`, #5407/#5346) | 1.131 | o montador de follow-up valida pelo `flowGraphSchema` do upstream: o modo novo passa sem mudança | `implantar_configuracao` |
+| Condição do follow-up pela nota do negócio (`ai_probability`, faixa, #5410) | 1.131 | idem | `implantar_configuracao` |
+| Regra «sem mensagem» em horas, de 12 a 72 (`trigger_config.horas`, #5402) | 1.131 | o montador de automações valida por `createAutomationRuleSchema` do upstream e grava `configuracao_do_gatilho` como veio | `implantar_configuracao` |
+| A IA reconhece atendimento automático do outro lado e silencia (#4590 item 2, #4714) | 1.131 | nada a configurar: regra do `before-send` (convive com a trava de robô, `docs/fork/trava-de-robo.md`) | |
+| Pedido da Nuvemshop lido da API da loja (#5435) | 1.131 | nada a configurar: integração | |
+| Agente em modo simples e aba Desempenho (#5431/#5559) | 1.132 | nada a configurar: tela | |
+| Até 3 atalhos externos no menu (#5436) | 1.132 | nada por empresa: é da INSTALAÇÃO (`/admin/marca`) | |
+| Leitura sem a regra de escrita nas políticas de IA, campanhas, agenda, contatos e financeiro (9602, 9612 a 9615); apagar no financeiro exige o papel da escrita (9617) | 1.131 e 1.132 | nada a configurar: banco | |
+
+Falta no MCP (cada item com o motivo):
+
+- **a tag de contato novo** (9611, #5441; `organizations.settings.crm.tag_de_contato_novo`, ação
+  `definirTagDeContatoNovo`, tela Configurações › Tags): é um campo a mais em
+  `plataforma_configurar_atendimento`, ao lado de `etiquetas_de_contato_interno`, pela mesma mescla
+  de `settings.crm`. Não entrou nesta fusão porque mexe no peso e no contrato da ferramenta e a
+  fusão não pode conferir isso fora da CI; vai como tarefa própria. Desligada de fábrica: nenhuma
+  empresa muda sem alguém ligar.
+
 ### O que chegou do upstream 1.130 (fusão de 11/12, MIA-457)
 
 A fusão entra sem ferramenta nova no MCP de plataforma. Uma cópia nossa mudou: a 9593 do upstream
