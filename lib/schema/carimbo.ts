@@ -44,7 +44,7 @@
  * Três lugares, uma verdade, conferidos por máquina — que é o oposto do modo
  * como este repositório acumulou as listas que esta semana passou consertando.
  */
-export const CARIMBO_DO_SCHEMA = "20261208090000_9184_cnpj_alfanumerico_na_gravacao_da_empresa";
+export const CARIMBO_DO_SCHEMA = "20261209230000_9185_indice_das_entradas_do_numero";
 
 /** Onde o baseline grava, e de onde a saúde lê. Singleton, como a marca. */
 export const TABELA_DO_CARIMBO = "schema_baseline";

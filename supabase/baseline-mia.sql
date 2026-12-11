@@ -1985,7 +1985,7 @@ grant select, insert, update on table public.schema_baseline to service_role;
 -- é aquele que vale no dia a dia — este aqui serve ao banco que aplica as
 -- migrations uma a uma.
 insert into public.schema_baseline (id, migration_mais_nova, aplicado_em)
-values (1, '20261208090000_9184_cnpj_alfanumerico_na_gravacao_da_empresa', now())
+values (1, '20261209230000_9185_indice_das_entradas_do_numero', now())
 on conflict (id) do update
   set migration_mais_nova = excluded.migration_mais_nova,
       aplicado_em = now();
@@ -25110,6 +25110,24 @@ comment on function public.fn_mia_cnpj_normalizado(text) is
 
 revoke all on function public.fn_mia_cnpj_normalizado(text) from public, anon;
 grant execute on function public.fn_mia_cnpj_normalizado(text) to authenticated, service_role;
+
+
+-- ─── 9185 · as réguas da entrada do número usam um índice ───
+--
+-- FORK MIA (MIA-822). Espelho EXATO da migration 9185 (supabase/migrations-mia/), onde
+-- está o porquê inteiro (a linha `-- manifest:`). Um índice NOSSO em `messages`;
+-- nos bancos que já o têm, o `if not exists` deixa tudo como está.
+--
+-- 9185 · as réguas da entrada do número usam um índice
+--
+-- `idx_mia_`: objeto NOSSO numa tabela do upstream (docs/FORK-MIA.md, regra 3).
+-- Idempotente: `create index if not exists`.
+
+create index if not exists idx_mia_messages_entradas_do_numero
+  on public.messages (channel_session_id, direction, created_at desc);
+
+comment on index public.idx_mia_messages_entradas_do_numero is
+  'MIA (9185): as mensagens de cada numero por direcao, da mais nova para a mais velha. A direcao esta na chave para servir tambem ao plano generico. Serve a regua do atraso (completarComAEntrada, lib/channels/entrada-atrasada.ts) e a do silencio (medirSilencio, lib/channels/entrada-calada.ts), lidas pela sonda da saude dos canais a cada 5 min.';
 
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
