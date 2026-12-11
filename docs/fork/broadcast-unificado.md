@@ -18,6 +18,8 @@ NOME e o MENU. Os dois motores continuam separados por baixo.
 | Motor | cron `campaign-worker` → `lib/campanhas/rodada.ts` | cron `broadcast-worker` → `lib/broadcast/motor.ts` |
 | Dados | `campaigns`, `campaign_recipients`, `campaign_suppressions`, `campaign_templates`, `campaign_channel_sessions` | `broadcasts`, `broadcast_recipients`, `tenant_wallet_ledger`, `tenant_broadcast_pricing` |
 
+O motor do número oficial reserva o destinatário (`pendente` → `enviada`, só se ainda estiver `pendente`) antes de enviar, para cada pessoa receber a mensagem no máximo uma vez, mesmo com a marca que falha ou com duas rodadas ao mesmo tempo; o pior caso é o processo morrer entre reservar e enviar, e aí fica uma mensagem a menos, sem cobrança (D21, `lib/broadcast/motor.ts`).
+
 ## Como a tela fica
 
 1. **Menu**: um item só, "Broadcast", no hub do CRM ("O dia a dia da venda"),
