@@ -1985,7 +1985,7 @@ grant select, insert, update on table public.schema_baseline to service_role;
 -- é aquele que vale no dia a dia — este aqui serve ao banco que aplica as
 -- migrations uma a uma.
 insert into public.schema_baseline (id, migration_mais_nova, aplicado_em)
-values (1, '20261211010000_9187_distribuicao_do_numero_acompanha_o_reset_do_gestor', now())
+values (1, '20261211020000_9188_regras_da_mia_leem_o_usuario_uma_vez_por_consulta', now())
 on conflict (id) do update
   set migration_mais_nova = excluded.migration_mais_nova,
       aplicado_em = now();
@@ -25263,6 +25263,258 @@ grant execute on function public.fn_mia_distribuicao_do_numero_pela_plataforma(u
   to service_role;
 
 notify pgrst, 'reload schema';
+
+
+-- ─── 9188 · as regras de acesso da MIA leem o usuário uma vez por consulta ───
+--
+-- FORK MIA (fusão v1.129 a v1.130, MIA-457). Espelho EXATO da migration 9188
+-- (supabase/migrations-mia/), onde está o porquê inteiro (a linha `-- manifest:`).
+-- Vem depois das `create policy` de cada tabela neste arquivo: a última vale.
+--
+-- 9188 · as regras de acesso da MIA leem o usuário uma vez por consulta
+--
+-- Só objeto NOSSO (docs/FORK-MIA.md, regra 3): as policies das tabelas `mia_*`.
+-- `alter policy` e não drop/create porque o baseline-mia roda a cada implantação
+-- e uma regra que some no meio do caminho amplia o acesso (MIA-354).
+
+alter policy mia_agenda_microsoft_calendarios_dono_ou_gerente on public.mia_agenda_microsoft_calendarios
+  using (
+    public.fn_is_platform_admin()
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and exists (
+          select 1 from public.mia_agenda_microsoft_conexoes c
+           where c.id = conexao_id
+             and (c.user_id = (select auth.uid()) or public.fn_role_at_least(c.organization_id, 'manager'))
+        ))
+  );
+
+alter policy mia_agenda_microsoft_conexoes_dono_ou_gerente on public.mia_agenda_microsoft_conexoes
+  using (
+    public.fn_is_platform_admin()
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and (user_id = (select auth.uid()) or public.fn_role_at_least(organization_id, 'manager')))
+  );
+
+alter policy "mia_assistente_conversas_insert" on public.mia_assistente_conversas
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+    and origem = 'pergunta'
+  );
+
+alter policy "mia_assistente_conversas_select" on public.mia_assistente_conversas
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_assistente_conversas_update" on public.mia_assistente_conversas
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  )
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_assistente_mensagens_insert" on public.mia_assistente_mensagens
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+    and tipo in ('pergunta', 'resposta')
+    and exists (
+      select 1 from public.mia_assistente_conversas c
+       where c.id = conversa_id
+         and c.organization_id = mia_assistente_mensagens.organization_id
+         and c.user_id = (select auth.uid())
+    )
+  );
+
+alter policy "mia_assistente_mensagens_select" on public.mia_assistente_mensagens
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_assistente_mensagens_update" on public.mia_assistente_mensagens
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  )
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_assistente_preferencias_insert" on public.mia_assistente_preferencias
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_assistente_preferencias_select" on public.mia_assistente_preferencias
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_assistente_preferencias_update" on public.mia_assistente_preferencias
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  )
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_assistente_propostas_insert" on public.mia_assistente_propostas
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and public.fn_role_at_least(organization_id, 'agent')
+    and (conversa_id is null or exists (
+      select 1 from public.mia_assistente_conversas c
+       where c.id = conversa_id
+         and c.organization_id = mia_assistente_propostas.organization_id
+         and c.user_id = (select auth.uid())
+    ))
+  );
+
+alter policy "mia_assistente_propostas_select" on public.mia_assistente_propostas
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (
+      public.fn_role_at_least(organization_id, 'manager')
+      or (criada_por = (select auth.uid()) and public.fn_role_at_least(organization_id, 'agent'))
+    )
+  );
+
+alter policy "mia_assistente_trilhas_insert" on public.mia_assistente_trilhas
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_assistente_trilhas_select" on public.mia_assistente_trilhas
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (user_id = (select auth.uid()) or public.fn_role_at_least(organization_id, 'manager'))
+  );
+
+alter policy "mia_assistente_trilhas_update" on public.mia_assistente_trilhas
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  )
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_chamados_insert" on public.mia_chamados
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and (conversa_id is null or exists (
+      select 1 from public.mia_assistente_conversas c
+       where c.id = conversa_id
+         and c.organization_id = mia_chamados.organization_id
+         and c.user_id = (select auth.uid())
+    ))
+  );
+
+alter policy "mia_chamados_select" on public.mia_chamados
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (user_id = (select auth.uid()) or public.fn_role_at_least(organization_id, 'admin'))
+  );
+
+alter policy "mia_paineis_usuario_delete" on public.mia_paineis_usuario
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (created_by = (select auth.uid())
+         or (compartilhado and public.fn_role_at_least(organization_id, 'admin')))
+  );
+
+alter policy "mia_paineis_usuario_insert" on public.mia_paineis_usuario
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and created_by = (select auth.uid())
+  );
+
+alter policy "mia_paineis_usuario_select" on public.mia_paineis_usuario
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (created_by = (select auth.uid()) or compartilhado)
+  );
+
+alter policy "mia_paineis_usuario_update" on public.mia_paineis_usuario
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (created_by = (select auth.uid())
+         or (compartilhado and public.fn_role_at_least(organization_id, 'admin')))
+  )
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and (created_by = (select auth.uid()) or public.fn_role_at_least(organization_id, 'admin'))
+  );
+
+alter policy "mia_paineis_usuario_itens_escrita" on public.mia_paineis_usuario_itens
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and exists (
+      select 1 from public.mia_paineis_usuario p
+       where p.id = mia_paineis_usuario_itens.painel_id
+         and (p.created_by = (select auth.uid())
+              or (p.compartilhado and public.fn_role_at_least(p.organization_id, 'admin'))))
+  )
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and exists (
+      select 1 from public.mia_paineis_usuario p
+       where p.id = mia_paineis_usuario_itens.painel_id
+         and (p.created_by = (select auth.uid())
+              or (p.compartilhado and public.fn_role_at_least(p.organization_id, 'admin'))))
+    and (relatorio_id is null
+         or exists (select 1 from public.mia_relatorios r where r.id = mia_paineis_usuario_itens.relatorio_id))
+  );
+
+alter policy "mia_relatorios_delete" on public.mia_relatorios
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (created_by = (select auth.uid())
+         or (compartilhado and public.fn_role_at_least(organization_id, 'admin')))
+  );
+
+alter policy "mia_relatorios_insert" on public.mia_relatorios
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and created_by = (select auth.uid())
+  );
+
+alter policy "mia_relatorios_select" on public.mia_relatorios
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (created_by = (select auth.uid()) or compartilhado)
+  );
+
+alter policy "mia_relatorios_update" on public.mia_relatorios
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (created_by = (select auth.uid())
+         or (compartilhado and public.fn_role_at_least(organization_id, 'admin')))
+  )
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and (created_by = (select auth.uid()) or public.fn_role_at_least(organization_id, 'admin'))
+  );
+
+alter policy "mia_relatorios_exportacoes_insert" on public.mia_relatorios_exportacoes
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and public.fn_role_at_least(organization_id, 'manager')
+    and user_id = (select auth.uid())
+  );
 
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----

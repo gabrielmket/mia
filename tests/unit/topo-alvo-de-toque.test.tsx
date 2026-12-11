@@ -79,6 +79,17 @@ vi.mock("@/components/shell/AlertsBell", () => ({
     </a>
   ),
 }));
+// FORK MIA (fusão v1.130, MIA-457): o botão do assistente da MIA mora no topo,
+// ao lado do sino (docs/fork/assistente.md), e lê `useAuth().user`, que este
+// mock não traz. Não é o assunto do arquivo; fica de fora como o sino, com o
+// mesma altura de 44px que ele tem de verdade.
+vi.mock("@/components/assistente/BotaoDoAssistente", () => ({
+  BotaoDoAssistente: () => (
+    <button type="button" data-testid="botao-do-assistente" className="h-11 px-2">
+      assistente
+    </button>
+  ),
+}));
 vi.mock("@/components/shell/AvisoDePropostaEmDestaque", () => ({
   AvisoDePropostaEmDestaque: () => null,
 }));

@@ -57,6 +57,11 @@ function payload(): ExportPayload {
     audit_log_extract: [],
     meeting_deliveries: [],
     voice_calls: [],
+    // FORK MIA (fusão v1.130, MIA-457): blocos nossos do `ExportPayload` (0266),
+    // vazios como no `lgpd-pdf-controlador`: o caso mede o motor, não a coleta.
+    ai_runs: [],
+    broadcasts_recebidos: [],
+    cliques_de_anuncio: [],
     prospecting_candidates: [],
     cases: [],
     case_events: [],
