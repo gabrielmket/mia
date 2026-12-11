@@ -26,7 +26,8 @@ import { Label } from "@/components/ui/label";
 import { useT } from "@/hooks/i18n/useT";
 import { useConsultarCnpj, useSalvarEmpresa, type ConsultaDoCnpj } from "@/hooks/useEmpresas";
 import { ApiError } from "@/lib/api/types";
-import { formatarCnpj } from "@/lib/empresas/formato";
+import { MENSAGEM_DE_CNPJ_INVALIDO, normalizeCnpj } from "@/lib/crm-b2b/normalize";
+import { formaDoCnpj, formatarCnpj } from "@/lib/empresas/formato";
 
 type Existente = { id: string; nome: string; cnpj: string | null };
 type Aviso =
@@ -52,12 +53,20 @@ export function NovaEmpresa({ aoFechar }: { aoFechar: () => void }) {
   const [receita, setReceita] = useState<ConsultaDoCnpj | null>(null);
   const [aviso, setAviso] = useState<Aviso | null>(null);
 
-  const digitos = cnpj.replace(/\D/g, "");
+  // A régua da consulta, da coluna e da gravação (MIA-710): 14 posições, dígito
+  // ou letra em MAIÚSCULA (o alfanumérico da Receita, desde julho de 2026), sem
+  // máscara e com o dígito verificador conferido. `null` quando não é CNPJ.
+  const normalizado = normalizeCnpj(cnpj);
+  const forma = formaDoCnpj(cnpj);
 
   const aoConsultar = () => {
     setAviso(null);
-    if (digitos.length !== 14) {
-      setAviso({ tipo: "erro", mensagem: t("Informe os 14 números do CNPJ.") });
+    if (!normalizado) {
+      // 14 posições com o dígito errado: a mesma recusa que a rota daria.
+      setAviso({
+        tipo: "erro",
+        mensagem: forma.length === 14 ? t(MENSAGEM_DE_CNPJ_INVALIDO) : t("Informe os 14 números do CNPJ."),
+      });
       return;
     }
     consultar.mutate(cnpj, {
@@ -71,7 +80,7 @@ export function NovaEmpresa({ aoFechar }: { aoFechar: () => void }) {
       onError: (e) => {
         setReceita(null);
         if (e instanceof ApiError && e.code === "cnpj_ja_cadastrado") setAviso({ tipo: "cnpj", existente: existenteDe(e) });
-        else setAviso({ tipo: "erro", mensagem: e instanceof Error ? e.message : t("Não consegui consultar a Receita agora.") });
+        else setAviso({ tipo: "erro", mensagem: e instanceof Error ? t(e.message) : t("Não consegui consultar a Receita agora.") });
       },
     });
   };
@@ -82,13 +91,16 @@ export function NovaEmpresa({ aoFechar }: { aoFechar: () => void }) {
       setAviso({ tipo: "vazio" });
       return;
     }
-    const consultadoEsteCnpj = receita && receita.normalized_cnpj === digitos;
+    const consultadoEsteCnpj = receita && normalizado !== null && receita.normalized_cnpj === normalizado;
     salvar.mutate(
       {
         dados: {
           nome: nome.trim(),
           ...(razao.trim() ? { razao_social: razao.trim() } : {}),
-          ...(digitos ? { cnpj: digitos } : {}),
+          // O CNPJ conferido vai na forma da coluna. O que não passa na régua
+          // segue como veio e a rota decide, sem conferir o DV (lib/schemas/empresas.ts):
+          // o cadastro não para por causa do CNPJ.
+          ...(forma ? { cnpj: normalizado ?? cnpj.trim() } : {}),
           ...(consultadoEsteCnpj ? { receita: receita.campos, receita_bruta: receita.bruta } : {}),
           ...(criarMesmoAssim ? { criar_mesmo_assim: true } : {}),
         },
@@ -104,8 +116,8 @@ export function NovaEmpresa({ aoFechar }: { aoFechar: () => void }) {
           else if (e instanceof ApiError && e.code === "nome_parecido") {
             const existente = existenteDe(e);
             if (existente) setAviso({ tipo: "nome", existente });
-            else setAviso({ tipo: "erro", mensagem: e.message });
-          } else setAviso({ tipo: "erro", mensagem: e instanceof Error ? e.message : t("Não consegui salvar a empresa.") });
+            else setAviso({ tipo: "erro", mensagem: t(e.message) });
+          } else setAviso({ tipo: "erro", mensagem: e instanceof Error ? t(e.message) : t("Não consegui salvar a empresa.") });
         },
       },
     );
@@ -127,7 +139,7 @@ export function NovaEmpresa({ aoFechar }: { aoFechar: () => void }) {
               <Input
                 id="ne-cnpj"
                 value={cnpj}
-                inputMode="numeric"
+                autoCapitalize="characters"
                 placeholder="00.000.000/0000-00"
                 maxLength={20}
                 onChange={(e) => {
@@ -135,7 +147,7 @@ export function NovaEmpresa({ aoFechar }: { aoFechar: () => void }) {
                   setAviso(null);
                 }}
               />
-              <Button type="button" variant="outline" disabled={consultar.isPending || !digitos} onClick={aoConsultar}>
+              <Button type="button" variant="outline" disabled={consultar.isPending || !forma} onClick={aoConsultar}>
                 {consultar.isPending ? t("Consultando…") : t("Consultar CNPJ")}
               </Button>
             </div>

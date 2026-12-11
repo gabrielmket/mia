@@ -882,6 +882,90 @@ jobs:
     #
     # NÃO MEDIDO: se as três passam na vizinhança nova. Se uma reprovar por
     # vizinhança, volte só aquela e meça de novo.
+    #
+    # ── 2026-12-05: três specs mudam de parte, nenhuma parte nova (MIA-623) ──
+    #
+    # ESCOPO DA MEDIÇÃO: as 4 rodadas verdes mais recentes do e2e
+    # (47573624647, 47569128933, 47561262315 e 47549474925), 32 jobs, todas
+    # com as listas de hoje. Mesma régua do bloco de 2026-11-28: duração por
+    # spec = soma dos intervalos entre as linhas do reporter `list` (o primeiro
+    # caso conta desde o "Running N tests"), mediana das 4; "fixo" da parte =
+    # job − soma dos casos, mediana e máximo das 4.
+    #
+    # O preparo encolheu (build em cache): o fixo é de 165 a 240 s em toda
+    # parte. Por isso a parte 4 leva só 217 a 257 s de job, e o que separa as
+    # comuns é só a lista. Jobs medidos, parte 1 a 8, em segundos:
+    #
+    #   47573624647 │  828 1053  800 250  993  945  943  883
+    #   47569128933 │  894  950  952 239 1105  965  899  885
+    #   47561262315 │ 1038  997  959 217  844 1023  923  832
+    #   47549474925 │ 1023  977  738 257  858 1149  954  948
+    #
+    # Busca exaustiva de 1 a 3 movimentos das partes 1, 2 e 6 para as outras,
+    # minimizando a mais lenta, sem mexer em spec presa (a 4 inteira, a 8
+    # inteira, `navegacao`, `atender-pelo-celular`, `jev-*`, `cobranca-*`,
+    # `conta-resend-*`, `relogio-http-cron-externo`, os instáveis conhecidos)
+    # e sem follow-up nem menu entrando na 1:
+    #
+    #   `publico-por-origem-do-agente` (33 s)  PARTE_2 → PARTE_3. Roda o
+    #       próprio `seed-e2e-capacidades` no `beforeAll` e devolve o agente.
+    #   `recursos-opcionais` (59 s)            PARTE_6 → PARTE_3. Promove o dono
+    #       por `afirmarDonoDoServidor` e deixa `crm_b2b` desligado, como achou
+    #       (nenhuma outra spec nem seed toca esse módulo).
+    #   `rbac-roles` (14 s)                    PARTE_1 → PARTE_7. Semeia sozinha
+    #       se faltar `.e2e-creds.json`; tira logins da 1, a mais apertada no
+    #       limite de 60 por IP.
+    #
+    # Nenhuma das três cita WAHA, Graph, Resend, Redis nem o dublê 3995.
+    #
+    #   parte │ médio antes │ médio depois │ pior antes │ pior depois
+    #     1   │     962s    │     948s     │   1053s    │   1038s
+    #     2   │     986s    │     953s     │   1092s    │   1058s
+    #     3   │     859s    │     951s     │   1018s    │   1111s
+    #     4   │     245s    │     245s     │    257s    │    257s
+    #     5   │     938s    │     938s     │   1122s    │   1122s
+    #     6   │    1006s    │     947s     │   1152s    │   1094s
+    #     7   │     937s    │     951s     │    973s    │    988s
+    #     8   │     888s    │     888s     │    959s    │    959s
+    #
+    # "Médio" = fixo mediano + soma das medianas por spec; "pior" = maior fixo
+    # + soma dos máximos. São estimativas: quem mede é o e2e do PR.
+    #
+    # ⚠️ O LIMITE DESTA ALAVANCA: a média das 8 é ~853 s, mas a das 7 comuns é
+    # ~939 s, porque a parte 4 é lista fechada (só a instalação fresca). O
+    # pior caso da 5 (1122 s) não é de spec: é runner lento, que espalha ~10%
+    # por todas as specs da rodada, e nenhuma partição o desfaz.
+    #
+    # NÃO MEDIDO: se as três passam na vizinhança nova. Se uma reprovar por
+    # vizinhança, volte só aquela e meça de novo.
+    #
+    # MEDIDO no e2e do PR (47581442215, d3d5440682): as três passaram onde
+    # entraram. Jobs, parte 1 a 8: 889 917 879 259 1009 1058 916 990 s. A
+    # previsão errou para baixo nas partes 5, 6 e 8 (+20 a +79 s): a 6 pagou
+    # 237 s de fixo (o maior das 5 rodadas) e a 8, 257 s.
+    #
+    # ── 2026-12-05, segunda volta: mais duas specs, das partes 5 e 6 ──────────
+    #
+    # Mesma régua, agora com 5 rodadas (as 4 acima e a 47581442215). Pelas
+    # medianas, as listas do primeiro movimento davam 922 941 908 250 989 984
+    # 940 911 s: a 5 e a 6 ficavam juntas no topo, e nenhum movimento único
+    # baixava a mais lenta. Dois movimentos, um de cada:
+    #
+    #   `i18n-espanhol-na-tela` (37 s)  PARTE_5 → PARTE_3. Morou na 3 até
+    #       2026-09-19; troca o idioma do `e2e-admin` e devolve no `afterAll`.
+    #   `agenda-google-meet` (28 s)     PARTE_6 → PARTE_1. Sobe o próprio dublê
+    #       na porta do `WAHA_API_BASE_URL` (127.0.0.1:3999 fora das partes 2, 4
+    #       e 8); nenhuma spec nem passo da parte 1 usa essa porta.
+    #
+    #   estimativa (mediana) │  1   2   3   4   5   6   7   8
+    #   depois               │ 950 941 945 250 952 956 940 911
+    #
+    # ⚠️ O PISO DA MÉDIA DAS 8: as 7 comuns somam ~6595 s e a 4, ~250 s. Mesmo
+    # com as 7 iguais, cada uma ficaria em ~942 s e a média das 8 em ~856 s:
+    # 86 s de distância só pela parte 4, que é lista fechada. E o ruído entre
+    # rodadas com as mesmas specs é de 1 a 2 min por parte (a 5 foi de 844 a
+    # 1105 s). Medir contra a média das 8 deixa de 34 s de folga para o ruído;
+    # contra a das 7 comuns, a 47581442215 já ficava 107 s acima.
     env:
       # Provider controlado; preview/assistência executam core, ferramentas e gates reais.
       INTERNAL_AGENT_RUN_STUB: "true"
@@ -906,7 +990,7 @@ jobs:
         icone-da-marca.spec.ts
         password-recovery.spec.ts signup-journey.spec.ts
         primeiro-acesso-sem-organizacao.spec.ts
-        rbac-roles.spec.ts inbox-scope.spec.ts reset-password-mfa.spec.ts
+        inbox-scope.spec.ts reset-password-mfa.spec.ts
         degradacao-silenciosa.spec.ts vps-webhook-outbound-ssrf.spec.ts
         kanban-owner-filter.spec.ts queue-assign.spec.ts
         conversa-vira-lead.spec.ts contato-salva-email.spec.ts
@@ -938,6 +1022,7 @@ jobs:
         qa-l12-agente-ia.spec.ts
         prospeccao-auditoria-do-site.spec.ts
         prospeccao-por-planilha.spec.ts
+        agenda-google-meet.spec.ts
       # ⚠️ A ORDEM DESTA LISTA NÃO DECIDE A ORDEM DE EXECUÇÃO. O Playwright
       # ordena os arquivos por CAMINHO, não pela ordem em que são passados na
       # linha de comando. Medido no run 31838253496: `marca-logo.spec.ts` estava
@@ -1045,7 +1130,6 @@ jobs:
         escalacao-ciclo.spec.ts
         distribuicao-atendimento.spec.ts
         escopo-de-funil-do-agente.spec.ts
-        publico-por-origem-do-agente.spec.ts
         followup-tempo-adaptativo.spec.ts
         gatilho-de-etapa.spec.ts
         etapa-avisa-na-central.spec.ts
@@ -1331,6 +1415,9 @@ jobs:
         itens-do-negocio.spec.ts
         conversoes-reprocessamento.spec.ts
         aparencia-templates.spec.ts
+        publico-por-origem-do-agente.spec.ts
+        recursos-opcionais.spec.ts
+        i18n-espanhol-na-tela.spec.ts
 
       # ─── PARTE 4 — a spec de VPS fresca, e quem pode entrar ao lado dela ───
       #
@@ -1487,7 +1574,6 @@ jobs:
         followup-queue.spec.ts
         fluxo-de-atendimento.spec.ts
         qa-l12-funil.spec.ts
-        i18n-espanhol-na-tela.spec.ts
         extensoes-declarativas.spec.ts
         marca-logo.spec.ts
         suporte-temporario.spec.ts
@@ -1583,7 +1669,6 @@ jobs:
       # dois contatos pelo service role e os apaga no fim; não depende de WAHA
       # nem de vizinha. PREVISÃO, não medida: ~1 min de caso.
       SPECS_PARTE_6: >-
-        agenda-google-meet.spec.ts
         agenda-presenca-recuperacao.spec.ts
         app-no-celular.spec.ts
         broadcast-unificado.spec.ts
@@ -1598,7 +1683,6 @@ jobs:
         painel-de-configuracao-da-instalacao.spec.ts
         protecao-de-envio-nao-congela-o-padrao.spec.ts
         qa-l12-inbox.spec.ts
-        recursos-opcionais.spec.ts
         redes-sociais-volta-nao-desloga.spec.ts
         skills-versao-nova-do-catalogo.spec.ts
         sons-dos-avisos.spec.ts
@@ -1691,6 +1775,7 @@ jobs:
         blueprint-de-funis.spec.ts
         operacao-do-dia.spec.ts
         retomar-ao-devolver.spec.ts
+        rbac-roles.spec.ts
       # Ambiente isolado: esta spec exige HMAC WAHA e Graph sintético no
       # processo next start. As demais partes preservam a configuração WAHA.
       #
@@ -1947,7 +2032,19 @@ jobs:
           # isso em 01/09/2026 (o digest do `latest` virou 2026.8.2 enquanto o
           # pin segue em 2026.7.2). Medido no run 35095923107: com `:latest` o
           # contêiner NÃO sobe.
-          WAHA_IMAGE: devlikeapro/waha:latest-2026.7.2
+          #
+          # FORK MIA (MIA-448): 2026.10.1 por tag e digest, a MESMA referência
+          # que a MIA-440 leva ao `docker-compose.easypanel.yml` (a produção da
+          # MIA). Este job anda à frente da produção de propósito: a 2026.7.2
+          # que o `docker-compose.prod.yml` do upstream ainda fixa passou a
+          # levar 405 do WhatsApp em 01/12/2026 e não mostra mais QR, e a J1.5
+          # caía aqui em todo PR. O `docker-compose.prod.yml` volta a ser a
+          # referência quando a fusão trouxer o upstream #5549.
+          WAHA_IMAGE: devlikeapro/waha:latest-2026.10.1@sha256:2fc1787ddbd343ed2e7d59482846d1b22aa5ca134e29aa8d42d0e88c54e24779
+          # A versão do WhatsApp Web buscada no início do contêiner (`auto-web`,
+          # WAHA ≥ 2026.8.1), como no upstream #5549. Sem rede, vale a versão
+          # embutida na imagem.
+          WAHA_NOWEB_WA_VERSION: auto-web
           REDIS_IMAGE: redis:7-alpine
           # O MESMO digest do compose: `:latest` é tag móvel. Medido em
           # 2026-09-16 com `docker buildx imagetools inspect`: o `:latest` de
@@ -2012,7 +2109,8 @@ jobs:
             -e SRH_CONNECTION_STRING=redis://redis:6379 "$SRH_IMAGE"
 
           docker run -d --name waha -p 3000:3000 \
-            -e WHATSAPP_HOOK_URL -e WAHA_NO_API_KEY -e WHATSAPP_DEFAULT_ENGINE "$WAHA_IMAGE"
+            -e WHATSAPP_HOOK_URL -e WAHA_NO_API_KEY -e WHATSAPP_DEFAULT_ENGINE \
+            -e WAHA_NOWEB_WA_VERSION "$WAHA_IMAGE"
 
           docker ps --format '{{.Names}} {{.Image}} {{.Status}} {{.Ports}}'
 

@@ -19,6 +19,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 
 import { comIdDaRequisicao, fail, ok } from "@/lib/api/wrappers";
+import { logger } from "@/lib/logger";
 import {
   TETO_DO_ARQUIVO_EM_BYTES,
   descartarArquivo,
@@ -28,8 +29,9 @@ import {
   type ArquivoGuardado,
 } from "@/lib/obrigacoes/arquivo";
 import { lerObrigacao, paraATela } from "@/lib/obrigacoes/leitura";
-import { anexarArquivo } from "@/lib/obrigacoes/operacoes";
+import { ErroDepoisDaGravacao, anexarArquivo } from "@/lib/obrigacoes/operacoes";
 import { prepararRota, registrarAto, respostaDoErro } from "@/lib/obrigacoes/rota";
+import type { ObrigacaoNaTela } from "@/lib/obrigacoes/tipos";
 
 export const dynamic = "force-dynamic";
 
@@ -111,6 +113,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   }
 
   let guardado: ArquivoGuardado | null = null;
+  let gravou = false;
   try {
     // Lido pela RLS de quem pede antes do upload: quem não vê o item não grava no espaço dele.
     const atual = await lerObrigacao(rota.supabase, rota.orgId, id);
@@ -127,16 +130,26 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       ext: veredito.ext,
     });
     const item = await anexarArquivo(rota.ctx, id, guardado);
+    gravou = true;
     await registrarAto(rota, {
       acao: "obrigacao.arquivo_anexado",
       item,
       porque: "Anexou o arquivo de um documento",
       metadata: { trocou: Boolean(atual.arquivo_path) },
     });
-    const [naTela] = await paraATela(rota.supabase, rota.orgId, [item]);
+    // O anexo já gravou (e o arquivo anterior já foi para a fila de remoção): a releitura que falha não vira erro.
+    let naTela: ObrigacaoNaTela | null = null;
+    try {
+      naTela = (await paraATela(rota.supabase, rota.orgId, [item]))[0] ?? null;
+    } catch (error) {
+      logger.warn("[obrigacoes] releitura do item falhou depois de gravar", { organization_id: rota.orgId, obrigacao_id: id, error: String(error instanceof Error ? error.message : error) });
+    }
     return ok({ item: naTela, hoje: rota.hoje }, { requestId, status: 201 });
   } catch (err) {
-    if (guardado && rota.admin) await descartarArquivo(rota.admin, guardado.path);
+    // Só apaga o que o banco não guardou: arquivo sobrando custa pouco, documento sumido não tem volta.
+    if (guardado && rota.admin && !gravou && !(err instanceof ErroDepoisDaGravacao)) {
+      await descartarArquivo(rota.admin, guardado.path);
+    }
     return respostaDoErro(err, rota);
   }
 }

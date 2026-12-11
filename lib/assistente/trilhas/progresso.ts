@@ -34,6 +34,23 @@ export async function lerConfigDasTrilhas(db: Db, organizationId: string): Promi
   return configDasTrilhasDaLinha(data as Record<string, unknown> | null);
 }
 
+/**
+ * A mesma leitura de `lerConfigDasTrilhas`, para QUEM VAI GRAVAR: com erro, lança
+ * em vez de cair no padrão, e nada é gravado. Quem grava a partir do padrão por
+ * engano apaga as trilhas desligadas, a recomendada e o "Me mostra como" da
+ * empresa (M7). Quem só lê (a tela, `plataforma_ver_trilhas`) continua com
+ * `lerConfigDasTrilhas`, que cai no padrão: ali isso não apaga nada.
+ */
+export async function lerConfigDasTrilhasParaGravar(db: Db, organizationId: string): Promise<ConfigDasTrilhas> {
+  const { data, error } = await db
+    .from("mia_assistente_trilhas_config")
+    .select("me_mostra_como, desligadas, recomendada")
+    .eq("organization_id", organizationId)
+    .maybeSingle();
+  if (error) throw new Error(`não consegui ler a configuração das trilhas: ${error.message}. Nada foi gravado; chame de novo.`);
+  return configDasTrilhasDaLinha(data as Record<string, unknown> | null);
+}
+
 /** O progresso da pessoa (as linhas dela). */
 export async function lerProgressoDaPessoa(db: Db, organizationId: string, userId: string): Promise<ProgressoDaTrilha[]> {
   const { data, error } = await db
@@ -255,15 +272,26 @@ export async function conferirObjetivo(
 
 /**
  * O "Me mostra como" da empresa (`plataforma_configurar_assistente`). Sem valor
- * no pedido, só lê. Grava só a coluna dele: as trilhas desligadas e a
- * recomendada (de `plataforma_configurar_trilhas`) ficam como estão.
+ * no pedido, só lê (e a leitura que falha cai no padrão, como na tela). Com
+ * valor, lê por `lerConfigDasTrilhasParaGravar` (a leitura que falha lança e
+ * nada é gravado) e não grava o igual. Grava só a coluna dele: as trilhas
+ * desligadas e a recomendada (de `plataforma_configurar_trilhas`) ficam como estão.
+ *
+ * FORK MIA (M7·b, MIA-778): `antes` é o valor que quem chama já leu por
+ * `lerConfigDasTrilhasParaGravar`. `plataforma_configurar_assistente` lê ANTES
+ * de gravar `mia_assistente_config`: se a leitura das trilhas falha, nada fica
+ * gravado sem auditoria. Sem `antes`, lê aqui, como antes.
  */
 export async function definirMeMostraComo(
   db: Pick<SupabaseClient, "from">,
-  entrada: { organizationId: string; valor: unknown; autorUserId: string },
+  entrada: { organizationId: string; valor: unknown; autorUserId: string; antes?: boolean },
 ): Promise<{ antes: boolean; depois: boolean }> {
-  const antes = (await lerConfigDasTrilhas(db, entrada.organizationId)).meMostraComo;
-  if (typeof entrada.valor !== "boolean") return { antes, depois: antes };
+  if (typeof entrada.valor !== "boolean") {
+    const antes = (await lerConfigDasTrilhas(db, entrada.organizationId)).meMostraComo;
+    return { antes, depois: antes };
+  }
+  const antes = entrada.antes ?? (await lerConfigDasTrilhasParaGravar(db, entrada.organizationId)).meMostraComo;
+  if (antes === entrada.valor) return { antes, depois: antes };
   const { error } = await db.from("mia_assistente_trilhas_config").upsert(
     {
       organization_id: entrada.organizationId,

@@ -22,8 +22,11 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { credenciaisDaOrg } from "@/lib/channels/meta/credenciais-da-org";
-import { componentesDaMeta, type NovoTemplate } from "@/lib/channels/meta/criar-template";
-import { editarTemplate, excluirTemplate } from "@/lib/channels/meta/editar-template";
+import {
+  componentesDaEdicao,
+  editarTemplate,
+  excluirTemplate,
+} from "@/lib/channels/meta/editar-template";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createClient } from "@/lib/supabase/server";
 
@@ -45,7 +48,7 @@ async function carregar(orgId: string, id: string) {
   const supabase = await createClient();
   const { data } = await supabase
     .from("meta_templates")
-    .select("id, name, language, category, status, meta_template_id")
+    .select("id, name, language, category, status, meta_template_id, components")
     .eq("organization_id", orgId)
     .eq("id", id)
     .maybeSingle();
@@ -56,6 +59,8 @@ async function carregar(orgId: string, id: string) {
     category: string | null;
     status: string;
     meta_template_id: string | null;
+    /** O que a sincronização trouxe da Meta; a edição parte disto. */
+    components: unknown;
   } | null;
 }
 
@@ -95,26 +100,25 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
   if (!creds) return fail("invalid_request", "Nenhum canal oficial conectado.", 400, { requestId });
 
   /**
-   * Os componentes são montados pela MESMA função da criação.
+   * Os componentes partem dos que o modelo JÁ TEM, trocando só o que veio.
    *
-   * Duas montagens divergiriam no primeiro campo novo, e a divergência só
-   * apareceria como uma recusa da Meta em quem editou — não em quem criou.
+   * A edição da Meta troca a lista inteira: montar do zero com o pedido (que
+   * da tela traz só o corpo) apagava lá o cabeçalho, o rodapé e os botões.
+   * Linha antiga sem `components` cai na montagem da criação — ver
+   * `componentesDaEdicao`.
    */
-  const components = componentesDaMeta({
-    name: linha.name,
-    language: linha.language,
-    category: (linha.category ?? "UTILITY") as NovoTemplate["category"],
-    body: parsed.data.body,
-    header_texto: parsed.data.header_texto,
-    footer: parsed.data.footer,
-    exemplos: parsed.data.exemplos,
-  } as NovoTemplate);
+  const montagem = componentesDaEdicao(linha.components, parsed.data);
+  if (!montagem.ok) {
+    // `header_texto` num modelo de cabeçalho de mídia: trocar a imagem por um
+    // texto não é editar texto, é outro modelo.
+    return fail("validation_failed", "Template inválido.", 422, { requestId });
+  }
 
   const r = await editarTemplate({
     templateId: linha.meta_template_id,
     token: creds.token,
     graphVersion: creds.graphVersion,
-    components,
+    components: montagem.components,
   });
   if (!r.ok) return fail("upstream_error", r.detalhe, 502, { requestId });
 

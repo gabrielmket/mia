@@ -1,6 +1,7 @@
 /**
  * `plataforma_garantir_produtos` — o catálogo de um cliente, em lote. A
- * operação mora em `lib/implantacao/produtos.ts`.
+ * operação mora em `lib/implantacao/produtos.ts`; a apresentação do produto
+ * pela IA (FORK MIA, MIA-552), em `lib/implantacao/apresentacao-do-produto.ts`.
  */
 import { z } from "zod";
 
@@ -36,6 +37,22 @@ const produto = z
     quantidade: z.number().optional().describe("Quantidade em estoque."),
     ativo: z.boolean().optional().describe("false tira o produto do que o agente oferece, sem apagá-lo."),
     imagem_url: z.string().optional().describe("Endereço https de uma imagem do produto."),
+    // FORK MIA (MIA-552): a apresentação do produto pela IA (products/[id]/ai-presentation).
+    apresentacao: z
+      .object({
+        ligada: z.boolean().optional().describe("true faz o agente apresentar este produto com o texto abaixo; false guarda sem usar."),
+        tipo: z.enum(["texto", "audio"]).optional().describe("texto (padrão) ou audio. Áudio só liga se já foi subido pela tela."),
+        titulo: z.string().nullable().optional().describe("O título da apresentação, até 200 caracteres. Sem título, vale o nome do produto."),
+        texto: z.string().nullable().optional().describe("O texto com que o agente apresenta o produto, até 4096 caracteres. Obrigatório para ligar com `tipo: texto`."),
+        usar_fotos: z.boolean().optional().describe("Mandar as fotos do catálogo junto (padrão: sim). Ligar com fotos pede produto com foto."),
+        mostrar_preco: z.boolean().optional().describe("Dizer o preço na apresentação (padrão: não)."),
+      })
+      .strict()
+      .optional()
+      .describe(
+        "A APRESENTAÇÃO DO PRODUTO PELA IA: o texto que o agente manda quando apresenta este produto na conversa. Só vem o que muda; o resto fica como está. " +
+          "Pede a apresentação de produtos ligada na empresa (é decisão dela, na tela).",
+      ),
   })
   .strict();
 
@@ -51,7 +68,10 @@ export const FERRAMENTAS_DE_PRODUTOS: readonly FerramentaDePlataforma[] = [
       "Um item recusado NÃO derruba os outros: corrija só os recusados e mande de novo. " +
       "PREÇO: `preco_cents` em centavos (R$ 149,90 = 14990) ou `preco` em texto. A moeda é a da empresa (plataforma_configurar_empresa), não se informa por produto. " +
       "ATENÇÃO: o agente que já está no ar passa a responder com o preço gravado aqui, na hora. " +
-      "O QUE NÃO FAZ: não apaga produto (para tirar de circulação, `ativo: false`), não sobe foto por arquivo, e não importa planilha CSV (isso é pela tela, em Produtos).",
+      "APRESENTAÇÃO PELA IA (`apresentacao` no item): o texto com que o agente apresenta o produto na conversa, ligada ou não, com fotos e preço ou não. " +
+      "Vem DEPOIS do produto e tem desfecho próprio em `itens[].apresentacao` (`criou`, `atualizou`, `ja_estava` ou `recusado`); para mexer só nela, mande o item como está em plataforma_ver_catalogo. " +
+      "Pede a apresentação de produtos ligada na empresa: ligar é decisão de uma pessoa da empresa, na tela, e o MCP não liga. " +
+      "O QUE NÃO FAZ: não apaga produto (para tirar de circulação, `ativo: false`), não sobe foto nem o áudio da apresentação por arquivo, e não importa planilha CSV (isso é pela tela, em Produtos).",
     inputSchema: {
       organization_id: ORGANIZACAO,
       produtos: z.array(produto).min(1).max(TETO_DE_PRODUTOS).describe(`A lista de produtos, de 1 a ${TETO_DE_PRODUTOS}.`),
@@ -60,7 +80,12 @@ export const FERRAMENTAS_DE_PRODUTOS: readonly FerramentaDePlataforma[] = [
       organization_id: ORG_DE_EXEMPLO,
       produtos: [
         { codigo: "PLANO-MENSAL", nome: "Plano mensal", descricao: "Acesso livre, de segunda a sábado.", preco_cents: 14990, categoria: "Planos" },
-        { codigo: "AVALIACAO", nome: "Avaliação inicial", preco: "R$ 80,00" },
+        {
+          codigo: "AVALIACAO",
+          nome: "Avaliação inicial",
+          preco: "R$ 80,00",
+          apresentacao: { ligada: true, texto: "Na avaliação da Academia Alfa a gente mede, conversa sobre o seu objetivo e monta o primeiro treino.", usar_fotos: false },
+        },
       ],
     },
     operacao: "implantar_configuracao",

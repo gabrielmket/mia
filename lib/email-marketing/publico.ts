@@ -21,6 +21,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { buscarCandidatos } from "@/lib/campanhas/consulta-de-audiencia";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
+import { buscaEmLotesSemTeto } from "@/lib/leitura/em-lotes-sem-teto";
 
 import { lerSupressoesDeEmail } from "./banco";
 import { aceitouMedicao, consentimentoVigente, recusouMarketing } from "./consentimento";
@@ -46,8 +47,17 @@ import { MESES_DE_CLIENTE_PARA_INTERESSE_LEGITIMO, type BaseLegal } from "./regr
 /** O teto de um público de e-mail. O do WhatsApp é 5.000; o e-mail anda por dias, no aquecimento. */
 export const TETO_DO_PUBLICO = 50_000;
 
-/** Ids por consulta `in (...)`: cabe na URL do PostgREST com folga. */
+/**
+ * Ids por consulta `in (...)`: cabe na URL do PostgREST com folga.
+ *
+ * Só para leitura de UMA linha por id (`contacts` por `id`): o lote devolve no
+ * máximo 150 linhas, abaixo do `max_rows`. Tabela com várias linhas por id lê
+ * com `buscaEmLotesSemTeto` (MIA-394).
+ */
 const LOTE = 150;
+
+/** Páginas de 1000 da campanha anterior antes de a leitura desistir e lançar. */
+const PAGINAS_DA_CAMPANHA_ANTERIOR = 200;
 
 export interface ContatoDoPublico extends ContatoParaEmail {
   nome: string | null;
@@ -88,7 +98,10 @@ async function contatosDaCampanhaAnterior(
 ): Promise<Set<string>> {
   const ids = new Set<string>();
   let cursor: string | null = null;
-  for (let guarda = 0; guarda < 200; guarda += 1) {
+  // FORK MIA (MIA-394): só a página VAZIA prova o fim. Acabou a guarda sem ela,
+  // a leitura LANÇA: seguir com o que coube montaria o público pela metade.
+  let chegouAoFim = false;
+  for (let guarda = 0; guarda < PAGINAS_DA_CAMPANHA_ANTERIOR; guarda += 1) {
     let q = db
       .from("mia_email_destinatarios")
       .select("id, contact_id, status, primeira_abertura_em, primeiro_clique_em, medir_abertura")
@@ -108,7 +121,10 @@ async function contatosDaCampanhaAnterior(
       primeiro_clique_em: string | null;
       medir_abertura: boolean;
     }>;
-    if (linhas.length === 0) break;
+    if (linhas.length === 0) {
+      chegouAoFim = true;
+      break;
+    }
     for (const l of linhas) {
       const entra =
         filtro.comportamento === "recebeu"
@@ -123,6 +139,7 @@ async function contatosDaCampanhaAnterior(
     }
     cursor = linhas[linhas.length - 1]!.id;
   }
+  if (!chegouAoFim) throw new Error("campanha anterior: leitura cortada");
   return ids;
 }
 
@@ -137,26 +154,34 @@ export async function clientesRecentes(
   limite.setUTCMonth(limite.getUTCMonth() - MESES_DE_CLIENTE_PARA_INTERESSE_LEGITIMO);
   const desde = limite.toISOString();
   const clientes = new Set<string>();
-  const ganhos = await emLotes<{ contact_id: string }>(ids, (lote) =>
+  // FORK MIA (MIA-394): VÁRIAS linhas por contato (quem compra sempre tem muitos
+  // negócios ganhos e pedidos), então um lote de ids pode passar de 1000 linhas
+  // e o PostgREST corta ali sem avisar: o cliente depois do corte saía como
+  // "não é cliente". Cada lote lido até o fim; cortado ou com erro, LANÇA.
+  const ganhos = await buscaEmLotesSemTeto<{ contact_id: string }>(ids, (lote, contagem) =>
     db
       .from("crm_leads")
-      .select("contact_id")
+      .select("contact_id", contagem)
       .eq("organization_id", orgId)
       .eq("status", "won")
       .gte("closed_at", desde)
       .in("contact_id", lote),
   );
-  ganhos.forEach((g) => clientes.add(g.contact_id));
-  const pedidos = await emLotes<{ contact_id: string }>(ids, (lote) =>
+  if (ganhos.error) throw new Error(`clientes recentes: ${ganhos.error.message}`);
+  if (ganhos.truncado) throw new Error("clientes recentes: leitura cortada");
+  ganhos.data.forEach((g) => clientes.add(g.contact_id));
+  const pedidos = await buscaEmLotesSemTeto<{ contact_id: string | null }>(ids, (lote, contagem) =>
     db
       .from("orders")
-      .select("contact_id")
+      .select("contact_id", contagem)
       .eq("organization_id", orgId)
       .in("status", ["paid", "fulfilled", "shipped", "delivered"])
       .gte("ordered_at", desde)
       .in("contact_id", lote),
   );
-  pedidos.forEach((p) => p.contact_id && clientes.add(p.contact_id));
+  if (pedidos.error) throw new Error(`clientes recentes: ${pedidos.error.message}`);
+  if (pedidos.truncado) throw new Error("clientes recentes: leitura cortada");
+  pedidos.data.forEach((p) => p.contact_id && clientes.add(p.contact_id));
   return clientes;
 }
 

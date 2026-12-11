@@ -12,10 +12,15 @@
  *    a única parte que muda de um para o outro: o time comercial de cada um
  *    trabalha no grupo dele.
  *
- * Por que isto não mora dentro da ação `notify_group`: o mesmo par
- * número+grupo precisa ser respondido pela tela do admin (para mostrar o que
- * está valendo antes de alguém disparar) e pela ação (na hora de enviar). Duas
- * respostas para a mesma pergunta divergem no dia em que uma das duas mudar.
+ * Por que isto mora num arquivo próprio: o mesmo par número+grupo precisa ser
+ * respondido pela tela do admin (para mostrar o que está valendo antes de
+ * alguém disparar) e pelo envio (hoje, o aviso da queda, `aviso-da-queda.ts`).
+ * Duas respostas para a mesma pergunta divergem no dia em que uma das duas
+ * mudar.
+ *
+ * MIA-487: a ação `notify_group` ("Aviso no grupo") e a passagem de bastão não
+ * passam mais por aqui. A ação usa só `pareceGrupo`; o destino dela é o canal da
+ * própria empresa e o grupo escritos na regra.
  *
  * ⚠️ A sessão devolvida é de OUTRA organização — a da plataforma, não a do
  * cliente cujo lead foi qualificado. É a única passagem do sistema em que isso

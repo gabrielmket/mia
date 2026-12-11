@@ -38,6 +38,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Logger } from "@/lib/agent-engine/obs/logger";
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
 
 /**
  * Título estável: é ele que deduplica a abertura entre batidas e identifica o
@@ -59,6 +60,9 @@ export const CORPO_DO_AVISO_DO_AGENDADOR =
  * ver `lib/event-log/aviso-do-laco.ts`, que usa o mesmo valor pelo mesmo motivo.
  */
 const KIND_DO_AVISO = "other";
+
+/** FORK MIA (MIA-385): 20 páginas de 1000 = 20 mil empresas antes de sair cortada. */
+const PAGINAS_DA_INSTALACAO = 20;
 
 export type EstadoDoAgendador =
   /**
@@ -113,25 +117,46 @@ export async function sincronizarAvisoDoAgendador(
 
     // Um aviso por organização — a falha da batida vale para a instalação toda,
     // e a Central é tenant-aware. Nunca um por canal (critério 6).
-    const { data: organizacoes, error: erroOrganizacoes } = await admin
-      .from("organizations")
-      .select("id");
-    if (erroOrganizacoes) throw new Error(`listar organizações: ${erroOrganizacoes.message}`);
+    //
+    // FORK MIA (MIA-385) — as empresas e os avisos abertos INTEIROS, página a
+    // página, na ordem de `id`. Antes eram duas leituras sem `range`: o
+    // PostgREST corta em 1000 linhas sem avisar, e com mais de 1000 empresas a
+    // de depois da linha 1000 nunca era avisada, e a que já tinha aviso depois
+    // da linha 1000 da Central parecia não ter, e ganhava um aviso repetido a
+    // cada batida que falhasse. Erro ou leitura cortada: nada é aberto.
+    const organizacoes = await lerTodasAsPaginas<{ id: string | null }>(
+      (de, ate, pedirContagem) =>
+        admin
+          .from("organizations")
+          .select("id", pedirContagem ? { count: "exact" } : undefined)
+          .order("id", { ascending: true })
+          .range(de, ate),
+      { paginasMaximas: PAGINAS_DA_INSTALACAO },
+    );
+    if (organizacoes.erro) throw new Error(`listar organizações: ${organizacoes.erro}`);
+    if (organizacoes.truncado) throw new Error("listar organizações: leitura cortada no teto de páginas");
 
-    const ids = (organizacoes ?? []).map((o) => o.id as string).filter(Boolean);
+    const ids = organizacoes.linhas.map((o) => o.id as string).filter(Boolean);
     if (ids.length === 0) return;
 
-    const { data: existentes, error: erroExistentes } = await admin
-      .from("agent_inbox_items")
-      .select("organization_id")
-      .eq("kind", KIND_DO_AVISO)
-      .eq("title", TITULO_DO_AVISO_DO_AGENDADOR)
-      .eq("status", "open");
-    if (erroExistentes) throw new Error(`listar avisos existentes: ${erroExistentes.message}`);
+    const existentes = await lerTodasAsPaginas<{ organization_id: string | null }>(
+      (de, ate, pedirContagem) =>
+        admin
+          .from("agent_inbox_items")
+          .select("organization_id", pedirContagem ? { count: "exact" } : undefined)
+          .eq("kind", KIND_DO_AVISO)
+          .eq("title", TITULO_DO_AVISO_DO_AGENDADOR)
+          .eq("status", "open")
+          .order("id", { ascending: true })
+          .range(de, ate),
+      { paginasMaximas: PAGINAS_DA_INSTALACAO },
+    );
+    if (existentes.erro) throw new Error(`listar avisos existentes: ${existentes.erro}`);
+    if (existentes.truncado) throw new Error("listar avisos existentes: leitura cortada no teto de páginas");
 
     const jaAvisadas = new Set(
-      (existentes ?? [])
-        .map((item) => item.organization_id as string | null)
+      existentes.linhas
+        .map((item) => item.organization_id)
         .filter((id): id is string => typeof id === "string"),
     );
     const faltantes = ids.filter((id) => !jaAvisadas.has(id));

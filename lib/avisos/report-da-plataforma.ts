@@ -1,8 +1,8 @@
 /**
  * O REPORT QUE VAI PARA O GRUPO INTERNO.
  *
- * O número de avisos fala com o grupo de cada CLIENTE quando a IA passa o
- * bastão (`aviso-da-passagem.ts`). Aqui é o outro lado do mesmo número: o grupo
+ * O número de avisos fala com o grupo de cada CLIENTE quando um número dele cai
+ * (`aviso-da-queda.ts`). Aqui é o outro lado do mesmo número: o grupo
  * NOSSO, onde quem opera precisa saber que o crédito de IA está acabando, que
  * um número caiu, que a fila travou.
  *

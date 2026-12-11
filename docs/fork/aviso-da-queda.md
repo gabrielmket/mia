@@ -3,7 +3,8 @@
 ## O que faz
 
 Quando um número de WhatsApp de um cliente cai, o **número de avisos** da plataforma manda **uma** mensagem no
-grupo de avisos daquele cliente (o mesmo grupo do aviso da passagem do bastão) dizendo qual número caiu (o nome
+grupo de avisos daquele cliente (o escolhido em Admin › Número de avisos; desde a MIA-487 ele não recebe mais o
+aviso da passagem do bastão, ver [`aviso-no-grupo.md`](aviso-no-grupo.md)) dizendo qual número caiu (o nome
 do canal e o final do telefone) e o passo a passo para reconectar pelo QR Code. Quando o número volta, manda
 uma mensagem curta confirmando.
 
@@ -69,7 +70,29 @@ Número sem nome aparece como `final 0002`. O telefone inteiro não vai para o g
 - Se a chave for desligada (ou o grupo tirado) durante a queda, a volta é dada por fechada, sem recado: ela não
   sai dias depois quando alguém religar.
 - **Não reconecta** o número (a regra do topo do `channel-health`) e não mexe no `session-reconciler`.
-- O texto é só em português, como o aviso da passagem.
+- O texto é só em português.
+
+## A saúde diz se o número de avisos está conectado (MIA-406)
+
+O número de avisos ficou parado 13 dias sem ninguém ver (MIA-403), porque a `/api/v1/health` não olhava para
+ele. Agora ela responde, igual com e sem o segredo:
+
+```json
+"numero_de_avisos": { "configurado": true, "conectado": false, "desde": "2026-11-16T09:30:00.000Z" }
+```
+
+- `configurado`: há uma sessão marcada com `e_numero_de_avisos`. `false` vem com `conectado: false` e
+  `desde: null`.
+- `conectado`: a régua do aviso da queda (`status` igual a `STATUS_SAUDAVEL`) e a sessão não arquivada.
+- `desde`: a última mudança de estado da sessão (`last_status_change_at`), em ISO.
+- Não se sabe (banco não configurado, leitura com erro ou além do teto de 3 s): os três `null` e
+  `motivo` (`banco_nao_configurado` ou `falha_de_leitura`). Desconhecido não é conectado.
+- **É informativo:** não muda `status`, `schema` nem `checks`, porque o número pode estar parado de propósito.
+  O alarme é da ronda (`conectado !== true`).
+- A rota é pública: telefone, nome, ids e o `status` cru nem saem do banco (a leitura pede só
+  `status,last_status_change_at,archived_at`, uma linha).
+- Mora em `lib/avisos/numero-de-avisos-na-saude.ts` (a régua, pura) e `app/api/v1/health/route.ts`
+  (`lerNumeroDeAvisos`). Teste: `app/api/v1/health/health-diz-se-o-numero-de-avisos-esta-conectado.test.ts`.
 
 ## Onde mora
 

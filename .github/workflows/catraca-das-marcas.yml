@@ -1,0 +1,73 @@
+# A catraca das marcas `FORK MIA` em todo PR (dívida 1, MIA-635/MIA-636).
+#
+# ── O que faz ──────────────────────────────────────────────────────────────────
+#
+# Roda `scripts/catraca-das-marcas.sh` contra a base do PR e fica VERMELHO quando o
+# PR põe marca `FORK MIA` nova em arquivo que também existe no upstream. Cada marca
+# assim é um encaixe nosso que a Fusão tem de preservar à mão em toda sincronização:
+# da .107 (10/11) à .126 (05/12) elas foram de 853 para 1.371, e nenhum PR mostrava.
+# A lista "antes → depois  arquivo" sai no log do passo. O que fazer quando acusa
+# está no cabeçalho do script.
+#
+# ── O rótulo `marca-fork-aceita` ───────────────────────────────────────────────
+#
+# Quando a marca não tem como sair do arquivo do upstream, o REVISOR aceita pondo o
+# rótulo `marca-fork-aceita` no PR, com o motivo num comentário. O autor não põe.
+# Com o rótulo, o passo imprime a mesma lista e sai 0. Pôr e tirar o rótulo roda o
+# job de novo (`labeled`/`unlabeled`).
+#
+# A aceitação mora DENTRO do passo, nunca num `if:` de job: job desligado vira
+# `skipped`, que o GitHub lê como check satisfeito
+# (tests/unit/gatilho-dos-jobs-de-entrega.test.ts).
+#
+# ── O que este job NÃO faz ─────────────────────────────────────────────────────
+#
+# Não escreve nada (`contents: read`), não comenta no PR e não é check obrigatório
+# (isso é configuração do repositório, com o Gabriel). O upstream é buscado só para
+# leitura, direto para `refs/remotes/upstream/main`.
+#
+# Este arquivo é SÓ do fork (o upstream não o tem), então nunca entra em conflito.
+
+name: catraca-das-marcas
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catraca-das-marcas-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  catraca-das-marcas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # História inteira: sem ela não existe merge-base entre a base e a cabeça.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Trazer o upstream (só leitura)
+        run: git fetch --no-tags --depth=1 https://github.com/melgarafael/DeskcommCRM.git main:refs/remotes/upstream/main
+
+      - name: Medir as marcas FORK MIA do PR
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ACEITA: ${{ contains(github.event.pull_request.labels.*.name, 'marca-fork-aceita') }}
+        run: |
+          set +e
+          bash scripts/catraca-das-marcas.sh --base "$BASE_SHA" --de "$HEAD_SHA"
+          codigo=$?
+          set -e
+          if [ "$codigo" -eq 1 ] && [ "$ACEITA" = "true" ]; then
+            echo
+            echo "O rótulo marca-fork-aceita está no PR: o Revisor aceitou as marcas acima (o motivo está num comentário do PR)."
+            exit 0
+          fi
+          exit "$codigo"

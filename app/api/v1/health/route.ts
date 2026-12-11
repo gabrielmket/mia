@@ -78,6 +78,13 @@ import { comIdDaRequisicao } from "@/lib/api/wrappers";
 import { blocoDaSaude } from "@/lib/ai/aviso-da-ia-das-empresas";
 import { iaDasEmpresas } from "@/lib/ai/ia-da-empresa";
 import { createAdminClient } from "@/lib/supabase/admin";
+// FORK MIA (MIA-406): o número de avisos da plataforma está conectado?
+import {
+  avaliarNumeroDeAvisos,
+  COLUNAS_DO_NUMERO_DE_AVISOS_NA_SAUDE,
+  lerLinhasDoNumeroDeAvisos,
+  type LeituraDoNumeroDeAvisos,
+} from "@/lib/avisos/numero-de-avisos-na-saude";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -678,16 +685,54 @@ async function lerIaDasEmpresas(): Promise<ReturnType<typeof blocoDaSaude>> {
   }
 }
 
+/**
+ * FORK MIA (MIA-406) — o número de avisos da plataforma está conectado?
+ *
+ * Ficou `STOPPED` por 13 dias sem ninguém ver (MIA-403): sem ele, nenhum aviso
+ * chega ao grupo da Time nem aos dos clientes. A régua e o que sai moram em
+ * `lib/avisos/numero-de-avisos-na-saude.ts`.
+ *
+ * Mesmo caminho do batimento do vigia: `fetch` cru no PostgREST do SERVIDOR,
+ * com o `service_role`, o mesmo teto de tempo e uma linha só (o índice único
+ * parcial da 0254 garante no máximo uma marcada). Pede só estado e datas:
+ * telefone, nome e ids nem saem do banco.
+ *
+ * Nada aqui derruba a saúde nem muda o `status`: o número pode estar parado de
+ * propósito. Lenta ou com erro, a leitura vira `conectado: null` com o motivo.
+ */
+async function lerNumeroDeAvisos(): Promise<LeituraDoNumeroDeAvisos> {
+  const url = urlDoSupabaseNoServidor(env.SUPABASE_SERVER_URL, env.NEXT_PUBLIC_SUPABASE_URL);
+  const chave = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !chave) return { falha: "banco_nao_configurado" };
+  try {
+    const res = await withTimeout(
+      fetch(
+        `${url}/rest/v1/channel_sessions?select=${COLUNAS_DO_NUMERO_DE_AVISOS_NA_SAUDE}&e_numero_de_avisos=is.true&limit=1`,
+        {
+          headers: { apikey: chave, Authorization: `Bearer ${chave}`, "Accept-Profile": "public" },
+          cache: "no-store",
+        },
+      ),
+    );
+    if (!res.ok) return { falha: "falha_de_leitura" };
+    return lerLinhasDoNumeroDeAvisos(await withTimeout(res.json() as Promise<unknown>));
+  } catch {
+    return { falha: "falha_de_leitura" };
+  }
+}
+
 export async function GET(req: NextRequest) {
-  const [supabase, redis, waha, carimbo, backup, batimentoDoVigia, iaDasEmpresasNaSaude] = await Promise.all([
-    checkSupabase(),
-    checkRedis(),
-    checkWaha(),
-    lerCarimboDoSchema(),
-    lerEstadoDoBackup(),
-    lerBatimentoDoVigia(),
-    lerIaDasEmpresas(),
-  ]);
+  const [supabase, redis, waha, carimbo, backup, batimentoDoVigia, iaDasEmpresasNaSaude, numeroDeAvisos] =
+    await Promise.all([
+      checkSupabase(),
+      checkRedis(),
+      checkWaha(),
+      lerCarimboDoSchema(),
+      lerEstadoDoBackup(),
+      lerBatimentoDoVigia(),
+      lerIaDasEmpresas(),
+      lerNumeroDeAvisos(),
+    ]);
 
   const verboso = req.nextUrl.searchParams.get("verbose") === "1" && segredoInternoConfere(req);
   const filtrar = verboso ? (c: Check) => c : semAlvo;
@@ -743,6 +788,9 @@ export async function GET(req: NextRequest) {
         // FORK MIA (MIA-218). Igual com e sem o segredo: só a contagem.
         // `empresas_sem_chave: null` = desconhecido. Não entra no `status`.
         ia: iaDasEmpresasNaSaude,
+        // FORK MIA (MIA-406). Igual com e sem o segredo: dois booleanos e uma
+        // data. `conectado: null` = desconhecido. Não entra no `status`.
+        numero_de_avisos: avaliarNumeroDeAvisos(numeroDeAvisos),
         timestamp: new Date().toISOString(),
         checks,
       },

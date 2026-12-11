@@ -12,13 +12,19 @@
  *   plataforma_ver_relatorios       leitura: os prontos (e o funil a que estão
  *                                   ligados), os relatórios e os painéis da
  *                                   equipe e, se pedido, os números de cada
- *                                   relatório do painel.
+ *                                   relatório do painel. Com `exportacoes:
+ *                                   true` (MIA-750), também o registro das
+ *                                   exportações: quem da equipe baixou,
+ *                                   quando, o quê e quantas linhas (as 200
+ *                                   mais recentes, como a tela), sem o id de
+ *                                   ninguém e sem as linhas da planilha.
  *
  * A conta é a mesma da tela (`lib/relatorios/servidor.ts` por cima de
  * `fn_mia_relatorio`), com o cliente de serviço e a organização conferida por
  * `alvo`. O relatório "só para mim" de uma pessoa NÃO aparece aqui, como não
  * aparece para ninguém (decisão do protótipo): a ferramenta diz só quantos são.
  */
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { garantirMetaDoMes } from "@/lib/implantacao/empresa";
@@ -31,7 +37,9 @@ import { garantirRelatorios, GarantiaRecusada } from "@/lib/relatorios/garantir"
 import { configsDoPainel } from "@/lib/relatorios/link";
 import { RELATORIOS_PRONTOS } from "@/lib/relatorios/prontos";
 import { RECEITAS, SEGMENTOS_DE_RELATORIO, type SegmentoDeRelatorio } from "@/lib/relatorios/segmentos";
-import { calcularRelatorio, funisDosRelatorios, listarPaineis, listarRelatorios } from "@/lib/relatorios/servidor";
+import { idsDePessoa, nomesDaEquipe } from "@/lib/relatorios/equipe";
+import { calcularRelatorio, funisDosRelatorios, listarExportacoes, listarPaineis, listarRelatorios } from "@/lib/relatorios/servidor";
+import { fusoUtilizavel } from "@/lib/tempo/fusos";
 
 import type { FerramentaDePlataforma } from "../tipos";
 import { alvo, ORGANIZACAO, ORG_DE_EXEMPLO } from "./comum";
@@ -47,6 +55,25 @@ const SEGMENTO = z
 /** O número de uma medida como o MCP devolve: o bruto do banco e a unidade dele. */
 function unidade(formato: string): string {
   return formato === "r" ? "centavos" : formato === "%" ? "pontos percentuais (0 a 100)" : formato === "t" ? "segundos" : formato === "d" ? "dias" : "quantidade";
+}
+
+/**
+ * MIA-750 — o registro das exportações como a rota da tela o monta
+ * (`app/api/v1/relatorios/exportacoes/route.ts`): a mesma função, as mesmas
+ * 200, a mais nova primeiro, e o nome de quem é (ou foi) da equipe. O id da
+ * pessoa fica aqui dentro: a resposta leva só o nome, ou `null`.
+ */
+async function registroDasExportacoes(admin: SupabaseClient, organizationId: string) {
+  const exportacoes = await listarExportacoes(admin, organizationId);
+  const nomes = await nomesDaEquipe(admin, organizationId, idsDePessoa(exportacoes.map((x) => x.userId)));
+  return exportacoes.map((x) => ({
+    quando: x.criadoEm,
+    quem: x.userId ? (nomes[x.userId] ?? null) : null,
+    tipo: x.tipo,
+    relatorio: x.relatorioNome,
+    grupo: x.grupo,
+    linhas: x.linhas,
+  }));
 }
 
 export const FERRAMENTAS_DE_RELATORIOS: readonly FerramentaDePlataforma[] = [
@@ -90,7 +117,10 @@ export const FERRAMENTAS_DE_RELATORIOS: readonly FerramentaDePlataforma[] = [
       const { c, org } = await alvo(ctx, args);
       let meta: { mes: string; valor_cents: number; desfecho: "criou" | "ja_estava" } | null = null;
       if (args.meta_do_mes) {
-        const r = await garantirMetaDoMes(c, org.timezone ?? "America/Sao_Paulo", args.meta_do_mes as { valor_cents: number; mes?: string });
+        // MIA-650: sem `mes`, o mês corrente sai do `Intl` no fuso da empresa, e o
+        // `Intl` LANÇA com nome que não existe. A régua da MIA-102: torto ou vazio
+        // vale Brasília, como no resto dos relatórios.
+        const r = await garantirMetaDoMes(c, fusoUtilizavel(org.timezone), args.meta_do_mes as { valor_cents: number; mes?: string });
         meta = { mes: r.mes, valor_cents: r.valor_cents, desfecho: r.mudou ? "criou" : "ja_estava" };
       }
       try {
@@ -127,13 +157,20 @@ export const FERRAMENTAS_DE_RELATORIOS: readonly FerramentaDePlataforma[] = [
       "quem criou (esses não são listados: o 'só para mim' não aparece para ninguém). Com `numeros: true`, calcula cada relatório dos painéis " +
       "no banco (todas as linhas do período, no fuso e na moeda da empresa) e devolve o total e os maiores grupos: são os números do primeiro " +
       "dia para o relatório de implantação. Valores em CENTAVOS, tempos de resposta em SEGUNDOS, taxas em pontos percentuais. " +
-      "O QUE NÃO FAZ: não lista negócio, contato ou pessoa (só números somados) e não mostra custo de IA nem gasto com anúncio.",
+      "Com `exportacoes: true`, traz também o registro das exportações do montador (as 200 mais recentes, como a tela): quem da equipe " +
+      "baixou, quando, se foi relatório ou lista, o nome do relatório, o grupo e quantas linhas. " +
+      "O QUE NÃO FAZ: não lista negócio nem contato (os números vêm somados), não mostra custo de IA nem gasto com anúncio e, do registro " +
+      "das exportações, mostra quem da equipe baixou, nunca as linhas da planilha.",
     inputSchema: {
       organization_id: ORGANIZACAO,
       numeros: z.boolean().optional().describe("true: calcula cada relatório dos painéis. Padrão: false (só a configuração)."),
       periodo: z.enum(PERIODOS_DOS_PAINEIS).optional().describe('O período do cálculo: 7, 30 ou 90 dias, ou "mes". Padrão: 30.'),
+      exportacoes: z
+        .boolean()
+        .optional()
+        .describe("true: traz também o registro das exportações (as 200 mais recentes, como a tela). Padrão: false."),
     },
-    exemplo: { organization_id: ORG_DE_EXEMPLO, numeros: true, periodo: "30" },
+    exemplo: { organization_id: ORG_DE_EXEMPLO, numeros: true, periodo: "30", exportacoes: true },
     operacao: null,
     handler: async (ctx, args) => {
       const { org } = await alvo(ctx, args);
@@ -202,6 +239,9 @@ export const FERRAMENTAS_DE_RELATORIOS: readonly FerramentaDePlataforma[] = [
         }),
       );
 
+      // Só lê o registro quando pedido: sem o campo, a resposta é a de antes.
+      const exportacoes = args.exportacoes === true ? await registroDasExportacoes(ctx.admin, org.id) : null;
+
       return {
         empresa: org.display_name ?? null,
         prontos: {
@@ -220,6 +260,7 @@ export const FERRAMENTAS_DE_RELATORIOS: readonly FerramentaDePlataforma[] = [
         paineis: saidaDosPaineis,
         paineis_so_de_quem_criou: paineis.length - paineisVisiveis.length,
         ...(args.numeros ? { periodo } : {}),
+        ...(exportacoes ? { exportacoes } : {}),
         ...(org.demonstracao ? { aviso: "Empresa de demonstração: os números são dos dados fictícios." } : {}),
       };
     },

@@ -38,9 +38,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { traduzir } from "@/lib/i18n/dicionario";
 import { normalizarIdioma } from "@/lib/i18n/idiomas";
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
 import { logger } from "@/lib/logger";
 import { truncar, type PushPayload } from "@/lib/notifications/push_payload";
 import { enviarPushAoUsuario } from "@/lib/notifications/web_push";
+import { IDS_POR_LOTE } from "@/lib/supabase/em-lotes";
 
 import { MENSAGEM_DO_MOTIVO } from "./mensagens";
 import type { StatusDaLeitura } from "./motivos";
@@ -51,6 +53,12 @@ export const REF_KIND_DO_AVISO = "mia_leads_da_meta_formulario";
 
 /** Onde o aviso leva: a aba dos formulários, onde mora o conserto. */
 export const DESTINO_DO_AVISO = "/app/settings/meta-ads?aba=formularios";
+
+/**
+ * FORK MIA (MIA-389): 20 páginas de 1000 avisos não resolvidos de UMA empresa
+ * (um por formulário, pelo índice único da 9005) antes de a leitura sair cortada.
+ */
+const PAGINAS_DOS_AVISOS = 20;
 
 export const FALHAS_PARA_AVISAR = 3;
 export const FALHAS_PARA_AVISAR_SE_PASSA_SOZINHO = 12;
@@ -162,19 +170,28 @@ export async function fecharAvisos(
   formularioIds?: readonly string[],
 ): Promise<void> {
   if (formularioIds && formularioIds.length === 0) return;
-  let consulta = admin
-    .from("agent_inbox_items")
-    .update({ status: "resolved", resolved_at: new Date().toISOString() })
-    .eq("organization_id", organizationId)
-    .eq("ref_kind", REF_KIND_DO_AVISO)
-    .neq("status", "resolved");
-  if (formularioIds) consulta = consulta.in("ref_id", [...formularioIds]);
-  const { error } = await consulta;
-  if (error) {
-    logger.warn("[leads-da-meta] aviso de falha não fechado", {
-      organization_id: organizationId,
-      detalhe: error.message.slice(0, 200),
-    });
+  // FORK MIA (MIA-389): a lista vai em lotes de `IDS_POR_LOTE` (100). Com a
+  // leitura dos órfãos inteira, ela pode passar de 400 ids, e um `.in()` desse
+  // tamanho estoura o cabeçalho da resposta (`lib/supabase/em-lotes.ts`).
+  const lotes: Array<string[] | null> = [];
+  if (!formularioIds) lotes.push(null);
+  else for (let i = 0; i < formularioIds.length; i += IDS_POR_LOTE) lotes.push(formularioIds.slice(i, i + IDS_POR_LOTE));
+  const resolvidoEm = new Date().toISOString();
+  for (const lote of lotes) {
+    let consulta = admin
+      .from("agent_inbox_items")
+      .update({ status: "resolved", resolved_at: resolvidoEm })
+      .eq("organization_id", organizationId)
+      .eq("ref_kind", REF_KIND_DO_AVISO)
+      .neq("status", "resolved");
+    if (lote) consulta = consulta.in("ref_id", lote);
+    const { error } = await consulta;
+    if (error) {
+      logger.warn("[leads-da-meta] aviso de falha não fechado", {
+        organization_id: organizationId,
+        detalhe: error.message.slice(0, 200),
+      });
+    }
   }
 }
 
@@ -188,15 +205,31 @@ export async function fecharAvisosSemLeitura(
   organizationId: string,
   ativos: readonly string[],
 ): Promise<void> {
-  const { data, error } = await admin
-    .from("agent_inbox_items")
-    .select("ref_id")
-    .eq("organization_id", organizationId)
-    .eq("ref_kind", REF_KIND_DO_AVISO)
-    .neq("status", "resolved");
-  if (error || !data) return;
+  // FORK MIA (MIA-389) — os avisos não resolvidos INTEIROS, página a página, na
+  // ordem de `id`. Antes era uma leitura sem `range`: o PostgREST corta em 1000
+  // linhas sem avisar, e o aviso órfão depois da linha 1000 nunca fechava.
+  // Erro ou leitura cortada: não fecha nada (falha fechada) e avisa no log.
+  const avisos = await lerTodasAsPaginas<{ ref_id: string | null }>(
+    (de, ate, pedirContagem) =>
+      admin
+        .from("agent_inbox_items")
+        .select("ref_id", pedirContagem ? { count: "exact" } : undefined)
+        .eq("organization_id", organizationId)
+        .eq("ref_kind", REF_KIND_DO_AVISO)
+        .neq("status", "resolved")
+        .order("id", { ascending: true })
+        .range(de, ate),
+    { paginasMaximas: PAGINAS_DOS_AVISOS },
+  );
+  if (avisos.erro || avisos.truncado) {
+    logger.warn("[leads-da-meta] avisos sem leitura não lidos", {
+      organization_id: organizationId,
+      detalhe: avisos.erro ? avisos.erro.slice(0, 200) : "leitura cortada no teto de páginas",
+    });
+    return;
+  }
   const vivos = new Set(ativos);
-  const orfaos = (data as Array<{ ref_id: string | null }>)
+  const orfaos = avisos.linhas
     .map((l) => l.ref_id)
     .filter((id): id is string => Boolean(id) && !vivos.has(id as string));
   if (orfaos.length > 0) await fecharAvisos(admin, organizationId, orfaos);

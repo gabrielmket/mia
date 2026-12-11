@@ -23,10 +23,12 @@
  */
 import { insertSkillVersion, setSkillPointer, skillMatcherSchema, type SkillMatcher } from "@/lib/agent-engine/agent/skills";
 import { getSkillsPool } from "@/lib/ai/skills/db";
+import { installPlatformSkill } from "@/lib/ai/skills/install";
 import { copiarArquivosDoPacote } from "@/lib/ai/skills/package-files";
 import { temPonteiroCanonico } from "@/lib/ai/skills/ponteiro-canonico";
 import { audit } from "@/lib/audit";
 import { Recusa } from "@/lib/mcp-plataforma/recusa";
+import { nomeDeSkillValido } from "@/lib/skills/nome-de-skill";
 import { chaveDaEtiqueta } from "@/lib/tags/cor-da-etiqueta";
 
 import type { Desfecho, Implantacao } from "./base";
@@ -134,7 +136,7 @@ export function conferirSkillsDoAgente(pedidas: string[], daEmpresa: SkillDaEmpr
       `\`skills\`: ${ausentes.map((n) => `«${n}»`).join(", ")} não ${ausentes.length === 1 ? "existe" : "existem"} nesta empresa. ` +
         (existentes.length > 0
           ? `As que existem: ${existentes.map((n) => `«${n}»`).join(", ")} (plataforma_ver_agentes, \`skills_da_empresa\`). `
-          : "A empresa ainda não tem nenhuma skill: elas são instaladas na tela Skills (/app/ai/skills). ") +
+          : "A empresa ainda não tem nenhuma skill: as do catálogo da plataforma entram com plataforma_instalar_skill. ") +
         "Para o agente usar todas, mande `skills: null`.",
     );
   }
@@ -180,13 +182,13 @@ export function prepararSkillsPorEtiqueta(
         `\`skills_por_etiqueta[${i}]\`: a skill «${nome}» não existe nesta empresa. ` +
           (daEmpresa.length > 0
             ? `As que existem: ${daEmpresa.map((s) => `«${s.nome}»`).join(", ")}.`
-            : "A empresa ainda não tem nenhuma skill: elas são instaladas na tela Skills (/app/ai/skills)."),
+            : "A empresa ainda não tem nenhuma skill: as do catálogo da plataforma entram com plataforma_instalar_skill."),
       );
     }
     if (skill.de !== "empresa") {
       throw new Recusa(
         `\`skills_por_etiqueta[${i}]\`: «${nome}» é uma skill da PLATAFORMA, que a empresa usa sem ter instalado, e não se edita. ` +
-          "Uma pessoa a instala na tela Skills (/app/ai/skills); depois chame de novo.",
+          "Instale a cópia da empresa com plataforma_instalar_skill (ou na tela Skills, /app/ai/skills) e chame de novo.",
       );
     }
 
@@ -272,4 +274,68 @@ export async function gravarSkillsPorEtiqueta(
     garantidas.push({ skill: p.skill.nome, etiquetas: p.etiquetas, desfecho: "atualizou" });
   }
   return garantidas;
+}
+
+// ---------------------------------------------------------------------------
+// FORK MIA (MIA-602, dívida 25): instalar uma skill do catálogo da plataforma
+// ---------------------------------------------------------------------------
+
+/**
+ * O "Instalar" da tela Skills (`POST /api/v1/ai/skills/[name]/install`): copia a
+ * skill do catálogo da PLATAFORMA para a empresa (`installPlatformSkill`,
+ * fork-on-install), e dali em diante a cópia é da empresa e se edita
+ * (`skills_por_etiqueta` em plataforma_garantir_agente).
+ *
+ * A diferença da rota, a favor de quem implanta: a rota instala de novo por cima
+ * de uma cópia que a empresa já tem (versão nova com o texto do catálogo, o que
+ * desfaz o que a empresa editou). Aqui a skill que já é da empresa responde
+ * `ja_estava` e nada é escrito.
+ */
+export async function instalarSkillDaPlataforma(
+  c: Implantacao,
+  pedido: { skill: string },
+): Promise<{ skill: string; desfecho: "instalou" | "ja_estava"; versao_id: string; aviso?: string }> {
+  const nome = pedido.skill.trim();
+  if (!nomeDeSkillValido(nome)) {
+    throw new Recusa(
+      `«${nome}» não é nome de skill: letras minúsculas, números e hífen, até 120 caracteres (ex.: objecoes-de-preco). ` +
+        "Os nomes estão em plataforma_ver_agentes, `skills_da_empresa`.",
+    );
+  }
+  const skills = await lerSkillsDaEmpresa(c);
+  const skill = skills.find((s) => s.nome === nome);
+  if (!skill) {
+    const daPlataforma = skills.filter((s) => s.de === "plataforma").map((s) => `«${s.nome}»`);
+    throw new Recusa(
+      `A skill «${nome}» não está no catálogo da plataforma. ` +
+        (daPlataforma.length > 0
+          ? `As do catálogo que esta empresa ainda não instalou: ${daPlataforma.join(", ")}.`
+          : "O catálogo da plataforma não tem skill que esta empresa ainda não instalou.") +
+        " Skill própria do cliente (pacote .zip) entra pela tela Skills (/app/ai/skills).",
+    );
+  }
+  if (skill.de === "empresa") {
+    return {
+      skill: nome,
+      desfecho: "ja_estava",
+      versao_id: skill.versao_id,
+      aviso: skill.forked_from_version_id
+        ? undefined
+        : "A empresa já tem uma skill própria com este nome; a do catálogo não foi copiada por cima.",
+    };
+  }
+  const { versionId } = await installPlatformSkill(
+    { db: getSkillsPool() },
+    { organizationId: c.orgId, name: nome, createdBy: c.autorUserId },
+  );
+  await audit({
+    action: "ai.skill_installed",
+    actorUserId: c.autorUserId,
+    organizationId: c.orgId,
+    resourceType: "skill_versions",
+    resourceId: versionId,
+    requestId: c.requestId,
+    metadata: { name: nome, via: "mcp_plataforma" },
+  });
+  return { skill: nome, desfecho: "instalou", versao_id: versionId };
 }
