@@ -330,6 +330,15 @@ function resumo(ferramenta: Ferramenta, rodada: Rodada) {
  *              1ª rodada   2ª rodada
  *   contatos     1,749       0,090   (rodada 48188084343, igual no pg15 e no pg17)
  *
+ * Os negócios desceram de novo na MIA-509: na importação silenciosa o
+ * `createLeadHandler` não consulta mais a origem do atendimento
+ * (`fn_service_observe_command`), que só servia ao `lead.created` que a
+ * importação não emite. O desvio é `contatoDaOrigemDoAtendimento`, em
+ * `lib/crm/leads-mia/importar.ts`.
+ *
+ *              1ª rodada   2ª rodada
+ *   negócios     5,685       0,140   (rodada 48722618287, no pg17)
+ *
  * Subiu uma ferramenta? Ache a ida nova no "por destino" do log antes de mexer
  * no teto.
  */
@@ -337,7 +346,7 @@ const TETO_DE_IDAS_POR_ITEM: Record<Ferramenta, Record<Rodada, number>> = {
   empresas: { 1: 1.1, 2: 0.1 },
   contatos: { 1: 1.8, 2: 0.1 },
   vinculos: { 1: 1.1, 2: 0.1 },
-  negocios: { 1: 6.7, 2: 0.2 },
+  negocios: { 1: 5.7, 2: 0.2 },
 };
 
 const FERRAMENTAS: Ferramenta[] = ["empresas", "contatos", "vinculos", "negocios"];
