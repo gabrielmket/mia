@@ -543,7 +543,11 @@ describe("#2514 — o recorte antes do lateral", () => {
         curto.scans,
         `janela curta varreu messages ${curto.scans} vezes e a longa ${longo.scans} — o recorte não entrou antes do lateral`,
       ).toBeLessThan(longo.scans);
-      expect(curto.ms).toBeLessThan(longo.ms);
+      // FORK MIA (MIA-885): o upstream também compara `curto.ms < longo.ms`. Saiu
+      // daqui: com a organização de volume as duas janelas ficam na casa de
+      // 50 ms e o runner da CI inverte a ordem por 1 ms (53,164 contra 52,067
+      // no push da .132 na main, run 48875443663), sem o recorte ter mudado.
+      // Quem prova o recorte são as varreduras acima; o tempo fica no log.
     },
     60_000,
   );
