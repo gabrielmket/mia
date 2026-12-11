@@ -62,11 +62,6 @@ it("todo handler mutante do app declara guarda de suporte ou é infraestrutura i
   // pela assinatura do segredo da instalação, sem cookie nem ator — a guarda não teria sessão para ler.
   if(path==="app/api/v1/extensions/token/route.ts")continue;
   if(path.includes("/impersonate"))continue; // início/fim autenticam a posse e têm contrato próprio
-  // FORK MIA — notificações de mudança da Graph da Microsoft: quem chama é o
-  // servidor da Microsoft, sem cookie nem ator. A prova é o `clientState` de
-  // cada assinatura (guardado como hash), a mesma natureza de /webhooks/ acima.
-  // Não há sessão de suporte para a guarda ler.
-  if(path==="app/api/v1/agenda/microsoft/notificacoes/route.ts")continue;
   // FORK MIA (item 9) — o montador de relatórios LÊ por POST: o corpo leva a
   // configuração do relatório (filtros em lista, período, agrupamentos), que
   // não cabe numa query string. Calcular, abrir a lista por trás do número e

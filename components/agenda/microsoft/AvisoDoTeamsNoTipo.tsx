@@ -9,7 +9,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { LOCAL_TEAMS } from "@/lib/agenda-mia/opcao-do-teams";
 
 export interface TeamsNosTipos {
-  /** A instalação tem o app da Microsoft: a opção aparece. */
+  /** O portão do Teams (`TEAMS_NOS_TIPOS_LIGADO`): a opção aparece. Desligado desde a MIA-483. */
   disponivel: boolean;
   /** Os tipos que são reunião do Teams (o rótulo da lista). */
   tiposComTeams: string[];

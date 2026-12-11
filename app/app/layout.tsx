@@ -42,6 +42,7 @@ import { ConexaoCaidaBanner } from "@/components/app/ConexaoCaidaBanner";
 // FORK MIA (cliente modelo, 9010): o selo da empresa de demonstração.
 import { SeloDeDemonstracao } from "@/components/app/SeloDeDemonstracao";
 import { empresaEDemonstracao } from "@/lib/demonstracao/selo";
+import { SaldoDaIaBanner } from "@/components/app/SaldoDaIaBanner";
 import { FaixaDaCobranca } from "@/components/cobranca/FaixaDaCobranca";
 import { FaixasDeCima } from "@/components/shell/FaixasDeCima";
 import { faixaDaCobranca, type FaixaDaCobranca as Faixa } from "@/lib/cobranca/faixa";
@@ -479,6 +480,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <ConexaoCaidaBanner caidas={conexoesCaidas} />
           {/* FORK MIA (9010): o selo da empresa de demonstração. */}
           <SeloDeDemonstracao ligado={emDemonstracao} />
+          <SaldoDaIaBanner />
           {faixa !== null && <FaixaDaCobranca faixa={faixa} fuso={orgFuso} />}
           {/* FORK MIA (.91): os primeiros passos da empresa nova, até zerar. */}
           {faixaDosPrimeirosPassos ? <FaixaDosPrimeirosPassos /> : null}

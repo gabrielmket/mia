@@ -25,6 +25,7 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DotsThree, PencilSimple, Users } from "@/lib/ui/icons";
 import { useWinLead, useEditLead } from "@/hooks/kanban/useUpdateLead";
+import { useRegraDoMotivoDeGanho } from "@/hooks/kanban/useRegraDoMotivoDeGanho";
 import { useBulkAction } from "@/hooks/kanban/useBulkAction";
 import { usePropostaEnviadaDoLead } from "@/hooks/kanban/usePropostaEnviadaDoLead";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
@@ -33,6 +34,7 @@ import { usePermission } from "@/hooks/auth/AuthProvider";
 import { BotaoRegistrarVenda } from "@/components/vendas/BotaoRegistrarVenda";
 import { MOEDA_PADRAO } from "@/lib/money";
 import { LoseLeadDialog } from "./LoseLeadDialog";
+import { WinLeadDialog } from "./WinLeadDialog";
 import { MoveToOtherPipelineDialog } from "./MoveToOtherPipelineDialog";
 import { EditLeadDialog } from "./EditLeadDialog";
 import type { Lead } from "@/lib/types/leads";
@@ -41,6 +43,8 @@ import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 // FORK MIA (.109): "Marcar como ganho" abre a janela de ganho com os itens do
 // negócio (docs/fork/produto-no-negocio.md), em vez de fechar direto.
 import { JanelaDoGanho } from "@/components/produto-no-negocio/JanelaDoGanho";
+import { chaveDoFunil } from "@/hooks/produto-no-negocio/useProdutoNoNegocio";
+import { useQueryClient } from "@tanstack/react-query";
 import { etapasParaMover } from "@/lib/kanban/ordem-das-etapas";
 
 interface KanbanCardActionsProps {
@@ -55,11 +59,25 @@ interface KanbanCardActionsProps {
 export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: KanbanCardActionsProps) {
   const t = useT();
   const [loseOpen, setLoseOpen] = useState(false);
+  const [winOpen, setWinOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [ganhoOpen, setGanhoOpen] = useState(false);
-  const winMutation = useWinLead(pipelineId);
+  // FORK MIA (fusão v1.129): a recusa `won_reason_invalid` do #5181 aparece na
+  // JanelaDoGanho, e o funil é relido para a lista dela ser a atual (#5340).
+  const [recusaDoMotivo, setRecusaDoMotivo] = useState<string | null>(null);
+  const qc = useQueryClient();
+  const winMutation = useWinLead(pipelineId, {
+    onMotivoRecusado: () => {
+      setRecusaDoMotivo(t("Este motivo de ganho não está na lista do funil. Escolha um dos motivos cadastrados."));
+      void qc.invalidateQueries({ queryKey: chaveDoFunil(pipelineId) });
+    },
+  });
+  // #5181: o funil manda no "pede o motivo?". Com lista cadastrada, a caixa
+  // oferece a lista; com `won_reason_required`, ela não deixa fechar vazia;
+  // sem um nem outro, o item fecha em um clique, como sempre fechou.
+  const regraDoGanho = useRegraDoMotivoDeGanho(pipelineId);
   const editMutation = useEditLead(pipelineId);
   // Excluir um card é a mesma ação da barra de seleção, com um id só: mesma
   // rota, mesmo gate de papel, mesmo evento e auditoria.
@@ -205,6 +223,14 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
           <DropdownMenuItem
             disabled={winMutation.isPending}
             onSelect={() => {
+              // FORK MIA (.109): a JanelaDoGanho já pergunta o motivo (a lista do
+              // funil e o "obrigatório") ANTES do POST, junto com os produtos. A
+              // pergunta do upstream (#5181, `WinLeadDialog`) seria uma segunda
+              // janela para o mesmo clique: as regras dela vieram para a
+              // JanelaDoGanho, e o `WinLeadDialog` abaixo fica montado sem quem o
+              // abra (só para este arquivo seguir perto do dele; ver
+              // docs/fork/produto-no-negocio.md, "Pontos de encaixe").
+              setRecusaDoMotivo(null);
               setGanhoOpen(true);
             }}
           >
@@ -327,6 +353,17 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
           pipelineId={pipelineId}
         />
       )}
+      {winOpen && (
+        <WinLeadDialog
+          open={winOpen}
+          onOpenChange={setWinOpen}
+          leadId={lead.id}
+          pipelineId={pipelineId}
+          leadLabel={lead.title}
+          motivos={regraDoGanho.motivos}
+          exigido={regraDoGanho.exigido}
+        />
+      )}
       {moveOpen && (
         <MoveToOtherPipelineDialog
           open={moveOpen}
@@ -350,7 +387,9 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
           lead={lead}
           pipelineId={pipelineId}
           enviando={winMutation.isPending}
+          recusaDoMotivo={recusaDoMotivo}
           onConfirmar={({ wonReason }) => {
+            setRecusaDoMotivo(null);
             winMutation.mutate(
               { leadId: lead.id, ...(wonReason ? { wonReason } : {}) },
               { onSuccess: () => setGanhoOpen(false) },

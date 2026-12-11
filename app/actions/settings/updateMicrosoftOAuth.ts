@@ -1,89 +1,84 @@
 "use server";
 
-/**
- * Grava o app da Microsoft (Entra) desta instalação, pela tela `/admin/microsoft`.
- *
- * FORK MIA (9011, docs/fork/agenda-microsoft.md). Espelha `updateGoogleOAuth` do
- * upstream: só o dono da plataforma; segredo cifrado antes de gravar (sem a
- * cifra, recusa); segredo vazio = mantenha o gravado. Acrescenta a data de
- * vencimento do segredo (a Microsoft não deixa passar de 24 meses, e segredo
- * vencido derruba a renovação de todas as agendas de uma vez) e o tenant.
- */
-
 import { headers } from "next/headers";
 import { z } from "zod";
 
-import { invalidarCredencialDaMicrosoft } from "@/lib/agenda/microsoft/config";
+import { FORMATO_DO_DIRETORIO } from "@/lib/agenda/microsoft/config";
 import { audit } from "@/lib/audit";
 import { escritaDeAdminOuRecusa } from "@/lib/auth/escritaDeAdminOuRecusa";
-import { MENSAGEM_DA_RECUSA_DE_ESCRITA } from "@/lib/auth/recusa-de-escrita-de-admin";
+import { respostaParaOperador } from "@/lib/erros/para-operador";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { encryptWebhookSecret } from "@/lib/webhooks/secrets";
 
-export type UpdateMicrosoftOAuthResult = { ok: true } | { ok: false; error: string; details?: unknown };
-
+/**
+ * Cadastra o aplicativo da Microsoft DESTA INSTALAÇÃO. Irmã de
+ * `updateGoogleOAuth`: só quem administra a instalação, segredo sempre cifrado
+ * (sem chave mestra o save RECUSA) e nunca devolvido à tela.
+ */
 const entradaSchema = z.object({
-  // O ID do aplicativo (cliente) do Entra é um GUID.
-  client_id: z
-    .string()
-    .trim()
-    .regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/),
-  client_secret: z.string().trim().min(10).max(300).optional(),
-  segredo_vence_em: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .nullable()
-    .optional(),
-  tenant: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z0-9._-]{1,100}$/)
-    .optional(),
+  client_id: z.string().trim().uuid(),
+  /** Vazio = manter o gravado. */
+  client_secret: z.string().trim().min(10).max(300).regex(/^[^\s"',]+$/).optional(),
+  /** Vazio = qualquer conta. */
+  tenant: z.union([z.literal(""), z.string().trim().max(120).regex(FORMATO_DO_DIRETORIO)]),
 });
 
-export type MicrosoftOAuthInput = z.infer<typeof entradaSchema>;
-
-export async function updateMicrosoftOAuth(input: MicrosoftOAuthInput): Promise<UpdateMicrosoftOAuthResult> {
-  // Upstream 1.70: a escrita de platform admin exige scope `full` e MFA em dia.
+export async function updateMicrosoftOAuth(
+  input: z.input<typeof entradaSchema>,
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const escrita = await escritaDeAdminOuRecusa();
-  if (!escrita.ok) return { ok: false, error: MENSAGEM_DA_RECUSA_DE_ESCRITA[escrita.error] };
-  const { user: authUser } = escrita.ctx;
+  if (!escrita.ok) return escrita;
+  const { user } = escrita.ctx;
+
   const parsed = entradaSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Confira o ID do aplicativo e o segredo.", details: parsed.error.flatten() };
+  if (!parsed.success) {
+    const campo = parsed.error.issues[0]?.path[0];
+    return {
+      ok: false,
+      error:
+        campo === "client_id"
+          ? "O ID do aplicativo tem o formato 00000000-0000-0000-0000-000000000000."
+          : campo === "client_secret"
+            ? "Copie só o valor do segredo do cliente, sem espaços nem aspas."
+            : "Confira o ID do diretório.",
+    };
+  }
 
   const admin = createAdminClient();
   const valores: Record<string, unknown> = {
-    client_id: parsed.data.client_id.toLowerCase(),
-    updated_by: authUser.id,
+    client_id: parsed.data.client_id,
+    tenant: parsed.data.tenant || null,
+    updated_by: user.id,
   };
-  if (parsed.data.segredo_vence_em !== undefined) valores.segredo_vence_em = parsed.data.segredo_vence_em;
-  if (parsed.data.tenant) valores.tenant = parsed.data.tenant;
   if (parsed.data.client_secret) {
     const cifrado = await encryptWebhookSecret(admin, parsed.data.client_secret);
-    if (!cifrado) {
-      return { ok: false, error: "A cifra não está disponível nesta instalação. O segredo não foi gravado." };
-    }
+    if (!cifrado)
+      return { ok: false, error: "A chave de cifra desta instalação está ausente; o segredo não foi gravado." };
     valores.client_secret_encrypted = cifrado;
   }
 
-  const { error } = await admin.from("mia_microsoft_oauth_da_plataforma").upsert({ id: 1, ...valores }, { onConflict: "id" });
-  if (error) return { ok: false, error: error.message };
-  invalidarCredencialDaMicrosoft();
+  const { error } = await admin
+    .from("platform_microsoft_oauth")
+    .upsert({ id: 1, ...valores }, { onConflict: "id" });
+  if (error)
+    return respostaParaOperador(error, {
+      contexto: "[microsoft.oauth] falha ao gravar a credencial da instalação",
+    });
 
   const cabecalhos = await headers();
   await audit({
     action: "platform_microsoft_oauth.updated",
-    actorUserId: authUser.id,
-    resourceType: "mia_microsoft_oauth_da_plataforma",
+    actorUserId: user.id,
+    resourceType: "platform_microsoft_oauth",
+    // Singleton: `resource_id` é uuid.
     resourceId: null,
     requestId: cabecalhos.get("x-request-id") ?? undefined,
-    // .81: a régua única do IP (upstream 1.81), que respeita IP_DO_CLIENTE_HEADER.
     ip: ipDoCliente(cabecalhos) ?? undefined,
     userAgent: cabecalhos.get("user-agent") ?? undefined,
     actingAsPlatformAdmin: true,
     metadata: {
-      campos: Object.keys(valores).filter((k) => k !== "updated_by" && k !== "client_secret_encrypted"),
+      campos: Object.keys(valores).filter((k) => k !== "updated_by"),
       segredo_trocado: Boolean(parsed.data.client_secret),
     },
   });

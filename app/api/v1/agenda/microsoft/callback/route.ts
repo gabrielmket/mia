@@ -1,255 +1,173 @@
 /**
- * GET /api/v1/agenda/microsoft/callback: a volta do consentimento da Microsoft.
+ * A volta do consentimento da Microsoft.
  *
- * FORK MIA (docs/fork/agenda-microsoft.md). A ordem dos passos é a do callback
- * do Google do upstream, e cada um tem o motivo escrito lá:
- *
- *  1. `error` antes de tudo (quem desistiu não é falha); aqui ele também separa
- *     o erro raro "a empresa exige que o TI aprove o app";
- *  2. `state` assinado; 3. vínculo do navegador ANTES de queimar o nonce;
- *  4. queima do nonce ANTES de trocar o código (o código é de uso único);
- *  5. escopos DEPOIS da troca e ANTES de gravar; 6. cifra ANTES de gravar.
- *
- * Depois de gravar, o catálogo das agendas é lido na hora (sem ele nada é lido
- * e nada ocupa) e as notificações são ligadas; as duas coisas também são
- * refeitas pelas rotinas, então uma falha aqui não derruba a conexão.
+ * A identidade NÃO vem da sessão (cookie `strict` não viaja nesta navegação): vem
+ * do `state` assinado, conferido com o cookie de vínculo e com nonce de uso único.
+ * Nada é auditado nem gravado antes de o `state` conferir.
  */
-
 import { NextResponse, type NextRequest } from "next/server";
 
+import { origemLocalDosCabecalhos } from "@/lib/agenda/google/config";
 import { verificarEstado } from "@/lib/agenda/google/estado";
 import { NOME_DO_VINCULO, vinculoConfere } from "@/lib/agenda/google/vinculo";
-import { atualizarCatalogoMicrosoft } from "@/lib/agenda/microsoft/calendar-executor";
-import { configuracaoDaMicrosoft, enderecoDeRetornoMicrosoft, origemPublicaDoPedido } from "@/lib/agenda/microsoft/config";
-import { garantirAssinaturas } from "@/lib/agenda/microsoft/notificacoes";
-import {
-  codigoDoEntra,
-  empresaPrecisaAprovar,
-  escoposFaltandoMicrosoft,
-  lerIdToken,
-  tipoDeConta,
-  verificadorPkce,
-} from "@/lib/agenda/microsoft/oauth";
-import { voltarParaAAgenda } from "@/lib/agenda/microsoft/ponte";
-import { trocarCodigoPorTokenMicrosoft } from "@/lib/agenda/microsoft/token";
-import { graphTransport } from "@/lib/agenda/microsoft/transport";
+import { CAMINHO_DO_CALLBACK_DA_MICROSOFT, configuracaoDaMicrosoft } from "@/lib/agenda/microsoft/config";
+import { graphDaMicrosoft } from "@/lib/agenda/microsoft/graph";
+import { desfechoDaRecusa, temPermissaoDeAgenda, trocarCodigo } from "@/lib/agenda/microsoft/oauth";
+import { COLUNAS_DA_CONEXAO, sincronizarConexao, type ConexaoDaMicrosoft } from "@/lib/agenda/microsoft/sync";
+import { PROVEDOR_MICROSOFT } from "@/lib/agenda/tipos";
+import { comIdDaRequisicao } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
-import { ehRecusaDaDemonstracao } from "@/lib/demonstracao/trava";
 import { env } from "@/lib/env";
 import { supportCallbackWriteAllowed } from "@/lib/impersonate/support";
-import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { cookieSecure } from "@/lib/supabase/cookie-secure";
 import { encryptWebhookSecret } from "@/lib/webhooks/secrets";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Página ponte, e não redirect 302: a navegação seguinte precisa partir do
+ * próprio site para o cookie de sessão `strict` acompanhar.
+ */
+function voltar(codigo: string, req: NextRequest): NextResponse {
+  const base = env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+  const destino = new URL(`/app/agenda?outlook=${encodeURIComponent(codigo)}`, base).toString();
+  const seguro = destino.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  const resposta = comIdDaRequisicao(
+    new NextResponse(
+      `<!doctype html><html lang="pt-br"><head><meta charset="utf-8">` +
+        `<meta name="robots" content="noindex">` +
+        `<noscript><meta http-equiv="refresh" content="0;url=${seguro}"></noscript>` +
+        `<title>Voltando…</title></head><body><p>Voltando para a sua agenda…</p>` +
+        `<script>location.replace(${JSON.stringify(destino)})</script>` +
+        `<noscript><p><a href="${seguro}">Continuar</a></p></noscript></body></html>`,
+      { status: 200, headers: { "content-type": "text/html; charset=utf-8" } },
+    ),
+    req,
+  );
+  resposta.cookies.set(NOME_DO_VINCULO, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: cookieSecure(),
+    path: CAMINHO_DO_CALLBACK_DA_MICROSOFT,
+    maxAge: 0,
+  });
+  return resposta;
+}
+
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const url = new URL(req.url);
-  const origem = origemPublicaDoPedido(req.headers);
-  const voltar = (parametro: string) => voltarParaAAgenda(origem, parametro);
-
   const recusa = url.searchParams.get("error");
-  const descricao = url.searchParams.get("error_description");
-  const stateBruto = url.searchParams.get("state");
+  if (recusa) return voltar(desfechoDaRecusa(recusa, url.searchParams.get("error_description")), req);
 
-  // A volta do consentimento do ADMINISTRADOR (o link para o TI). Não conecta
-  // ninguém: só diz que a empresa aprovou, e a pessoa conecta em seguida.
-  if (stateBruto === "aprovacao_do_ti") {
-    if (url.searchParams.get("admin_consent")?.toLowerCase() === "true") return voltar("ms_ok=ti_aprovou");
-    return voltar("ms_erro=ti_nao_aprovou");
-  }
-
-  // 1. Desistência, ou a empresa que exige aprovação do TI (o erro raro).
-  if (recusa) {
-    if (empresaPrecisaAprovar(recusa, descricao)) return voltar("ms_erro=precisa_aprovacao");
-    if (recusa === "access_denied") return voltar("ms_erro=conexao_cancelada");
-    logger.warn("[agenda.microsoft.callback] a Microsoft recusou na volta", {
-      erro: recusa,
-      codigo: codigoDoEntra(descricao),
-    });
-    return voltar("ms_erro=troca_de_codigo_falhou");
-  }
-
-  // 2. De quem é o retorno.
   let estado: ReturnType<typeof verificarEstado> = null;
   try {
-    estado = verificarEstado(stateBruto, { segredo: env.INTERNAL_SECRET, agora: new Date() });
+    estado = verificarEstado(url.searchParams.get("state"), { segredo: env.INTERNAL_SECRET, agora: new Date() });
   } catch {
-    return voltar("ms_erro=retorno_nao_verificavel");
+    return voltar("retorno_nao_verificavel", req);
   }
   if (!estado) {
     await audit({ action: "agenda.microsoft.conexao_falhou", metadata: { reason: "state_invalido" } });
-    return voltar("ms_erro=retorno_nao_verificavel");
+    return voltar("retorno_nao_verificavel", req);
   }
   const { organizationId, userId } = estado;
-
-  // 3. Quem voltou é quem saiu (o vínculo), antes de queimar o nonce.
-  if (!vinculoConfere(req.cookies.get(NOME_DO_VINCULO)?.value, estado.nonce, env.INTERNAL_SECRET)) {
+  const falhar = async (codigo: string, reason: string) => {
     await audit({
       action: "agenda.microsoft.conexao_falhou",
       organizationId,
-      metadata: { reason: "vinculo_ausente_ou_nao_confere", user_id: userId },
+      metadata: { reason, user_id: userId },
     });
-    return voltar("ms_erro=retorno_nao_verificavel");
-  }
+    return voltar(codigo, req);
+  };
 
+  if (!vinculoConfere(req.cookies.get(NOME_DO_VINCULO)?.value, estado.nonce, env.INTERNAL_SECRET))
+    return falhar("retorno_nao_verificavel", "vinculo_ausente_ou_nao_confere");
   const code = url.searchParams.get("code");
-  if (!code) return voltar("ms_erro=retorno_incompleto");
+  if (!code) return falhar("retorno_nao_verificavel", "sem_codigo");
 
-  const app = await configuracaoDaMicrosoft();
-  if (!app) return voltar("ms_erro=nao_configurado");
+  const app = await configuracaoDaMicrosoft(origemLocalDosCabecalhos(req.headers) ?? undefined);
+  if (!app) return voltar("nao_configurado", req);
 
-  // 4. Queima do nonce, antes da troca.
-  if (!(await supportCallbackWriteAllowed(organizationId, userId, estado.authSessionId))) {
-    return voltar("ms_erro=retorno_nao_verificavel");
-  }
+  if (!(await supportCallbackWriteAllowed(organizationId, userId, estado.authSessionId)))
+    return voltar("retorno_nao_verificavel", req);
+
   const admin = createAdminClient();
+  const { data: membro } = await admin
+    .from("user_organizations")
+    .select("user_id")
+    .eq("organization_id", organizationId)
+    .eq("user_id", userId)
+    .is("revoked_at", null)
+    .maybeSingle();
+  if (!membro) return falhar("retorno_nao_verificavel", "vinculo_revogado");
+
   const { error: erroDoNonce } = await admin.from("calendar_oauth_nonces").insert({
     nonce: estado.nonce,
     organization_id: organizationId,
     user_id: userId,
     expira_em: new Date(estado.expiraEmMs).toISOString(),
   });
-  if (erroDoNonce) {
-    await audit({
-      action: "agenda.microsoft.conexao_falhou",
-      organizationId,
-      metadata: { reason: erroDoNonce.code === "23505" ? "state_reutilizado" : "nonce_indisponivel", user_id: userId },
-    });
-    return voltar("ms_erro=retorno_nao_verificavel");
-  }
+  if (erroDoNonce)
+    return falhar(
+      "retorno_nao_verificavel",
+      erroDoNonce.code === "23505" ? "state_reutilizado" : "nonce_indisponivel",
+    );
 
-  // 5. A troca do código, com o MESMO endereço da ida e o verificador do PKCE.
-  const leitura = await trocarCodigoPorTokenMicrosoft(app, {
-    code,
-    redirectUri: enderecoDeRetornoMicrosoft(origem),
-    verificador: verificadorPkce(estado.nonce, env.INTERNAL_SECRET),
-    agora: new Date(),
-  });
-  if (!leitura.ok) {
-    await audit({
-      action: "agenda.microsoft.conexao_falhou",
-      organizationId,
-      metadata: { reason: leitura.motivo, codigo: leitura.codigoDoEntra ?? null, user_id: userId },
-    });
-    if (empresaPrecisaAprovar(leitura.erro, leitura.codigoDoEntra)) return voltar("ms_erro=precisa_aprovacao");
-    return voltar("ms_erro=troca_de_codigo_falhou");
-  }
-  const token = leitura.token;
+  const leitura = await trocarCodigo(app, code, { agora: new Date() });
+  if (!leitura.ok)
+    return falhar(
+      leitura.motivo === "credencial" ? "credencial_recusada" : "troca_de_codigo_falhou",
+      leitura.detalhe,
+    );
+  const { token } = leitura;
+  if (!temPermissaoDeAgenda(token.escopos)) return falhar("permissao_incompleta", "scope_missing");
+  if (!token.refreshToken) return falhar("troca_de_codigo_falhou", "sem_token_de_renovacao");
 
-  const faltando = escoposFaltandoMicrosoft(token.scope);
-  if (faltando.length > 0) {
-    await audit({
-      action: "agenda.microsoft.conexao_falhou",
-      organizationId,
-      metadata: { reason: "scope_missing", faltando, user_id: userId },
-    });
-    return voltar("ms_erro=permissao_incompleta");
-  }
-
-  // De quem é a conta. A chave é o id estável da Microsoft; o e-mail pode mudar.
-  let conta: { id: string; email: string | null };
+  let conta: string | null = null;
   try {
-    conta = await graphTransport(token.access_token).me();
+    conta = await graphDaMicrosoft(token.accessToken).conta();
   } catch {
-    await audit({
-      action: "agenda.microsoft.conexao_falhou",
-      organizationId,
-      metadata: { reason: "conta_indisponivel", user_id: userId },
-    });
-    return voltar("ms_erro=conta_indisponivel");
+    conta = null;
   }
-  const identidade = lerIdToken(leitura.idToken);
-  const email = conta.email ?? identidade.emailPreferido;
-  if (!email) return voltar("ms_erro=conta_indisponivel");
+  if (!conta) return falhar("conta_indisponivel", "conta_indisponivel");
 
-  // 6. Sem `refresh_token` a conexão nasce morta (vive 1 h e para calada).
-  if (!token.refresh_token) {
-    await audit({
-      action: "agenda.microsoft.conexao_falhou",
-      organizationId,
-      metadata: { reason: "sem_token_de_renovacao", user_id: userId },
-    });
-    return voltar("ms_erro=sem_token_de_renovacao");
-  }
-  const accessCifrado = await encryptWebhookSecret(admin, token.access_token);
-  const refreshCifrado = await encryptWebhookSecret(admin, token.refresh_token);
-  if (!accessCifrado || !refreshCifrado) {
-    await audit({
-      action: "agenda.microsoft.conexao_falhou",
-      organizationId,
-      metadata: { reason: "cifra_indisponivel", user_id: userId },
-    });
-    return voltar("ms_erro=cifra_indisponivel");
-  }
+  const access = await encryptWebhookSecret(admin, token.accessToken);
+  const refresh = await encryptWebhookSecret(admin, token.refreshToken);
+  if (!access || !refresh) return falhar("cifra_indisponivel", "cifra_indisponivel");
 
-  // 7. Grava. Org e pessoa vêm do `state` ASSINADO, nunca da query.
   const { data: gravada, error: erroAoGravar } = await admin
-    .from("mia_agenda_microsoft_conexoes")
+    .from("calendar_connections")
     .upsert(
       {
         organization_id: organizationId,
         user_id: userId,
-        microsoft_user_id: conta.id,
-        conta_email: email,
-        tipo_de_conta: tipoDeConta(identidade.tenantId),
-        tenant_id: identidade.tenantId,
-        access_token_cifrado: accessCifrado,
-        refresh_token_cifrado: refreshCifrado,
-        token_expira_em: token.expira_em,
-        escopos: token.scope,
+        provider: PROVEDOR_MICROSOFT,
+        account_email: conta,
+        oauth_access_token_encrypted: access,
+        oauth_refresh_token_encrypted: refresh,
+        token_expires_at: token.expiraEm,
+        scopes: token.escopos,
         status: "healthy",
-        ultimo_erro: null,
-        // Reconectar depois de desconectar volta ao começo: o primeiro catálogo
-        // escolhe a agenda padrão como fonte (e destino, se não houver outro),
-        // em vez de nascer tudo desmarcado e nada ocupar.
-        revisao_da_escolha: 0,
+        last_sync_error: null,
+        catalog_retry_at: null,
       },
-      { onConflict: "organization_id,user_id,microsoft_user_id" },
+      { onConflict: "organization_id,user_id,provider,account_email" },
     )
-    .select("id")
+    .select(COLUNAS_DA_CONEXAO)
     .single();
-  // A empresa de demonstração não conecta agenda de fora: quem recusa é o banco
-  // (migration 9016), e a tela diz por quê em vez de "não consegui salvar".
-  if (ehRecusaDaDemonstracao(erroAoGravar)) {
-    await audit({
-      action: "agenda.microsoft.conexao_falhou",
-      organizationId,
-      metadata: { reason: "empresa_de_demonstracao", user_id: userId },
-    });
-    return voltar("ms_erro=empresa_de_demonstracao");
-  }
-  if (erroAoGravar || !gravada) {
-    await audit({
-      action: "agenda.microsoft.conexao_falhou",
-      organizationId,
-      metadata: { reason: "upsert_falhou", user_id: userId },
-    });
-    return voltar("ms_erro=nao_consegui_guardar");
-  }
-
-  // 8. O catálogo e o tempo real. Falha aqui não desfaz a conexão: as rotinas refazem.
-  try {
-    await atualizarCatalogoMicrosoft(admin, organizationId, gravada.id);
-    await garantirAssinaturas(admin, organizationId, gravada.id, token.access_token);
-  } catch (e) {
-    await audit({
-      action: "agenda.microsoft.conexao_falhou",
-      organizationId,
-      metadata: {
-        reason: "catalogo_nao_lido",
-        detalhe: e instanceof Error ? e.message.slice(0, 120) : "falha",
-        user_id: userId,
-      },
-    });
-  }
+  if (erroAoGravar || !gravada) return falhar("nao_consegui_guardar", "upsert_falhou");
 
   await audit({
     actorUserId: userId,
     actorAuthSessionId: estado.authSessionId,
     action: "agenda.microsoft.conexao_concluida",
     organizationId,
-    metadata: { user_id: userId, conta: email, tipo: tipoDeConta(identidade.tenantId) },
+    metadata: { user_id: userId, account_email: conta },
   });
-  return voltar("ms_ok=agenda_conectada");
+
+  // Primeira leitura já aqui: a pessoa volta e vê o ocupado. Falha não desfaz a
+  // conexão — o cron tenta de novo.
+  await sincronizarConexao(admin, app, gravada as unknown as ConexaoDaMicrosoft, { forcar: true });
+
+  return voltar("conectada", req);
 }

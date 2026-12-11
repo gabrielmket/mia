@@ -178,6 +178,10 @@ const AUTHENTICATED_PERMITIDO: readonly Excecao[] = [
     razao: "PATCH app/api/v1/settings/routing/channels/route.ts usa createClient da sessão; RPC exige manager, suporte de escrita, MFA e canal/membros da org na mesma transação. Os dois últimos parâmetros (#2331) acrescentam o modo do número e o atendente de destino padrão à MESMA escrita dos responsáveis; a assinatura antiga de 4 argumentos foi derrubada na migration 0663, e a de 4 continua atendida pelos DEFAULTs. tests/invariants/channel-routing.test.ts prova viewer, tenants A/B, membro revogado, policy vazia, MFA platform aal1/aal2, modo fora da lista e destino que não é membro recusados sem gravar, e a entrega direta ao destino padrão.",
   },
   {
+    fn: "fn_set_channel_routing_with_sector(uuid,uuid,uuid[],text,uuid,uuid)",
+    razao: "PATCH app/api/v1/settings/routing/channels/route.ts usa createClient da sessão quando a tela manda `sector_id` (fila de entrada do número, ADR-0008 D1, #5374). A RPC exige admin da org (ou platform admin full) ANTES de tudo, chama fn_set_channel_routing — as mesmas guardas (manager, suporte de escrita, MFA, canal e membros da org) — e só depois grava `sector_id` na regra do número da org informada; setor de outra organização e fila sem atendente ativo são recusados (22023) e a FK composta repete a recusa do setor alheio. tests/invariants/setor-de-entrada-do-canal.test.ts prova viewer e manager recusados, setor alheio e fila vazia recusados, a gravação pelo admin, a conversa nascendo e reabrindo na fila e o módulo desligado sem fila.",
+  },
+  {
     fn: "fn_set_channel_ai_wait(uuid,uuid,integer)",
     razao: "PATCH app/api/v1/settings/routing/channels/route.ts usa createClient da sessão, logo depois de fn_set_channel_routing; a RPC repete as MESMAS guardas dela (manager, suporte de escrita, MFA provada) e só grava `ai_wait_minutes` (#3966, opção do número: esperar a IA qualificar, com prazo) numa regra de número que JÁ existe na org informada — não cria regra, então não muda quem pode receber o número. Faixa 15 a 10080 recusada na função e no CHECK. tests/invariants/roteamento-espera-a-qualificacao.test.ts prova viewer recusado, faixa recusada, número sem regra recusado e a gravação pelo gestor.",
   },
@@ -480,26 +484,29 @@ const AUTHENTICATED_PERMITIDO: readonly Excecao[] = [
       "cor.",
   },
   // ── FORK MIA: agenda do Outlook (migrations 9011 e 9014) ──────────────────
+  // Sem chamador desde a MIA-483 (a base do Outlook é a do upstream): as rotas
+  // saíram, as funções continuam no banco com a permissão para a sessão, e a
+  // declaração fica até alguém, com o ok do Gabriel, revogar ou remover.
   {
     fn: "fn_mia_agenda_selecao(uuid,jsonb,uuid[],uuid[],text,uuid)",
     razao:
-      "PATCH app/api/v1/agenda/microsoft/calendarios/route.ts chama createClient " +
+      "Sem chamador desde a MIA-483; até lá o PATCH de app/api/v1/agenda-mia/microsoft/calendarios/route.ts chamava com createClient " +
       "da sessão. É a irmã de fn_google_selection para a escolha com os dois " +
       "provedores: auth.uid() exige agent, suporte de escrita e agendas do " +
       "próprio dono, com as revisões das duas listas conferidas. Definer porque " +
       "grava os dois lados (Google e Outlook) numa transação só, para a pessoa " +
-      "nunca ficar com dois destinos. tests/invariants/agenda-microsoft.test.ts " +
+      "nunca ficar com dois destinos. tests/invariants/agenda-microsoft-mia.test.ts " +
       "prova anon sem EXECUTE e viewer, outra empresa e colega sem efeito.",
   },
   {
     fn: "fn_mia_agenda_microsoft_resolver(uuid,uuid,text,text,text,text)",
     razao:
-      "POST app/api/v1/agenda/agendamentos/[id]/microsoft/resolver/route.ts usa " +
+      "Sem chamador desde a MIA-483; até lá o POST de app/api/v1/agenda/agendamentos/[id]/microsoft/resolver/route.ts usava " +
       "createClient da sessão. É a irmã de fn_google_resolve: auth.uid() exige " +
       "agent, suporte de escrita e ser o DONO do compromisso, além das revisões " +
       "e do etag conferidos. Só registra a decisão do conflito no vínculo com o " +
       "Outlook, fechada por organization_id e appointment_id. " +
-      "tests/invariants/agenda-microsoft.test.ts prova anon sem EXECUTE e " +
+      "tests/invariants/agenda-microsoft-mia.test.ts prova anon sem EXECUTE e " +
       "viewer, outra empresa e colega (que não é o dono) recusados.",
   },
   {

@@ -56,6 +56,7 @@ import {
   googleAdsEstaConfigurado,
 } from "@/lib/plataformas-de-anuncio/google/config";
 import { lerEstadoDaConexaoGoogle } from "@/lib/plataformas-de-anuncio/google/estado-da-conexao";
+import { listarContasDeRelatorio } from "@/lib/plataformas-de-anuncio/google/contas-de-relatorio";
 import { lerEstadoDaCaptura } from "@/lib/plataformas-de-anuncio/landing-config";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -145,6 +146,7 @@ export default async function ConversoesPage({
     regrasGoogle,
     regrasMeta,
     chaveDeFormulario,
+    contasGoogleSugeridas,
   ] = await Promise.all([
     lerEstadoDaConexao(admin, activeOrg.orgId),
     lerPendencias(admin, activeOrg.orgId),
@@ -173,12 +175,24 @@ export default async function ConversoesPage({
     listarRegrasMeta(admin, activeOrg.orgId).catch(() => null),
     // FORK MIA: o mesmo critério para a chave dos leads de formulário.
     lerChaveDeFormulario(admin, activeOrg.orgId).catch(() => null),
+    // Só metadados para sugerir nomes/IDs: a autorização de envio é validada separadamente.
+    aba === "configuracao"
+      ? listarContasDeRelatorio(admin, activeOrg.orgId).catch(() => null)
+      : null,
   ]);
   // O nome que a pessoa reconhece para cada evento de etapa, das duas
   // plataformas — o Histórico e as pendências leem daqui.
   const nomePorEtapa = new Map((etapas.data ?? []).map((e) => [e.id, e.name]));
   const rotulosDeEtapa = [
-    ...(regrasGoogle ?? []).map((r) => ({ eventName: r.eventName, label: r.label })),
+    ...new Map(
+      (regrasGoogle ?? []).map((r) => [
+        r.eventName,
+        {
+          eventName: r.eventName,
+          label: nomePorEtapa.get(r.stageId) ?? r.eventName,
+        },
+      ]),
+    ).values(),
     ...(regrasMeta ?? []).map((r) => ({
       eventName: r.eventName,
       label: nomePorEtapa.get(r.stageId) ?? "",
@@ -448,11 +462,10 @@ export default async function ConversoesPage({
               etapas={etapasAbertas}
               regras={regrasGoogle}
               idioma={idioma}
-              podeCriarAcao={
-                googleAdsEstaConfigurado("google_ads") &&
-                estadoGoogle.temRefreshToken &&
-                Boolean(estadoGoogle.customerId)
-              }
+              contaPadraoId={estadoGoogle.customerId}
+              contaPadraoMcc={estadoGoogle.loginCustomerId}
+              contasSugeridas={contasGoogleSugeridas?.ok ? contasGoogleSugeridas.contas : []}
+              podeCriarAcao={googleAdsEstaConfigurado("google_ads") && estadoGoogle.temRefreshToken}
             />
           )}
 

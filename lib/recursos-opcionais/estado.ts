@@ -49,7 +49,6 @@ export async function detectarServidor(): Promise<Record<string, boolean | null>
   const pares = await Promise.all([
     detectar("email", emailConfigurado),
     detectar("google_agenda", googleEstaConfigurado),
-    // FORK MIA (9011): a agenda do Outlook.
     detectar("microsoft_agenda", microsoftEstaConfigurada),
     // FORK MIA (.89): a Amazon SES do disparo de e-mail marketing (só sim ou não).
     detectar("email_marketing_amazon", () => configuracaoDaAmazon().configurado),
