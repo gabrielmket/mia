@@ -112,19 +112,12 @@ export function AgendaClient({
   enderecoDeRetorno,
   faltaNoGoogle,
   linkDeConfiguracaoDoGoogle,
-  conexaoDoOutlook,
   tiposIniciais,
   agendamentosIniciais,
   podeMarcar,
   funisComDatas,
   escolhaDaCamada,
 }: {
-  /**
-   * FORK MIA (9011): o cartão do Outlook, montado no servidor (docs/fork/agenda-microsoft.md).
-   * É o NOSSO cartão (lê, publica e faz Teams) e vem antes do do upstream (#1754, só a
-   * ocupação), que some sozinho enquanto o app da Microsoft DELE não estiver configurado.
-   */
-  conexaoDoOutlook?: React.ReactNode;
   tituloDaAgenda?: string | null;
   /**
    * O fuso RESOLVIDO da organização (`fusoUtilizavel(activeOrg.timezone)`,
@@ -763,7 +756,6 @@ export function AgendaClient({
         contaConectada={contaConectada}
         enderecoDeRetorno={enderecoDeRetorno}
       />
-      {conexaoDoOutlook}
       {outlook && (
         <React.Suspense fallback={null}>
           <CartaoDaConexaoOutlook {...outlook} />

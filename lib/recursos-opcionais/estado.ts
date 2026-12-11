@@ -15,7 +15,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { googleEstaConfigurado } from "@/lib/agenda/google/config";
 import { microsoftEstaConfigurada } from "@/lib/agenda/microsoft/config";
-import { microsoftEstaConfigurada as microsoft365DaMiaConfigurado } from "@/lib/agenda-mia/microsoft/config";
 import { canalGraphParceiroLigado } from "@/lib/channels/graph-parceiro/credentials";
 import { appDaMeta } from "@/lib/channels/meta/app";
 import { emailConfigurado } from "@/lib/email/roteador";
@@ -51,9 +50,6 @@ export async function detectarServidor(): Promise<Record<string, boolean | null>
     detectar("email", emailConfigurado),
     detectar("google_agenda", googleEstaConfigurado),
     detectar("microsoft_agenda", microsoftEstaConfigurada),
-    // FORK MIA (9011): a NOSSA agenda do Outlook e o Teams; desde a v1.129 a de
-    // cima é a do upstream (só a ocupação), com o app dela cadastrado à parte.
-    detectar("microsoft_365_mia", microsoft365DaMiaConfigurado),
     // FORK MIA (.89): a Amazon SES do disparo de e-mail marketing (só sim ou não).
     detectar("email_marketing_amazon", () => configuracaoDaAmazon().configurado),
     detectar("meta", async () => {

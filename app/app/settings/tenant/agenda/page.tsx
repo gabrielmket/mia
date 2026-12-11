@@ -16,8 +16,6 @@ import { COLUNAS_DO_TIPO_DE_AGENDAMENTO } from "@/lib/agenda/consulta";
 import { microsoftEstaConfigurada } from "@/lib/agenda/microsoft/config";
 import { PROVEDOR_MICROSOFT } from "@/lib/agenda/tipos";
 
-import { agendasConectadasDaMia } from "@/components/agenda/microsoft/agendas-da-mia";
-import { microsoftEstaConfigurada as microsoft365DaMiaConfigurado } from "@/lib/agenda-mia/microsoft/config";
 import { teamsNaTelaDeTipos } from "@/lib/agenda-mia/tipos-com-teams";
 
 import { TiposDeAgendamentoClient, type TipoRow } from "./_client";
@@ -122,8 +120,8 @@ export default async function TiposDeAgendamentoPage() {
   // Nome válido primeiro; sem nome, e-mail do mesmo usuário. Não chamar a rota ampla da equipe.
   const identidades = await rotulosDosResponsaveisDaAgenda((pessoas ?? []).map((p) => String(p.user_id)), t);
 
-  // FORK MIA (9015): o Teams nos tipos e o aviso em "Suas agendas".
-  const teams = await teamsNaTelaDeTipos({ organizationId: activeOrg.orgId, userId: user.id, microsoftConfigurada: await microsoft365DaMiaConfigurado() });
+  // FORK MIA (9015): o Teams nos tipos (portão desligado desde a MIA-483).
+  const teams = await teamsNaTelaDeTipos({ organizationId: activeOrg.orgId });
   return (
     <div className="flex h-full flex-col gap-6 p-6">
       <CabecalhoDaSubTela titulo={tituloDaAgenda(org?.settings) ?? t("Agendamentos")} idioma={user.idioma}>
@@ -173,8 +171,6 @@ export default async function TiposDeAgendamentoPage() {
         // `admin`, e não `manager` como os prazos ao lado: ligar reescreve as
         // etiquetas de todo contato com histórico. A RPC cobra de novo.
         podeLigarClientePelaAgenda={ROLE_RANK[activeOrg.role] >= ROLE_RANK.admin}
-        // FORK MIA (9011): Google e Outlook juntos, quando há Microsoft.
-        agendasConectadas={await agendasConectadasDaMia({ organizationId: activeOrg.orgId, userId: user.id, tiposTeamsDaPessoa: teams.tiposTeamsDaPessoa })}
         teams={teams}
         // A opção da issue #2063 (migration 0648): DESLIGADA por padrão, e
         // só o `true` explícito liga — a mesma régua de `meetAbertoLigado`.

@@ -338,27 +338,9 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "trocar o e-mail de login de alguém ficou fora do MCP por decisão na fusão da .76 (docs/fork/mcp-de-implantacao.md, seção 3, 'O que chegou do upstream 1.85')",
   },
-  // A nossa agenda do Outlook mudou de `agenda/microsoft` para `agenda-mia/microsoft`
-  // na fusão v1.127 a v1.129 (MIA-391), porque o upstream passou a usar o caminho
-  // antigo para a dele. As três rotas eram congeladas no caminho antigo; no novo
-  // ganham classe, porque a catraca (MIA-601) não deixa rota entrar em AINDA_SEM_CLASSE.
-  // Nesta faixa, `agenda/microsoft/calendarios` e `agenda/microsoft/desconectar`
-  // (abaixo) são da agenda do upstream, que só lê o ocupado; `agenda/microsoft/notificacoes`
-  // segue nossa, porque as assinaturas vivas da Graph apontam para lá.
-  "agenda-mia/microsoft/calendarios": {
-    classe: "fica_na_tela",
-    motivo:
-      "a pessoa escolhe quais agendas da própria conta do Outlook bloqueiam horário: a lista só existe pelo token OAuth dela, que o MCP de plataforma não tem",
-  },
-  "agenda-mia/microsoft/calendarios/atualizar": {
-    classe: "credencial",
-    motivo: "relê na Microsoft a lista de agendas pelo token OAuth da própria pessoa",
-  },
-  "agenda-mia/microsoft/desconectar": {
-    classe: "credencial",
-    motivo:
-      "desliga o Outlook da pessoa (tokens apagados, assinaturas canceladas): o par de conectar, como channel-sessions/[id]",
-  },
+  // A nossa conexão do Outlook (`agenda-mia/microsoft/*` e `agenda/microsoft/notificacoes`)
+  // saiu na MIA-483: a base do Outlook é a do upstream. `agenda/microsoft/calendarios`
+  // e `agenda/microsoft/desconectar` (abaixo) são da agenda dele.
   // MIA-607: as rotas da Agenda, que estavam em AINDA_SEM_CLASSE desde 01/12.
   "agenda/agendamentos": { classe: "dia_a_dia", motivo: "marcar, remarcar e cancelar um horário" },
   "agenda/agendamentos/[id]/google/meet/deliver": { classe: "dia_a_dia", motivo: "a sincronia de UM compromisso com a agenda do Google ou do Outlook da pessoa responsável (decidir o conflito, tentar de novo, entregar o link da reunião): operação sobre um horário marcado, decidida por quem o atende" },
@@ -400,11 +382,6 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo: "os calendários da conta Microsoft de cada pessoa: a conta é dela, e o login também",
   },
   "agenda/microsoft/desconectar": { classe: "credencial", motivo: "desconecta a conta Microsoft da pessoa" },
-  "agenda/microsoft/notificacoes": {
-    classe: "credencial",
-    motivo:
-      "a entrada das notificações da Microsoft (Graph) da conta conectada, provada pelo segredo de cada assinatura: parte da conexão, não é função do sistema",
-  },
   "agenda/servicos": {
     classe: "fica_na_tela",
     motivo:

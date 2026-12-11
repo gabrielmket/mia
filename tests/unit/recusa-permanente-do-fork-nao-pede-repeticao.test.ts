@@ -112,8 +112,9 @@ describe("os chamadores leem o código novo E o antigo", () => {
   // O banco e a imagem não sobem no mesmo instante: a imagem nova pode falar
   // com um banco ainda sem a 9043 (40001) e vice-versa.
   const CHAMADORES = [
-    "app/api/v1/agenda-mia/microsoft/calendarios/route.ts",
-    "app/api/v1/agenda/agendamentos/[id]/microsoft/resolver/route.ts",
+    // As duas rotas do Outlook (`fn_mia_agenda_selecao` e o `resolver`) saíram na
+    // MIA-483, quando a base do Outlook passou a ser a do upstream; as funções
+    // continuam no banco e a sonda de cima segue enxergando as recusas delas.
     "lib/obrigacoes/operacoes.ts",
   ];
   it.each(CHAMADORES)("%s aceita PT409 e 40001", (arquivo) => {
