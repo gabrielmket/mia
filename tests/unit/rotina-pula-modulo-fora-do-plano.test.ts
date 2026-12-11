@@ -152,6 +152,22 @@ describe("o worker do Broadcast", () => {
     const corpo = (await (await chamar()).json()) as { data: { motivo: string } };
     expect(corpo.data.motivo).toBe("sem_canal");
     expect(h.credenciais).toHaveBeenCalledWith(ORG);
+    const pausa = b.cadeias.find((c) => c.tabela === "broadcasts" && operacaoLivre(c) === "update");
+    expect(argumentosLivres(pausa!, "update")?.[0]).toMatchObject({ status: "pausada", motivo_da_parada: "sem_canal" });
+  });
+
+  // D22: a leitura que falha é erro de banco. Pausar com `sem_canal` pararia o
+  // disparo do cliente até alguém retomar na tela, por uma falha de um segundo.
+  it("⭐ a leitura do canal falha: 500 db_error, a campanha fica onde está e o motor não roda", async () => {
+    h.credenciais.mockRejectedValueOnce(new Error("não consegui ler o canal oficial da organização: caiu"));
+    const b = banco();
+    h.banco = b.cliente;
+    const resp = await chamar();
+    expect(resp.status).toBe(500);
+    const corpo = (await resp.json()) as { error: { code: string } };
+    expect(corpo.error.code).toBe("db_error");
+    expect(b.cadeias.filter((c) => c.tabela === "broadcasts" && operacaoLivre(c) !== "select")).toEqual([]);
+    expect(b.cadeias.map((c) => c.tabela)).not.toContain("broadcast_recipients");
   });
 });
 

@@ -230,7 +230,8 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // Relido na fusão da 1.107: o corpo do envio é lido com teto (`lerCorpoComTeto`) em vez do content-length declarado. O espelho baixa a mídia com o próprio teto (baixarArquivoPublico): nada a levar.
   // Relido na fusão da 1.121: a rota passou a aceitar token `dsk_` (`resolveAuthDual`, `config:read`/`config:write`, papel admin) e o audit leva `actorApiTokenId`. Nenhuma regra de negócio mudou; o espelho entra pela plataforma, com a autorização dele: nada a levar.
   { rota: "app/api/v1/message-templates/[id]/midias/route.ts", espelho: "lib/implantacao/mensagens.ts", impressao: "e186976911ca9d0f" },
-  { rota: "app/api/v1/channels/templates/criar/route.ts", espelho: "lib/implantacao/mensagens.ts", impressao: "42df61fe7056d0ea" },
+  // FORK MIA (MIA-815, D22): a leitura do canal que falha vira 500 `db_error`, e não "Nenhum canal oficial conectado.". O espelho (submeterModeloOficial) já faz o mesmo sem mudar: o erro de `credenciaisDaOrg` sobe como erro, e a `Recusa` de "reconecte o número" fica só para o `null`. Nada a levar.
+  { rota: "app/api/v1/channels/templates/criar/route.ts", espelho: "lib/implantacao/mensagens.ts", impressao: "618c50823b2e4d9b" },
   // Convite de equipe.
   // Relido na .75 (9020, mudança NOSSA na rota): convite que o banco não grava vira item de `failed` (`convite_nao_gravado`) e o lote segue, em vez de 500. O espelho faz o mesmo: desfecho `nao_gravou`, com aviso, e as outras pessoas seguem.
   // Relido na .76 (upstream 1.78, cobrança): o pedido inteiro é recusado antes do e-mail quando a empresa já ocupa os assentos do plano. O espelho faz a mesma conta e dá a mesma frase; com a cobrança desligada, não há limite.

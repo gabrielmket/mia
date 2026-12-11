@@ -96,7 +96,13 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
     );
   }
 
-  const creds = await credenciaisDaOrg(authz.org.orgId);
+  // A leitura do canal que falha é erro de banco, e não "sem canal" (D22).
+  let creds: Awaited<ReturnType<typeof credenciaisDaOrg>>;
+  try {
+    creds = await credenciaisDaOrg(authz.org.orgId);
+  } catch (e) {
+    return fail("db_error", (e as Error).message, 500, { requestId });
+  }
   if (!creds) return fail("invalid_request", "Nenhum canal oficial conectado.", 400, { requestId });
 
   /**
@@ -152,7 +158,13 @@ export async function DELETE(_req: NextRequest, ctx: Ctx): Promise<Response> {
   const linha = await carregar(authz.org.orgId, id);
   if (!linha) return fail("not_found", "Template não encontrado.", 404, { requestId });
 
-  const creds = await credenciaisDaOrg(authz.org.orgId);
+  // A leitura do canal que falha é erro de banco, e não "sem canal" (D22).
+  let creds: Awaited<ReturnType<typeof credenciaisDaOrg>>;
+  try {
+    creds = await credenciaisDaOrg(authz.org.orgId);
+  } catch (e) {
+    return fail("db_error", (e as Error).message, 500, { requestId });
+  }
   if (!creds) return fail("invalid_request", "Nenhum canal oficial conectado.", 400, { requestId });
 
   const r = await excluirTemplate({
