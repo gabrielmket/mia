@@ -1985,7 +1985,7 @@ grant select, insert, update on table public.schema_baseline to service_role;
 -- é aquele que vale no dia a dia — este aqui serve ao banco que aplica as
 -- migrations uma a uma.
 insert into public.schema_baseline (id, migration_mais_nova, aplicado_em)
-values (1, '20261209230000_9185_indice_das_entradas_do_numero', now())
+values (1, '20261209233000_9186_indice_da_poda_do_arquivo_de_webhooks', now())
 on conflict (id) do update
   set migration_mais_nova = excluded.migration_mais_nova,
       aplicado_em = now();
@@ -25128,6 +25128,24 @@ create index if not exists idx_mia_messages_entradas_do_numero
 
 comment on index public.idx_mia_messages_entradas_do_numero is
   'MIA (9185): as mensagens de cada numero por direcao, da mais nova para a mais velha. A direcao esta na chave para servir tambem ao plano generico. Serve a regua do atraso (completarComAEntrada, lib/channels/entrada-atrasada.ts) e a do silencio (medirSilencio, lib/channels/entrada-calada.ts), lidas pela sonda da saude dos canais a cada 5 min.';
+
+
+-- ─── 9186 · a poda do arquivo de webhooks usa um índice ───
+--
+-- FORK MIA (MIA-832). Espelho EXATO da migration 9186 (supabase/migrations-mia/), onde
+-- está o porquê inteiro (a linha `-- manifest:`). Um índice NOSSO em `webhook_events_log`;
+-- nos bancos que já o têm, o `if not exists` deixa tudo como está.
+--
+-- 9186 · a poda do arquivo de webhooks usa um índice
+--
+-- `idx_mia_`: objeto NOSSO numa tabela do upstream (docs/FORK-MIA.md, regra 3).
+-- Idempotente: `create index if not exists`.
+
+create index if not exists idx_mia_webhook_events_log_received_at
+  on public.webhook_events_log (received_at);
+
+comment on index public.idx_mia_webhook_events_log_received_at is
+  'MIA (9186): as linhas do arquivo de webhooks por hora de chegada. Serve ao DELETE da poda das linhas velhas (podarArquivoDeWebhooks, lib/channels/retencao-do-arquivo.ts, cron webhook-log-retention a cada 5 min) no plano sob medida. O esvaziamento do corpo segue no parcial webhook_events_log_a_esvaziar_idx (0163).';
 
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
