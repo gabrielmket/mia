@@ -56,7 +56,7 @@ import {
 } from "@/lib/leads/campos-exigidos";
 import { ORIGEM_DA_PLANILHA } from "@/lib/leads/planilha";
 // FORK MIA — o nosso dos caminhos criar, importar e mudar mora em lib/crm/leads-mia.
-import { chavesDaEdicaoMia, colunasMiaDoNegocioNovo, emiteLeadCreated, patchMiaDaEdicao, respeitaEmpresaTirada, type EntradaMiaDoNegocioNovo } from "@/lib/crm/leads-mia";
+import { chavesDaEdicaoMia, colunasMiaDoNegocioNovo, contatoDaOrigemDoAtendimento, emiteLeadCreated, patchMiaDaEdicao, respeitaEmpresaTirada, type EntradaMiaDoNegocioNovo } from "@/lib/crm/leads-mia";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
 import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { moveARecorrenciaNoFecho } from "@/lib/financeiro/recorrencia-do-fecho";
@@ -977,7 +977,8 @@ export async function createLeadHandler(
     (await observeServiceOrigin(
       createAdminClient(),
       ctx.organization_id,
-      input.contact_id ?? null,
+      // FORK MIA — a importação de base não consulta a origem (lib/crm/leads-mia/importar.ts).
+      contatoDaOrigemDoAtendimento(input),
     ));
   await guardServiceEffect();
   const linha = {

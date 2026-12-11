@@ -51,3 +51,18 @@ export function colunasDaImportacao(input: EntradaDaImportacao): Record<string, 
 export function emiteLeadCreated(input: EntradaDaImportacao): boolean {
   return !input.importacao_silenciosa;
 }
+
+/**
+ * O contato cuja origem do atendimento o negócio novo consulta
+ * (`observeServiceOrigin`, `lib/atendimento/origem.ts`). Na importação, nenhum
+ * (MIA-509): a origem só vai no payload de `lead.created`, que a importação não
+ * emite, e sem contato `observeServiceOrigin` responde `null` sem ir ao banco.
+ * É uma ida a menos por negócio novo com contato, numa base que chega aos
+ * milhares. Se o upstream passar a usar a origem em outro lugar do
+ * `createLeadHandler`, `tests/unit/leads-mia-fora-do-handler.test.ts` reprova.
+ */
+export function contatoDaOrigemDoAtendimento(
+  input: EntradaDaImportacao & { contact_id?: string | null },
+): string | null {
+  return emiteLeadCreated(input) ? (input.contact_id ?? null) : null;
+}

@@ -15,6 +15,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const admin = vi.hoisted(() => ({
   rpcs: [] as { nome: string; args: Record<string, unknown> }[],
 }));
+// A origem do atendimento: sem contato, a de verdade responde `null` sem ir ao
+// banco (provado abaixo pela função real); com contato, faz uma ida.
+const origem = vi.hoisted(() => ({
+  observeServiceOrigin: vi.fn(async (_admin: unknown, _org: string, contato: string | null) => (contato ? "humano" : null)),
+}));
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -28,7 +33,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
-vi.mock("@/lib/atendimento/origem", () => ({ observeServiceOrigin: async () => "humano" }));
+vi.mock("@/lib/atendimento/origem", () => origem);
 vi.mock("@/lib/leads/activity-emitter", () => ({
   emitLeadActivity: vi.fn(async () => ({ ok: true })),
   stageChangeReason: () => "movido",
@@ -49,6 +54,7 @@ const LEAD = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const EMPRESA = "ffffffff-ffff-4fff-8fff-ffffffffffff";
 const EMPRESA_DO_CARTAO = "99999999-9999-4999-8999-999999999999";
 const SDR = "12121212-1212-4121-8121-121212121212";
+const CONTATO = "34343434-3434-4343-8343-343434343434";
 
 const ctx: HandlerCtx = {
   organization_id: ORG,
@@ -72,6 +78,7 @@ function bancoDaCriacao(empresaDoGatilho: string | null = null) {
         return { data: { id: ETAPA, pipeline_id: PIPELINE, organization_id: ORG }, error: null };
       }
       if (tabela === "organizations") return { data: { currency: "BRL" }, error: null };
+      if (tabela === "contacts") return { data: { id: CONTATO, is_personal: false }, error: null };
       return { data: null, error: null };
     };
     const q: Record<string, unknown> = {
@@ -191,6 +198,35 @@ describe("importar — a importação de base nasce com a história e sem evento
     expect(db.inseridos[0]).not.toHaveProperty("created_at");
     expect(db.inseridos[0]).not.toHaveProperty("closed_at");
     expect(leadCreated()).toHaveLength(1);
+  });
+
+  it("não consulta a origem do atendimento, que só iria no `lead.created` que ela não emite (MIA-509)", async () => {
+    const db = bancoDaCriacao();
+    await createLeadHandler(db.cliente, ctx, {
+      ...NEGOCIO_NOVO,
+      contact_id: CONTATO,
+      importacao_silenciosa: { created_at: "2020-03-01T12:00:00.000Z" },
+    });
+
+    expect(db.inseridos[0]).toMatchObject({ contact_id: CONTATO });
+    expect(origem.observeServiceOrigin.mock.calls.map((c) => c[2])).toEqual([null]);
+    expect(leadCreated()).toHaveLength(0);
+  });
+
+  it("controle: o negócio com contato criado sem importação consulta a origem e a leva no `lead.created`", async () => {
+    const db = bancoDaCriacao();
+    await createLeadHandler(db.cliente, ctx, { ...NEGOCIO_NOVO, contact_id: CONTATO });
+
+    expect(origem.observeServiceOrigin.mock.calls.map((c) => c[2])).toEqual([CONTATO]);
+    expect(leadCreated()).toHaveLength(1);
+    expect(leadCreated()[0]!.args.p_payload).toMatchObject({ service_origin: "humano" });
+  });
+
+  it("a origem de verdade, sem contato, responde `null` sem ir ao banco", async () => {
+    const real = await vi.importActual<typeof import("@/lib/atendimento/origem")>("@/lib/atendimento/origem");
+    const rpc = vi.fn();
+    await expect(real.observeServiceOrigin({ rpc } as never, ORG, null)).resolves.toBeNull();
+    expect(rpc).not.toHaveBeenCalled();
   });
 });
 
@@ -312,6 +348,7 @@ describe("as ligações no arquivo do upstream", () => {
       "colunasMiaDoNegocioNovo(input)",
       "respeitaEmpresaTirada(supabase, ctx.organization_id, input, lead)",
       "emiteLeadCreated(input)",
+      "contatoDaOrigemDoAtendimento(input)",
       "patchMiaDaEdicao(input)",
       "chavesDaEdicaoMia(fields,",
     ]) {
@@ -326,5 +363,22 @@ describe("as ligações no arquivo do upstream", () => {
     // Toda marca nossa no arquivo é de uma linha e aponta para o módulo.
     const marcas = handler.split("\n").filter((l) => l.includes("FORK MIA"));
     for (const marca of marcas) expect(marca, marca).toMatch(/lib\/crm\/leads-mia/);
+  });
+
+  it("na criação, a origem do atendimento só vai no `lead.created`, que a importação não emite", () => {
+    // A importação deixa de consultar a origem (MIA-509) porque ninguém mais a
+    // lê. Se o upstream passar a usá-la em outro lugar da criação (atividade,
+    // auditoria), este caso reprova: aí a importação precisa voltar a consultar.
+    const criacao = handler.slice(
+      handler.indexOf("export async function createLeadHandler("),
+      handler.indexOf("export async function updateLeadHandler("),
+    );
+    expect(criacao.length).toBeGreaterThan(0);
+    const usos = criacao.match(/(?<![.\w])serviceOrigin\b/g) ?? [];
+    expect(usos, "a criação passou a usar a origem do atendimento fora do `lead.created`").toHaveLength(2);
+    const inicio = criacao.indexOf("if (emiteLeadCreated(input))");
+    expect(inicio).toBeGreaterThan(0);
+    const doEvento = criacao.slice(inicio, criacao.indexOf("await audit(", inicio));
+    expect(doEvento).toContain("service_origin: serviceOrigin");
   });
 });

@@ -262,25 +262,26 @@ diff /tmp/marc-antes.txt /tmp/marc-depois.txt        # linha com contagem MENOR 
 upstream e conflitou em 2 das 3 fusões antes da 1.129. O que é nosso nele (a empresa única, a importação de
 base, as metas e o "veio da conversa" do cartão aberto) mora em `lib/crm/leads-mia/`, um arquivo por
 caminho: `criar.ts` (a empresa no insert e a empresa tirada de propósito), `importar.ts` (as quatro colunas
-da história de origem e o `lead.created` calado) e `mudar.ts` (empresa e metas no `patch`, e as
-`custom_field_keys` da atividade `lead_edited`). No arquivo do upstream sobram 7 marcas `FORK MIA` de uma
-linha, cada uma com a sua chamada:
+da história de origem, o `lead.created` calado e a origem do atendimento que não é consultada) e `mudar.ts`
+(empresa e metas no `patch`, e as `custom_field_keys` da atividade `lead_edited`). No arquivo do upstream
+sobram 8 marcas `FORK MIA` de uma linha, cada uma com a sua chamada:
 
 | Caminho | O que fica no `_handler.ts` |
 |---|---|
 | todos | o `import { ... } from "@/lib/crm/leads-mia"`, depois do `import { ORIGEM_DA_PLANILHA }` |
 | importar | `input: CreateLeadInput & EntradaMiaDoNegocioNovo & {` na assinatura de `createLeadHandler` |
+| importar | `contatoDaOrigemDoAtendimento(input),` no lugar de `input.contact_id ?? null` em `observeServiceOrigin` (MIA-509) |
 | criar | `...colunasMiaDoNegocioNovo(input),` no fim da `linha` do insert, depois de `retomado_de_lead_id` |
 | criar | `await respeitaEmpresaTirada(supabase, ctx.organization_id, input, lead);` logo depois do 500 do insert |
 | importar | `if (emiteLeadCreated(input)) await createAdminClient()` no `emit_event` do `lead.created` |
 | mudar | `Object.assign(patch, patchMiaDaEdicao(input));` depois de `patch.tags` |
 | mudar | `payload: { fields, ...chavesDaEdicaoMia(fields, ...) }` na atividade `lead_edited` |
 
-Conflito nesse arquivo numa fusão: fique com o lado do upstream e recoloque as 7 linhas, sem mexer na regra.
+Conflito nesse arquivo numa fusão: fique com o lado do upstream e recoloque as 8 linhas, sem mexer na regra.
 Regra nova nossa nos leads vai no módulo, nunca no arquivo do upstream.
 
 ```bash
-git grep -c "FORK MIA" -- app/api/v1/leads/_handler.ts   # 7, todas apontando para lib/crm/leads-mia
+git grep -c "FORK MIA" -- app/api/v1/leads/_handler.ts   # 8, todas apontando para lib/crm/leads-mia
 npx vitest run tests/unit/leads-mia-fora-do-handler.test.ts tests/unit/mcp-de-migracao-base.test.ts
 ```
 
