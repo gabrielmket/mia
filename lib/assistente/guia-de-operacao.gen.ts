@@ -11,7 +11,7 @@
  */
 import type { TrechoDoGuia } from "./guia-de-operacao/ler-o-guia";
 
-export const ASSINATURA_DO_GUIA = "615793534237e38265157acc2d7dd02cbc145d414fefbc42371cbafa049881f9";
+export const ASSINATURA_DO_GUIA = "8d70d07b714dcf0c1512acb2dd5d8bd9198cee2c6bc4af8b49e332c43a30272e";
 
 export const ARQUIVOS_DO_GUIA: readonly string[] = ["SKILL.md","references/funcionalidades/admin-e-plataforma.md","references/funcionalidades/analise.md","references/funcionalidades/atendimento.md","references/funcionalidades/canais.md","references/funcionalidades/citado-e-nao-encontrado.md","references/funcionalidades/crm.md","references/funcionalidades/ia.md","references/funcionalidades/organizacao.md","references/funcionalidades/so-api-ou-sem-tela.md","references/mapa-da-interface.md"];
 
