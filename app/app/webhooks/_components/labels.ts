@@ -110,7 +110,9 @@ export const ACTION_LABELS: Record<ActionType, string> = {
   assign_owner: "Atribuir a um atendente",
   call_webhook: "Avisar outro sistema (webhook)",
   start_message_flow: "Iniciar fluxo de mensagem",
-  notify_group: "Avisar o time num grupo do WhatsApp",
+  // FORK MIA (MIA-487) — o nome próprio da nossa peça, para não se confundir
+  // com o aviso de caso do upstream ("Mensagem para a equipe", `notify_team`).
+  notify_group: "Aviso no grupo",
   // #1540 — a ação que não fala com o cliente: o lembrete é da equipe.
   create_task: "Criar tarefa interna (sem mensagem ao cliente)",
   // #1752 — a SEQUÊNCIA em vez do lembrete único: aplica um plano salvo em

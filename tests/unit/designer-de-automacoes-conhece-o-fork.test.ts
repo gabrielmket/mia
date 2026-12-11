@@ -8,7 +8,7 @@
  * a ida e volta das regras DO UPSTREAM. Aqui, a mesma prova sobre as formas
  * que só o fork grava: os gatilhos de obrigação (com o X e o tipo no
  * `trigger_config`), o nome antigo de "horário marcado" (`appointment.booked`),
- * o aviso no grupo (`notify_group`, nos dois formatos) e o "abrir um card novo
+ * o "Aviso no grupo" (`notify_group`, com canal e grupo) e o "abrir um card novo
  * aqui" do criar/mover (`quando_em_outro_funil`). Abrir e salvar sem mexer não
  * pode mudar uma automação que roda sozinha.
  */
@@ -22,7 +22,10 @@ const FUNIL = U(1);
 const ETAPA = U(2);
 const CANAL = U(3);
 
-const AVISO_NO_GRUPO = { type: "notify_group", config: { template: "Documento de {{contact.name}} vencendo" } };
+const AVISO_NO_GRUPO = {
+  type: "notify_group",
+  config: { channel_session_id: CANAL, chat_id: "120363000000000001@g.us", template: "Documento de {{contact.name}} vencendo" },
+};
 const AVISO_NO_GRUPO_COM_DESTINO = {
   type: "notify_group",
   config: { channel_session_id: CANAL, chat_id: "120363000000000000@g.us", template: "Lead novo" },
@@ -107,6 +110,14 @@ describe("o designer do upstream e as regras que só o fork grava", () => {
     const r = validarDesenho({ nome: "x", desenho: { ...desenhoDaRegra(regra), caixas }, regraGravada: regra });
     expect(r.ok).toBe(false);
     expect(r.problemas.map((p) => p.mensagem)).toContain("Diga com quantos dias a regra dispara (de 1 a 3650).");
+  });
+
+  it("MIA-487: o aviso no grupo sem canal e sem grupo não é mais aceito (o modo pelo número da plataforma saiu)", () => {
+    const semDestino = { type: "notify_group", config: { template: "Lead novo" } };
+    const regra: RegraGravada = { trigger_event: "lead.created", trigger_config: {}, conditions: [], actions: [semDestino] };
+    expect(() => oQueAApiGrava("sem destino", regra)).toThrow();
+    const r = validarDesenho({ nome: "sem destino", desenho: desenhoDaRegra(regra), regraGravada: regra });
+    expect(r.ok).toBe(false);
   });
 
   it("o nome antigo de horário marcado não é oferecido para regra nova", () => {

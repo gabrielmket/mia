@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 import path from "node:path";
 
-import { SequenciadorDosInvariantes } from "./vitest.fatias";
+import { paralelismoDosInvariantes, SequenciadorDosInvariantes } from "./vitest.fatias";
 
 // Config dedicada da suíte de invariantes de banco (tests/invariants/**).
 // Roda SÓ via `pnpm test:db` (scripts/test-db.sh), que sobe o Postgres efêmero
@@ -14,13 +14,17 @@ export default defineConfig({
     // Seed + queries via docker exec são lentos o suficiente pro default de 5s.
     testTimeout: 30_000,
     hookTimeout: 60_000,
-    // Todos os arquivos batem no MESMO container Postgres efêmero, com estado
+    // Os arquivos de um trabalhador batem no MESMO container Postgres efêmero, com estado
     // GLOBAL compartilhado entre arquivos: helpers de contagem não-escopada
     // (ex.: automation-engine.test.ts's runsCount() sobre automation_rule_runs)
     // E o ponteiro platform do playbook (playbook-seed deleta/recria;
     // agent-no-credential depende dele). Rodar os arquivos em paralelo cria
     // interferência cross-file (flakiness real observada nos dois casos).
-    fileParallelism: false,
+    // MIA-399: por isso o paralelo, quando vem, é de CONTAINERS e não de arquivos
+    // no mesmo banco. Com `TEST_DB_TRABALHADORES=N`, scripts/test-db.sh sobe N
+    // Postgres e o setupFile dá um a cada trabalhador; dentro de cada um, um
+    // arquivo por vez, como antes. Sem a variável: 1, em série.
+    ...paralelismoDosInvariantes(process.env.TEST_DB_TRABALHADORES),
     // Banco NOVO por arquivo, copiado do molde que scripts/test-db.sh preparou.
     // É o que tira a ordem de execução de dentro do veredito (issue #207): sem
     // isto os arquivos dividem estado global, colidem em UUID de fixture e

@@ -11,6 +11,7 @@ import { nomeDoPronto, RELATORIOS_PRONTOS } from "@/lib/relatorios/prontos";
 import { funisDosRelatorios, listarRelatorios } from "@/lib/relatorios/servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { fusoUtilizavel } from "@/lib/tempo/fusos";
 
 import { ListaDeRelatorios } from "./_client";
 
@@ -50,7 +51,7 @@ export default async function RelatoriosPage() {
         config: r.config,
         compartilhado: r.compartilhado,
         // Formatada no servidor, no fuso da empresa: o navegador não refaz a data (hidratação igual).
-        atualizadoEm: dataCurta(r.atualizadoEm, activeOrg.timezone || "America/Sao_Paulo"),
+        atualizadoEm: dataCurta(r.atualizadoEm, fusoUtilizavel(activeOrg.timezone)),
         meu: r.criadoPor === user.id,
         criadoPorNome: r.criadoPor ? (nomes[r.criadoPor] ?? null) : null,
         podeEditar: podeEditar(r, { userId: user.id, role: activeOrg.role }),

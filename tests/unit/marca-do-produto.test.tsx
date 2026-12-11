@@ -48,7 +48,7 @@ const org = {
 let contexto: { user: AuthUser; activeOrg: ActiveOrg | null } = { user: usuario, activeOrg: org };
 vi.mock("@/hooks/auth/AuthProvider", () => ({ useAuth: () => contexto }));
 
-const PADRAO: Branding = { name: DEFAULT_APP_NAME, logoUrl: null, initial: "D" };
+const PADRAO: Branding = { name: DEFAULT_APP_NAME, logoUrl: null, initial: "M" }; // FORK MIA
 
 function renderSidebar(marca: Branding, collapsed: boolean) {
   return render(
@@ -94,7 +94,7 @@ describe("o desenho na barra lateral", () => {
   it("recolhida, mostra só o símbolo — e não a inicial em texto", () => {
     renderSidebar(PADRAO, true);
     expect(screen.getByRole("img", { name: DEFAULT_APP_NAME }).tagName.toLowerCase()).toBe("svg");
-    expect(screen.queryByText("D")).toBeNull();
+    expect(screen.queryByText("M")).toBeNull(); // FORK MIA: a inicial da MIA
   });
 
   it("com nome da instalação, segue em texto — o desenho do produto não vaza", () => {
@@ -147,7 +147,8 @@ describe("o favicon segue a mesma regra", () => {
 
   it("desenha o símbolo quando a marca é a do produto, e a inicial quando não é", () => {
     expect(icone).toMatch(/marcaEhADoProduto\(\{ name: marca\.nome, logoUrl: marca\.logoUrl \}\)/);
-    expect(icone).toMatch(/<path d=\{SIMBOLO\.d\}/);
+    // FORK MIA (MIA-437): o caminho do símbolo leva o próprio `transform`.
+    expect(icone).toMatch(/<path transform=\{SIMBOLO\.transform\} d=\{SIMBOLO\.d\}/);
     expect(icone).toMatch(/letraDoIcone\(marca\.nome\)/);
   });
 });

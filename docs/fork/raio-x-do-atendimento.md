@@ -122,11 +122,19 @@ dentro do prazo de 45 s da importação do histórico do upstream
 
 1. os prazos: derrubar a conexão do diagnóstico em 7 dias, apagar as conversas em 30, abrir
    o mês do mensal no dia 1 e apagar as mensagens do mês que fez 30 dias de relatório;
-2. quem está conectando: o aparelho pareou? Confere o número e começa a leitura;
+2. quem está conectando com o link vivo (até 15 min depois de vencer): o aparelho pareou? Confere o número e começa a leitura;
 3. quem está lendo: uma rodada de leitura (`lib/raio-x/leitura.ts`);
 4. quem está analisando: uma rodada de análise (`lib/raio-x/analise.ts`).
 
 Cada raio-X anda com uma trava (`mia_raio_x.trava_ate`, update condicional no `updated_at`).
+
+Os que andam saem de duas leituras (D11, MIA-746): "lendo" e "analisando", os 20 com o `updated_at` mais antigo; e
+"conectando" com `conexao_expira_em` depois de `corteDoConectando` (agora menos `MARGEM_DO_PAREAMENTO_MS`, 15 min, em
+`lib/raio-x/prazos.ts`), também 20. As duas se juntam pela ordem do `updated_at` e passam pelo rodízio. A margem existe
+porque o QR e o código saem até o último segundo do link e o pareamento pode terminar minutos depois. Antes, era uma
+leitura só das três situações: o "conectando" abandonado nunca é gravado, ficava sempre entre os 20 e, com 20 deles,
+nenhum raio-X novo lia, analisava ou gerava relatório, sem erro e sem log. O filtro do link é só do "conectando": ao
+conectar, o ciclo grava `conexao_expira_em` no instante da conexão, e o "lendo" segue andando.
 
 A leitura tem quatro fases:
 
@@ -270,7 +278,7 @@ novo grava outro).
 
 | dado | quando some |
 |---|---|
-| o link de conexão (o código) | vale 48 h; morre ao conectar e ao desconectar |
+| o link de conexão (o código) | vale 48 h; morre ao conectar e ao desconectar. Vencido há mais de 15 min, o cron para de perguntar ao leitor se o aparelho pareou (o raio-X fica em "conectando", a sessão no leitor fica); um link novo ("Gerar outro") traz de volta |
 | a conexão (o aparelho "Raio-X Time Company") | diagnóstico: 7 dias depois do relatório; mensal: quando a Time encerra; a qualquer hora pelo dono, no celular |
 | o acervo dentro do contêiner do leitor | junto com a conexão: desconectar faz logout E apaga a sessão |
 | as conversas lidas (marca, referência cifrada, texto, transcrição, análise) | 30 dias depois do relatório (ou do encerramento); no mensal, as mensagens de cada mês 30 dias depois do relatório dele |
@@ -439,6 +447,8 @@ O raio-X mora em `lib/raio-x/`, `lib/channels/raio-x/`, `components/raio-x/`,
 | `tests/unit/raio-x-relatorio-na-tela.test.tsx` | o relatório renderizado (Time e dono), e o espanhol |
 | `tests/unit/raio-x-leitor-nao-envia.test.ts` | o leitor não tem como enviar: a superfície, a lista fechada e o fio; a sessão nasce com acervo, `markOnline: false` e sem webhook |
 | `tests/unit/raio-x-ciclo-com-duble.test.ts` | o ciclo inteiro com leitor e modelo dublados: conecta, estabiliza, lê sem o grupo, confere, classifica, grava o gasto, gera o relatório, cai em 7 dias, apaga em 30; número diferente não é lido; o teto para a análise |
+| `tests/unit/raio-x-conectando-com-link-vencido.test.ts` | (D11) o "conectando" com o link vencido não é perguntado ao leitor; 25 abandonados mais antigos não seguram o que tem o link vivo; a margem de 15 min (5 min conecta, 16 min não); o "lendo" com o link no passado segue lendo; "Gerar outro" traz de volta; link nulo fica de fora |
+| `tests/unit/raio-x-cron-rota.test.ts` | (D11) a rota do cron: 403 sem o segredo, GET igual a POST, uma auditoria por efeito e nenhuma na rodada sem efeito, a resposta só com contagens, 500 com o aviso sem o objeto do erro |
 | `tests/unit/mcp-de-implantacao-raio-x.test.ts` | as quatro ferramentas, a operação e a redação da auditoria |
 | `tests/invariants/raio-x-do-atendimento.test.ts` | no Postgres: só o servidor nas sete tabelas, os CHECKs, o número de ordem, apagar as conversas e o acesso ao link |
 | `tests/e2e/raio-x-do-atendimento.spec.ts` | pelo navegador: criar no Admin, aceitar o termo na página pública, relatório fictício renderizado, revisar, gerar o link do dono, abrir sem login, encerrar |

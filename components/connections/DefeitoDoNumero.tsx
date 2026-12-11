@@ -21,9 +21,15 @@ export function numeroComDefeito(status: string | null | undefined, motivo: stri
 export function DefeitoDoNumero({
   status,
   motivo,
+  oficial = true,
 }: {
   status: string | null | undefined;
   motivo: string | null | undefined;
+  /**
+   * FORK MIA (MIA-648): no número por QR, o "não recebe" não vem da Meta: vem
+   * do atraso das entradas que o vigia mede (`lib/channels/entrada-atrasada.ts`).
+   */
+  oficial?: boolean;
 }) {
   const t = useT();
   if (status !== "WORKING") return null;
@@ -36,7 +42,9 @@ export function DefeitoDoNumero({
       className="rounded-md border border-warning bg-warning-bg p-2 text-xs text-warning-fg"
     >
       {defeito.tipo === "nao_recebe"
-        ? t("A Meta informa que este número não recebe mensagens. Reconecte o número.")
+        ? oficial
+          ? t("A Meta informa que este número não recebe mensagens. Reconecte o número.")
+          : t("As mensagens dos clientes chegam a este número com mais de 30 minutos de atraso. Reconecte o número.")
         : t("A Meta restringiu o envio deste número (código {codigo}).").replace("{codigo}", defeito.codigo)}
     </p>
   );

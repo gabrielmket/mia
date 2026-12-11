@@ -119,7 +119,11 @@ export function AgendaClient({
   funisComDatas,
   escolhaDaCamada,
 }: {
-  /** FORK MIA (9011): o cartão do Outlook, montado no servidor (docs/fork/agenda-microsoft.md). */
+  /**
+   * FORK MIA (9011): o cartão do Outlook, montado no servidor (docs/fork/agenda-microsoft.md).
+   * É o NOSSO cartão (lê, publica e faz Teams) e vem antes do do upstream (#1754, só a
+   * ocupação), que some sozinho enquanto o app da Microsoft DELE não estiver configurado.
+   */
   conexaoDoOutlook?: React.ReactNode;
   tituloDaAgenda?: string | null;
   /**
@@ -759,9 +763,6 @@ export function AgendaClient({
         contaConectada={contaConectada}
         enderecoDeRetorno={enderecoDeRetorno}
       />
-      {/* FORK MIA (9011): o NOSSO cartão do Outlook (lê, publica e faz Teams). O
-          do upstream (#1754, só a ocupação) vem logo abaixo e some sozinho
-          enquanto o app da Microsoft DELE não estiver configurado na instalação. */}
       {conexaoDoOutlook}
       {outlook && (
         <React.Suspense fallback={null}>

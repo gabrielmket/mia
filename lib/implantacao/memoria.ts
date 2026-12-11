@@ -22,6 +22,8 @@
 import { publicarMemoriaDaOrg } from "@/lib/ai/memoria-da-org";
 import { audit } from "@/lib/audit";
 
+import { Recusa } from "@/lib/mcp-plataforma/recusa";
+
 import { chaveDoNome, type Desfecho, type Implantacao } from "./base";
 
 /** Quantas anotações uma chamada aceita. */
@@ -143,5 +145,145 @@ export async function gravarMemoria(c: Implantacao, pedido: PedidoDeMemoria): Pr
     }
   }
 
+  return resultado;
+}
+
+// ---------------------------------------------------------------------------
+// FORK MIA (MIA-546) · AJUSTAR uma anotação que já existe
+// ---------------------------------------------------------------------------
+//
+// O `PATCH /api/v1/ai/memory/entries/[id]` da tela: arquivar ou reativar uma
+// anotação (inclusive a que o agente aprendeu sozinho e ensinou errado) e mudar
+// a validade (`valid_until`, o último dia em que ela vale, no fuso da empresa;
+// `null` tira o prazo). O corpo de uma anotação a tela não edita, e aqui também
+// não: corpo novo é `anotacoes` com o mesmo título (arquiva a antiga e cria a
+// nova, com o histórico).
+//
+// Duas travas que a rota não tem, porque o MCP chega sem a tela na frente:
+//   - a anotação PROPOSTA (o aprendizado esperando aprovação na tela Evolução)
+//     não é tocada: reativar por aqui pularia a aprovação;
+//   - reativar uma anotação cujo título já está ativo em outra é recusado, para
+//     não haver duas regras com o mesmo título (é a chave de `anotacoes`).
+
+/** Quantos ajustes uma chamada aceita. */
+export const TETO_DE_AJUSTES = 50;
+
+export interface AjusteDeAnotacao {
+  /** O id da anotação, ou o título de uma ATIVA. */
+  anotacao: string;
+  /** `true` arquiva (o agente para de seguir); `false` reativa. */
+  arquivar?: boolean;
+  /** `YYYY-MM-DD`, no fuso da empresa: o último dia em que ela vale. `null` tira o prazo. */
+  valido_ate?: string | null;
+}
+
+export interface AnotacaoAjustada {
+  id: string;
+  titulo: string;
+  desfecho: "atualizou" | "ja_estava";
+  situacao: "ativa" | "arquivada";
+  valido_ate: string | null;
+}
+
+interface LinhaDaAnotacao {
+  id: string;
+  title: string;
+  status: string;
+  valid_until: string | null;
+}
+
+const PARECE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function ajustarAnotacoes(c: Implantacao, ajustes: readonly AjusteDeAnotacao[]): Promise<AnotacaoAjustada[]> {
+  const { data, error } = await c.admin
+    .from("org_memory_entries")
+    .select("id, title, status, valid_until")
+    .eq("organization_id", c.orgId);
+  if (error) throw new Error(`não consegui ler as anotações da memória: ${error.message}`);
+  const todas = (data ?? []) as LinhaDaAnotacao[];
+  const ativas = () => todas.filter((a) => a.status === "active");
+
+  // Tudo é conferido ANTES da primeira escrita: uma recusa no 3º ajuste não deixa os dois primeiros gravados.
+  // Os títulos reativados por este mesmo pedido entram na conferência: duas arquivadas de mesmo título no mesmo pedido não voltam as duas.
+  const reativadasNoPedido = new Map<string, LinhaDaAnotacao>();
+  const planos = ajustes.map((pedido) => {
+    if (pedido.arquivar === undefined && pedido.valido_ate === undefined) {
+      throw new Recusa(`Para ajustar «${pedido.anotacao}», mande \`arquivar\` (true ou false), \`valido_ate\` ("AAAA-MM-DD" ou null), ou os dois.`);
+    }
+    const ref = pedido.anotacao.trim();
+    const linha = PARECE_UUID.test(ref)
+      ? todas.find((a) => a.id === ref)
+      : ativas().find((a) => chaveDoNome(a.title) === chaveDoNome(ref));
+    if (!linha) {
+      const titulos = ativas().map((a) => `«${a.title}»`).slice(0, 30);
+      throw new Recusa(
+        `Não achei a anotação «${ref}» nesta organização. Pelo título, só as ATIVAS; a arquivada, pelo id. ` +
+          (titulos.length > 0 ? `As ativas: ${titulos.join(", ")}. ` : "Não há anotação ativa. ") +
+          "Os ids saem em plataforma_ver_configuracao, seção memoria.",
+      );
+    }
+    if (linha.status === "proposed") {
+      throw new Recusa(
+        `A anotação «${linha.title}» é um aprendizado PROPOSTO, esperando aprovação na tela IA › Evolução: por aqui ela não é ativada nem arquivada.`,
+      );
+    }
+    const status = pedido.arquivar === undefined ? linha.status : pedido.arquivar ? "archived" : "active";
+    if (status === "active" && linha.status !== "active") {
+      const outra = ativas().find((a) => a.id !== linha.id && chaveDoNome(a.title) === chaveDoNome(linha.title));
+      if (outra) {
+        throw new Recusa(
+          `Já há uma anotação ATIVA com o título «${outra.title}» (id ${outra.id}). Arquive ela antes, ou mande o corpo novo em \`anotacoes\` com esse título.`,
+        );
+      }
+      const doPedido = reativadasNoPedido.get(chaveDoNome(linha.title));
+      if (doPedido && doPedido.id !== linha.id) {
+        throw new Recusa(
+          `Este pedido reativa duas anotações com o título «${linha.title}» (ids ${doPedido.id} e ${linha.id}). Reative só uma.`,
+        );
+      }
+      reativadasNoPedido.set(chaveDoNome(linha.title), linha);
+    }
+    const validoAte = pedido.valido_ate === undefined ? linha.valid_until : pedido.valido_ate;
+    return { linha, status, validoAte, pedido };
+  });
+
+  const resultado: AnotacaoAjustada[] = [];
+  for (const { linha, status, validoAte, pedido } of planos) {
+    const mudou = status !== linha.status || (validoAte ?? null) !== (linha.valid_until ?? null);
+    if (mudou) {
+      // Só o que veio no pedido é gravado, como na rota.
+      const alteracoes: { status?: string; valid_until?: string | null; updated_at: string } = { updated_at: new Date().toISOString() };
+      if (pedido.arquivar !== undefined) alteracoes.status = status;
+      if (pedido.valido_ate !== undefined) alteracoes.valid_until = pedido.valido_ate;
+      const { error: erro } = await c.admin
+        .from("org_memory_entries")
+        .update(alteracoes)
+        .eq("id", linha.id)
+        .eq("organization_id", c.orgId);
+      if (erro) throw new Error(`não consegui ajustar a anotação «${linha.title}»: ${erro.message}`);
+      linha.status = status;
+      linha.valid_until = validoAte ?? null;
+      void audit({
+        action: "ai.org_memory_entry_updated",
+        actorUserId: c.autorUserId,
+        organizationId: c.orgId,
+        resourceType: "org_memory_entries",
+        resourceId: linha.id,
+        requestId: c.requestId,
+        metadata: {
+          status: alteracoes.status ?? null,
+          valid_until: pedido.valido_ate ?? null,
+          via: "mcp_plataforma",
+        },
+      });
+    }
+    resultado.push({
+      id: linha.id,
+      titulo: linha.title,
+      desfecho: mudou ? "atualizou" : "ja_estava",
+      situacao: linha.status === "active" ? "ativa" : "arquivada",
+      valido_ate: linha.valid_until ?? null,
+    });
+  }
   return resultado;
 }

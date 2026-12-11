@@ -15,11 +15,22 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { portaDaAplicacao } from "@/lib/db";
+import { buscaEmLotesSemTeto } from "@/lib/leitura/em-lotes-sem-teto";
+import { lerTodasAsPaginas, TAMANHO_DA_PAGINA } from "@/lib/leitura/todas-as-paginas";
 import { criarTarefaInterna } from "@/lib/tarefas/criar-tarefa";
 
 import { cliquesDoPrimeiroMinutoSaoDeRobo, ehAgenteDeRobo } from "./cliques";
 import { pct } from "./ritmo";
 import { verificarToken } from "./token";
+
+/**
+ * FORK MIA (MIA-416): páginas de 1000 das leituras de UMA campanha antes de a
+ * leitura desistir e lançar. Os destinatários de uma campanha não passam de
+ * `TETO_DO_PUBLICO` (50 mil, `publico.ts`); os cliques de um link são no máximo
+ * alguns por pessoa, contados sem robô.
+ */
+const PAGINAS_DOS_DESTINATARIOS = 100;
+const PAGINAS_DOS_CLIQUES_DE_UM_LINK = 200;
 
 async function quantas(
   consulta: PromiseLike<{ count: number | null; error: { message: string } | null }>,
@@ -87,44 +98,62 @@ export async function resultadosDaCampanha(
     quantas(base().eq("status", "pulado")),
     quantas(base().eq("status", "falhou")),
   ]);
-  const { data: links } = await db
+  // Os links de UMA campanha: um por botão, e o e-mail tem no máximo 40 blocos
+  // (`blocosSchema`). Teto natural.
+  const { data: links, error: erroDosLinks } = await db
     .from("mia_email_links")
     .select("id, ordem, url, rotulo")
     .eq("organization_id", orgId)
     .eq("campanha_id", campanhaId)
     .order("ordem");
+  if (erroDosLinks) throw new Error(`links da campanha: ${erroDosLinks.message}`);
+  // FORK MIA (MIA-416): os cliques de cada link pediam `.limit(50_000)` e o
+  // PostgREST devolvia 1000: o link mais clicado parava em 1000 cliques e em
+  // quem coubesse neles. Agora vêm todos, por `id`; cortado ou com erro, LANÇA.
   const porLink = await Promise.all(
     ((links ?? []) as Array<{ id: string; url: string; rotulo: string | null }>).map(async (l) => {
-      const { data } = await db
-        .from("mia_email_cliques")
-        .select("destinatario_id")
-        .eq("organization_id", orgId)
-        .eq("link_id", l.id)
-        .eq("robo", false)
-        .limit(50_000);
-      const linhas = (data ?? []) as Array<{ destinatario_id: string }>;
+      const lidos = await lerTodasAsPaginas<{ destinatario_id: string }>(
+        (de, ate, pedirContagem) =>
+          db
+            .from("mia_email_cliques")
+            .select("destinatario_id", pedirContagem ? { count: "exact" } : undefined)
+            .eq("organization_id", orgId)
+            .eq("link_id", l.id)
+            .eq("robo", false)
+            .order("id", { ascending: true })
+            .range(de, ate),
+        { paginasMaximas: PAGINAS_DOS_CLIQUES_DE_UM_LINK },
+      );
+      if (lidos.erro) throw new Error(`cliques do link: ${lidos.erro}`);
+      if (lidos.truncado) throw new Error("cliques do link: leitura cortada");
       return {
         id: l.id,
         rotulo: l.rotulo ?? l.url,
         url: l.url,
-        pessoas: new Set(linhas.map((x) => x.destinatario_id)).size,
-        cliques: linhas.length,
+        pessoas: new Set(lidos.linhas.map((x) => x.destinatario_id)).size,
+        cliques: lidos.linhas.length,
       };
     }),
   );
-  let cobrado = 0;
-  for (let de = 0; ; de += 1000) {
-    const { data } = await db
-      .from("mia_email_destinatarios")
-      .select("cobrado_cents")
-      .eq("organization_id", orgId)
-      .eq("campanha_id", campanhaId)
-      .eq("cobrado", true)
-      .range(de, de + 999);
-    const lote = (data ?? []) as Array<{ cobrado_cents: number | null }>;
-    cobrado += lote.reduce((s, x) => s + Number(x.cobrado_cents ?? 0), 0);
-    if (lote.length < 1000) break;
-  }
+  // FORK MIA (MIA-416): o cobrado paginava por `range` sem `order` (o lote é o
+  // que o plano der: linha repetida ou pulada) e engolia o erro da página. Agora
+  // por `id`, e cortado ou com erro, LANÇA: valor cobrado pela metade é pior que
+  // valor nenhum.
+  const cobrados = await lerTodasAsPaginas<{ cobrado_cents: number | null }>(
+    (de, ate, pedirContagem) =>
+      db
+        .from("mia_email_destinatarios")
+        .select("cobrado_cents", pedirContagem ? { count: "exact" } : undefined)
+        .eq("organization_id", orgId)
+        .eq("campanha_id", campanhaId)
+        .eq("cobrado", true)
+        .order("id", { ascending: true })
+        .range(de, ate),
+    { paginasMaximas: PAGINAS_DOS_DESTINATARIOS },
+  );
+  if (cobrados.erro) throw new Error(`cobrado da campanha: ${cobrados.erro}`);
+  if (cobrados.truncado) throw new Error("cobrado da campanha: leitura cortada");
+  const cobrado = cobrados.linhas.reduce((s, x) => s + Number(x.cobrado_cents ?? 0), 0);
   return {
     enviados,
     entregues,
@@ -287,28 +316,46 @@ export interface QuemClicou {
   responsavelId: string | null;
 }
 
-/** As pessoas que clicaram (sem robô), com o primeiro link que clicaram. */
+/**
+ * As pessoas que clicaram (sem robô), com o primeiro link que clicaram. No
+ * máximo `limite`, as primeiras pela ordem de `id`: é o teto de propósito (a
+ * tela mostra 200; as tarefas e os negócios, até 5000).
+ */
 export async function quemClicou(
   db: SupabaseClient,
   orgId: string,
   campanhaId: string,
   limite = 5000,
 ): Promise<QuemClicou[]> {
-  const { data, error } = await db
-    .from("mia_email_destinatarios")
-    .select("id, contact_id, email")
-    .eq("organization_id", orgId)
-    .eq("campanha_id", campanhaId)
-    .not("primeiro_clique_em", "is", null)
-    .not("contact_id", "is", null)
-    .limit(limite);
-  if (error) throw new Error(`quem clicou: ${error.message}`);
-  const dests = (data ?? []) as Array<{ id: string; contact_id: string; email: string | null }>;
+  // FORK MIA (MIA-416): o `.limit(5000)` devolvia 1000, e as tarefas e os
+  // negócios de quem clicou paravam no milésimo. Agora por páginas, até o
+  // `limite`. Página com erro, ou a leitura que acaba sem chegar ao `limite`
+  // nem ao fim, LANÇA.
+  const tamanhoDaPagina = Math.min(TAMANHO_DA_PAGINA, limite);
+  const lidos = await lerTodasAsPaginas<{ id: string; contact_id: string; email: string | null }>(
+    (de, ate, pedirContagem) =>
+      db
+        .from("mia_email_destinatarios")
+        .select("id, contact_id, email", pedirContagem ? { count: "exact" } : undefined)
+        .eq("organization_id", orgId)
+        .eq("campanha_id", campanhaId)
+        .not("primeiro_clique_em", "is", null)
+        .not("contact_id", "is", null)
+        .order("id", { ascending: true })
+        .range(de, ate),
+    { paginasMaximas: Math.ceil(limite / tamanhoDaPagina), tamanhoDaPagina },
+  );
+  if (lidos.erro) throw new Error(`quem clicou: ${lidos.erro}`);
+  if (lidos.truncado && lidos.linhas.length < limite) throw new Error("quem clicou: leitura cortada");
+  const dests = lidos.linhas.slice(0, limite);
   if (dests.length === 0) return [];
   const saida: QuemClicou[] = [];
   for (let i = 0; i < dests.length; i += 150) {
     const lote = dests.slice(i, i + 150);
-    const [{ data: contatos }, { data: cliques }] = await Promise.all([
+    // Os contatos: uma linha por id, no máximo 150 (teto natural). Os cliques:
+    // VÁRIOS por pessoa, então o lote pode passar de 1000 linhas; cada lote de
+    // `buscaEmLotesSemTeto` é lido até o fim, e cortado ou com erro, LANÇA.
+    const [{ data: contatos, error: erroDosContatos }, cliques] = await Promise.all([
       db
         .from("contacts")
         .select("id, name, display_name, carteira_user_id")
@@ -317,17 +364,21 @@ export async function quemClicou(
           "id",
           lote.map((d) => d.contact_id),
         ),
-      db
-        .from("mia_email_cliques")
-        .select("destinatario_id, link_id, clicado_em")
-        .eq("organization_id", orgId)
-        .eq("robo", false)
-        .in(
-          "destinatario_id",
-          lote.map((d) => d.id),
-        )
-        .order("clicado_em", { ascending: true }),
+      buscaEmLotesSemTeto<{ destinatario_id: string; link_id: string }>(
+        lote.map((d) => d.id),
+        (ids, contagem) =>
+          db
+            .from("mia_email_cliques")
+            .select("destinatario_id, link_id, clicado_em", contagem)
+            .eq("organization_id", orgId)
+            .eq("robo", false)
+            .in("destinatario_id", ids)
+            .order("clicado_em", { ascending: true }),
+      ),
     ]);
+    if (erroDosContatos) throw new Error(`quem clicou: ${erroDosContatos.message}`);
+    if (cliques.error) throw new Error(`quem clicou: ${cliques.error.message}`);
+    if (cliques.truncado) throw new Error("quem clicou: cliques com leitura cortada");
     const porContato = new Map(
       (
         (contatos ?? []) as Array<{
@@ -339,7 +390,7 @@ export async function quemClicou(
       ).map((c) => [c.id, c]),
     );
     const primeiroLink = new Map<string, string>();
-    for (const c of (cliques ?? []) as Array<{ destinatario_id: string; link_id: string }>) {
+    for (const c of cliques.data) {
       if (!primeiroLink.has(c.destinatario_id)) primeiroLink.set(c.destinatario_id, c.link_id);
     }
     for (const d of lote) {
@@ -439,19 +490,24 @@ export async function negociosParaQuemClicou(
   const r: ResultadoDaAcao = { criados: 0, pulados: 0, semResponsavel: 0 };
   for (let i = 0; i < pessoas.length; i += 150) {
     const lote = pessoas.slice(i, i + 150);
-    const { data: abertos } = await db
-      .from("crm_leads")
-      .select("contact_id")
-      .eq("organization_id", entrada.organizationId)
-      .eq("pipeline_id", entrada.pipelineId)
-      .eq("status", "open")
-      .in(
-        "contact_id",
-        lote.map((p) => p.contactId),
-      );
-    const comAberto = new Set(
-      ((abertos ?? []) as Array<{ contact_id: string }>).map((a) => a.contact_id),
+    // FORK MIA (MIA-416): pode haver VÁRIOS negócios abertos por contato, e o
+    // lote passaria de 1000 linhas; quem ficasse depois do corte ganhava um
+    // negócio em dobro. Cada lote lido até o fim; cortado ou com erro, LANÇA
+    // antes de criar qualquer negócio deste lote.
+    const abertos = await buscaEmLotesSemTeto<{ contact_id: string }>(
+      lote.map((p) => p.contactId),
+      (ids, contagem) =>
+        db
+          .from("crm_leads")
+          .select("contact_id", contagem)
+          .eq("organization_id", entrada.organizationId)
+          .eq("pipeline_id", entrada.pipelineId)
+          .eq("status", "open")
+          .in("contact_id", ids),
     );
+    if (abertos.error) throw new Error(`negócios abertos: ${abertos.error.message}`);
+    if (abertos.truncado) throw new Error("negócios abertos: leitura cortada");
+    const comAberto = new Set(abertos.data.map((a) => a.contact_id));
     const novos = lote.filter((p) => !comAberto.has(p.contactId));
     r.pulados += lote.length - novos.length;
     if (novos.length === 0) continue;

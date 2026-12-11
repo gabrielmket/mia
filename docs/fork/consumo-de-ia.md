@@ -35,6 +35,19 @@ agentes.
    da tabela `platform_fx_rates` (migration 0241), pela regra de `lib/ai/custo/cotacao.ts`: a do dia
    ou a mais recente anterior, nunca uma posterior. Dia com custo e sem cotação nenhuma fica fora do
    real e é listado em `reais.dias_sem_cotacao`. Nada é inventado.
+
+   **A cotação corrigida à mão vale para o dia (MIA-739).** A correção do painel de plataforma (Uso
+   de IA, saldo do provedor, `PATCH /api/v1/admin/ai-saldo`) grava primeiro o dia em
+   `platform_fx_rates`, com `fonte: manual` (`FONTE_MANUAL`), e depois o espelho
+   `platform_ai_custo`, que só anda para a frente (a correção de um dia passado não troca a de
+   hoje). Por isso ela entra em todos os totais em real: o uso por mês, a aba Uso do cliente e
+   `plataforma_ver_consumo_de_ia`. O cron `cotacao-do-dolar` não a desfaz: com o dia de outra
+   fonte, ele devolve `dia_lancado_a_mao` e não grava nada, e se não conseguir ler o dia, devolve
+   `falha_ao_ler` e também não grava. No dia seguinte a linha é outra, e a automática volta. O dia
+   da correção é o do `cotado_em` (ou de agora) pela mesma régua do cron, `diaDaCotacao`, em UTC.
+   A faixa aceita é a do banco (acima de 0,5 e abaixo de 100) e `cotado_em` no futuro é recusado,
+   os dois com 422. Antes, a correção gravava só o espelho: mudava o "Em uso" da tela, não chegava a
+   nenhum total, e o cron a apagava em até 6 h. Teste: `tests/unit/cotacao-do-dolar-e-saldo-rotas.test.ts`.
 6. **Paginado, e o corte é dito.** A leitura é a de `lib/leitura/todas-as-paginas.ts`, da chamada
    mais nova para a mais antiga, até 100 páginas de 1000. Acima disso sai `truncado: true` (o começo
    do período ficou de fora).
