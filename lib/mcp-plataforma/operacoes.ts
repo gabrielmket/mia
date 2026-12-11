@@ -117,7 +117,10 @@ export const OPERACOES: readonly OperacaoDePlataforma[] = [
       // FORK MIA (MIA-552): o Broadcast oficial em rascunho e a apresentação do produto pela IA.
       "E os RASCUNHOS do Broadcast pelo número oficial (modelo e lista montada): nada é disparado nem cobrado (disparar e agendar são de uma " +
       "pessoa, na tela), mas o rascunho gravado é o que a empresa dispara se não conferir. E a apresentação de um produto pela IA: ligada, " +
-      "o agente passa a mandar aquele texto quando apresenta o produto na conversa.",
+      "o agente passa a mandar aquele texto quando apresenta o produto na conversa. " +
+      // FORK MIA (MIA-424): a tabela de valores de negociação (9386).
+      "E a tabela de valores de negociação (valor de partida e valor limite por procedimento): hoje nenhum agente a lê, " +
+      "mas quando a negociação pelo agente chegar, um limite errado gravado aqui vira o preço que o agente aceita.",
   },
   {
     chave: "colocar_no_ar",

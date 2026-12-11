@@ -201,7 +201,7 @@ ferramenta (desliga, ajusta, religa), como as automações.
 
 ## 3. Todas as ferramentas
 
-São **158** ferramentas no servidor em 05/12/2026 (o número que vale é o tamanho de `NOMES`, veja "Como acrescentar uma ferramenta", abaixo). A MIA-609 somou a das versões do texto de consentimento do e-mail marketing (veja "A catraca do e-mail marketing (MIA-609)", nesta seção). A MIA-607 somou as duas da agenda da empresa: os endereços e os dias fora da rotina (veja "A agenda da empresa: prazos, endereços e dias fora da rotina (MIA-607)", nesta seção). Antes disso (a .105 somou a de ler o raio-X de novo, a .107 a dos preços do raio-X, a .108 as três da trava de robô, a .109 as duas do produto no negócio, a MIA-18 a da lista de espera da agenda, a MIA-44 a do consumo de IA, [`consumo-de-ia.md`](consumo-de-ia.md), a MIA-67 as três da 1.117: contar os negócios e ver e revogar as conexões do MCP da empresa, a MIA-79 as duas da 1.118: o módulo opcional por empresa e a tela inicial, a MIA-99 as duas do preço que a Meta cobra por mensagem, a MIA-103 as duas leituras da Análise do funil e das conversas do mês, e a MIA-169 as duas das conversões do site: garantir as regras e testar com a Ana Exemplo, [`conversoes-da-meta.md`](conversoes-da-meta.md#conversões-do-site), a MIA-28 as três da coexistência do WhatsApp, a MIA-136 o ranking do consumo de IA da plataforma, [`consumo-de-ia.md`](consumo-de-ia.md), seção 10, e a MIA-218 a da IA de cada empresa, [`ia-da-plataforma.md`](ia-da-plataforma.md)): as desta página e as da migração
+São **158** ferramentas no servidor em 05/12/2026 (o número que vale é o tamanho de `NOMES`, veja "Como acrescentar uma ferramenta", abaixo). A MIA-424 somou as três da tabela de valores de negociação (veja "A tabela de valores de negociação (MIA-424)", nesta seção). A MIA-609 somou a das versões do texto de consentimento do e-mail marketing (veja "A catraca do e-mail marketing (MIA-609)", nesta seção). A MIA-607 somou as duas da agenda da empresa: os endereços e os dias fora da rotina (veja "A agenda da empresa: prazos, endereços e dias fora da rotina (MIA-607)", nesta seção). Antes disso (a .105 somou a de ler o raio-X de novo, a .107 a dos preços do raio-X, a .108 as três da trava de robô, a .109 as duas do produto no negócio, a MIA-18 a da lista de espera da agenda, a MIA-44 a do consumo de IA, [`consumo-de-ia.md`](consumo-de-ia.md), a MIA-67 as três da 1.117: contar os negócios e ver e revogar as conexões do MCP da empresa, a MIA-79 as duas da 1.118: o módulo opcional por empresa e a tela inicial, a MIA-99 as duas do preço que a Meta cobra por mensagem, a MIA-103 as duas leituras da Análise do funil e das conversas do mês, e a MIA-169 as duas das conversões do site: garantir as regras e testar com a Ana Exemplo, [`conversoes-da-meta.md`](conversoes-da-meta.md#conversões-do-site), a MIA-28 as três da coexistência do WhatsApp, a MIA-136 o ranking do consumo de IA da plataforma, [`consumo-de-ia.md`](consumo-de-ia.md), seção 10, e a MIA-218 a da IA de cada empresa, [`ia-da-plataforma.md`](ia-da-plataforma.md)): as desta página e as da migração
 ([`mcp-de-migracao.md`](mcp-de-migracao.md)). A .95 (o preço do e-mail por plano) não pediu
 ferramenta nova, só campos: `plataforma_garantir_planos` aceita `preco_email`,
 `plataforma_ver_cobranca` e `plataforma_ver_assinatura` devolvem o preço por e-mail (veja "A
@@ -294,6 +294,7 @@ os dois sem conflito.
 | `plataforma_ver_links_do_dono` | os links para o dono do negócio de um cliente: para quem, o endereço, a situação (ativo, vencido, revogado), os painéis, o período, se mostra valores, a validade, o último acesso e quantos acessos | leitura |
 | `plataforma_contar_negocios` | (upstream 1.117, MIA-67) quantos negócios um cliente tem, por funil, etapa (nome ou id) e situação: o total e, sem filtro de situação, o total aberto, ganho e perdido. Só números, pela porta do `crm_count_leads` (`countLeadsHandler`): o negócio de contato pessoal não conta | leitura |
 | `plataforma_ver_conexoes_do_mcp` | (upstream 1.117, 9390, MIA-67) os aplicativos conectados ao MCP da empresa pelo OAuth: o nome que o aplicativo declarou, o host para onde o acesso foi entregue, a situação (ativa, revogada, vencida), o acesso (`ler` ou `ler_e_alterar`), o papel gravado no token, quem autorizou, o nome na tela de API Tokens e o último uso. Nada do token nem do refresh; os tokens colados à mão não aparecem | leitura |
+| `plataforma_ver_tabela_de_valores` | (MIA-424) a TABELA DE VALORES DE NEGOCIAÇÃO do cliente (upstream 9386, #4612): sem filtro, as tabelas com quantos itens e quantas importações cada uma tem; com `tabela` (nome ou id), as últimas 10 importações (chave, linhas lidas, aceitas e recusadas) e os primeiros itens (`busca`, `limite` até 200); com `codigo`, aquele procedimento, com a partida e o limite em US e em R$ (centavos e a faixa escrita, `faixa_brl` e `faixa_us`). Só a tabela da própria empresa; o id de uma tabela de outra empresa não acha nada | leitura |
 
 ### Operações que já existiam
 
@@ -363,6 +364,8 @@ traz as contagens. Sem `SUPABASE_DB_URL` no app, a recusa ensina o caminho do te
 | `plataforma_garantir_relatorios` | o MONTADOR DE RELATÓRIOS pronto (.80, item 9): liga os doze prontos ao funil do cliente (o principal ou `funil_id`, em `mia_relatorios_da_empresa`), cria os relatórios a mais do segmento (`clinica`, `construtora`, `industria`, `academia` ou `geral`: três do segmento e a conversão por origem) e monta o painel do segmento com oito relatórios, compartilhados com a equipe (`lib/relatorios/segmentos.ts`, a mesma receita da demonstração). Aceita `meta_do_mes` (a mesma de `plataforma_configurar_empresa`) e devolve o link para o dono SUGERIDO (para quem e quais prontos), sem criá-lo | o relatório pela chave natural (`mia_relatorios.chave`); o painel pela dele; no painel só COMPLETA o que faltar: o que o cliente pôs, o tamanho e a ordem que mudou ficam | um segmento |
 | `plataforma_garantir_conversoes_do_google` | o que cada etapa aberta informa ao Google Ads: o nome da conversão e o id da ação de conversão (que já tem de existir na conta do Google); desde a MIA-419, a conta de destino de cada regra (`conta_de_destino`, `conta_gerente`). A regra nasce **desligada** | a etapa do funil e a conta de destino | 20 regras |
 | `plataforma_garantir_conversoes_do_site` | (MIA-169) as CONVERSÕES DO SITE, só na empresa dona da fonte `CADASTRO_FONTE_DO_CRM`: por etapa aberta, o evento de site da Meta (CompleteRegistration, StartTrial, Subscribe, Purchase) e a ação do Google Ads; várias regras por etapa, Purchase e Subscribe sempre com valor. A regra nasce **desligada**; a demonstração e as outras empresas recusam | (etapa, evento) e (etapa, ação) | 20 regras |
+| `plataforma_garantir_tabela_de_valores` | (MIA-424) cria a tabela de valores de negociação pelo nome, vazia, pela porta do upstream (`criarTabelaDeValores`), com as bordas da rota (nome de 2 a 120, descrição até 500). Auditoria com o código da rota (`tabela_de_valores.criada`), o antes (nada) e o depois e `via: "mcp_plataforma"`. Não renomeia nem troca a descrição de uma que já existe | o nome, sem diferenciar maiúscula nem acento (o banco não tem `unique` de nome; a ferramenta procura antes de criar) | uma tabela |
+| `plataforma_importar_tabela_de_valores` | (MIA-424) os procedimentos de uma tabela: `codigo`, `descricao` e as pontas da faixa em R$ e/ou US, em centavos ou em texto como na planilha. As linhas viram a matriz de uma planilha e passam pelo MESMO leitor da tela (`lerPlanilhaDaTabelaDeValores`), pela prévia (`previaDaPlanilha`) e só então pela gravação (`importarTabelaDeValores`); `somente_previa: true` só confere. Linha recusada (limite menor que a partida, faixa pela metade, sem valor, valor inválido ou negativo, código repetido ou já na tabela) volta em `recusadas` com a posição na lista, o código do motivo e a frase, sem derrubar as outras. O preço de um código que já está na tabela nunca muda. Nenhuma linha válida com chave nova não grava nada. Auditoria com o código da rota (`tabela_de_valores.importada`), só contagens, o antes e o depois (itens e importações) e `via: "mcp_plataforma"`; a trilha do servidor leva só quantas linhas | a `chave_do_arquivo` (o SHA-256 do arquivo, ou outra chave estável; sem ela, o SHA-256 das linhas): a mesma chave responde `repetida` sem gravar; e o código do procedimento na tabela | 2000 linhas |
 
 Todas respondem `criou`, `atualizou` ou `ja_estava`, item a item quando a chamada
 é em lote.
@@ -485,6 +488,28 @@ plataforma gasta com a IA de um cliente e se essa IA para. Marque só no token d
 | ferramenta | o que faz | reexecução |
 |---|---|---|
 | `plataforma_definir_teto_de_ia` | grava o teto em centavos de dólar (`teto_usd_cents`), o `modo` e o limiar do aviso (`limiar_pct`, de 50 a 99); manda só o que muda. As regras da tela: avisar ou bloquear pedem teto de pelo menos US$ 1,00; de `off` não se vai direto para `bloquear` (a recusa ensina a chamar `avisar` antes); armar `bloquear` vale 72 horas depois (`comecar_agora: true` renuncia à carência); voltar de `bloquear` zera a data e fecha os avisos de orçamento abertos na Central (não o do plano). Auditoria com o código da rota (`ai.budget_limit_changed`, `…_enforcement_armed`, `…_enforcement_disarmed`), o antes e o depois dos três campos e `via: "mcp_plataforma"`. Na empresa de demonstração grava igual (nada sai para fora), e o aviso diz que `bloquear` pode calar a IA no meio de uma demonstração. A leitura está em `plataforma_ver_consumo_de_ia` (`teto_de_ia`) | o mesmo estado responde `ja_estava` sem gravar nem auditar |
+
+### A tabela de valores de negociação (MIA-424)
+
+A tabela é do upstream (migration 9386, issue #4612, fatia 1): procedimento a procedimento, o valor de
+PARTIDA e o valor LIMITE, em US e em reais (a tabela de credenciamento de uma clínica, por exemplo). As
+duas rotas dele (`POST /api/v1/tabelas-de-valores` e `.../{id}/importar`) recusam token com 403 e a tela
+ainda não existe; o MCP é o caminho da implantação até lá. A operação mora em
+`lib/implantacao/tabela-de-valores.ts`, um ESPELHO das duas rotas (impressão em
+`tests/unit/mcp-de-implantacao-espelhos.test.ts`): chama o store do upstream
+(`lib/tabela-de-valores/store.ts`) pelo pool do motor, e as linhas pedidas viram a matriz de uma
+planilha com cabeçalho fixo, lida pelo MESMO `lerPlanilhaDaTabelaDeValores` da tela. A recusa por linha
+(faixa, par, algum valor, valor inválido ou negativo, repetido) é a do leitor do upstream, com o
+mesmo código de motivo e a mesma frase; nenhuma conta é refeita no fork.
+
+O roteiro: `plataforma_garantir_tabela_de_valores` com o nome, `plataforma_importar_tabela_de_valores`
+com `somente_previa: true` para conferir, a mesma chamada sem ela para gravar, e
+`plataforma_ver_tabela_de_valores` com um `codigo` para conferir um procedimento. As ferramentas
+estão nas tabelas acima (leitura e montagem). Operação `implantar_configuracao`.
+
+O que fica de fora: a tela, editar ou apagar procedimento, desativar tabela e ligar a tabela ao agente
+ou à conversa de negociação (fatia 2 do upstream, #4612, que chega pela fusão). Hoje nenhum agente lê a
+tabela. Na empresa de demonstração funciona igual: nada sai para fora.
 
 ### Dar baixa em incidente · operação `resolver_incidentes` (MIA-546)
 
@@ -1131,9 +1156,6 @@ contagem não muda): cinco campos e uma recusa em ferramentas que já existiam. 
 
 Falta no MCP (cada item com o motivo; nenhum é campo de uma ferramenta que já existe):
 
-- a tabela de valores (9386, `lib/tabela-de-valores/store.ts`): a porta do upstream existe
-  (criar, importar a planilha, listar), mas ainda não há tela nem leitor no atendimento, e a
-  importação pede o arquivo da planilha. Pede ferramenta nova, em tarefa própria;
 - o catálogo por feed (9382): módulo opcional `catalogo_por_feed`, desligado por padrão; a
   leitura, o plano e a aplicação moram dentro da rota `POST /api/v1/products/feed` e
   precisam sair dela antes, e o feed escreve no mesmo catálogo de `plataforma_garantir_produtos`

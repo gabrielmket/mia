@@ -97,6 +97,8 @@ import { FERRAMENTAS_DE_BROADCASTS } from "./ferramentas/broadcasts";
 import { FERRAMENTAS_DA_CONFIGURACAO_DA_IA } from "./ferramentas/configuracao-da-ia";
 // FORK MIA (MIA-605, dívida 25): ajustar a equipe depois do convite, ligar as Propostas e as opções do catálogo.
 import { FERRAMENTAS_DA_CONFIGURACAO_DA_EMPRESA } from "./ferramentas/configuracao-da-empresa";
+// FORK MIA (MIA-424): a tabela de valores de negociação do upstream (9386).
+import { FERRAMENTAS_DA_TABELA_DE_VALORES } from "./ferramentas/tabela-de-valores";
 import type { FerramentaDePlataforma } from "./tipos";
 
 export type { ContextoDaFerramenta, FerramentaDePlataforma } from "./tipos";
@@ -181,6 +183,8 @@ export const FERRAMENTAS: readonly FerramentaDePlataforma[] = [
   ...FERRAMENTAS_DO_TETO_DE_IA,
   // FORK MIA (MIA-469): o aviso de caso (destino, WhatsApp da equipe, "Não enviar aviso de caso") e o aviso de agendamento (resumo das 7h só com agenda), pelas cópias do fork das portas do upstream (9180)
   ...FERRAMENTAS_DOS_AVISOS_DA_EQUIPE,
+  // FORK MIA (MIA-424): a tabela de valores de negociação (9386): ver, criar pelo nome e importar as linhas com a prévia, pela porta do upstream (docs/fork/mcp-de-implantacao.md)
+  ...FERRAMENTAS_DA_TABELA_DE_VALORES,
 ];
 
 export const FERRAMENTA_POR_NOME = new Map(FERRAMENTAS.map((f) => [f.name, f]));

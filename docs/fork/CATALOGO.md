@@ -925,6 +925,12 @@ Desde a MIA-616, as 10 rotas que sobravam sem decisão (prévias, arquivo binár
 números de voz e cadências) com classe na catraca: 8 ficam na tela, com o motivo, e `cadencias` e
 `cadencias/configuracao` são `pendente` da MIA-20. Nenhuma ferramenta nova. As outras três da tarefa
 (`ai/knowledge/busca`, `ai/voz/preview` e `settings/sons`) ficaram com a classe do #258 e do #259.
+Desde a MIA-424, a tabela de valores de negociação do upstream (9386) pelo MCP
+(`lib/mcp-plataforma/ferramentas/tabela-de-valores.ts`, operação em `lib/implantacao/tabela-de-valores.ts`):
+ver, criar pelo nome e importar as linhas com a prévia, pelo store e pelo leitor da planilha do upstream.
+Na fusão: se `lib/tabela-de-valores/` ou as rotas `app/api/v1/tabelas-de-valores/` mudarem, a cerca dos
+espelhos reprova; releia o espelho. Se a fatia 2 (#4612, a negociação pelo agente) chegar, o raio de
+`implantar_configuracao` e a descrição das ferramentas deixam de dizer que nenhum agente lê a tabela.
 
 **Pontos de encaixe.** As **seis rotas do upstream** de onde a lógica foi tirada para uma função
 compartilhada, e as rotas espelhadas (seção 5): a cerca dos espelhos guarda a impressão de cada uma e
