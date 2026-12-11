@@ -1335,8 +1335,12 @@ em `mia_batimentos_de_cron`, e a `/api/v1/health` responde `vigia_dos_canais: { 
 (MIA-152). Desde a MIA-648 a sonda também acusa o número por QR "conectado" que recebe tudo atrasado (3 ou mais
 entradas em 48 h, todas com mais de 30 min entre `sent_at` e `created_at`) com o motivo `numero_nao_recebe_mensagens`
 do canal oficial, e o `session.status` ignora evento mais velho que o último aplicado e só carimba
-`last_status_change_at` quando o status muda. **Migrations** 9168, 9182. **Mora em** `lib/cron/batimento.ts`,
-`lib/channels/entrada-atrasada.ts` e `lib/waha/ordem-do-status.ts`.
+`last_status_change_at` quando o status muda. Desde a MIA-814 (desenho MIA-804) acusa também, com o mesmo motivo,
+o número por QR `WORKING` que PAROU de receber: calado, em horas úteis (seg. a sáb., 8h às 20h, fuso da empresa),
+por 2 × o p90 das lacunas dele nos 14 dias antes da última entrada (piso 10 h, teto 24 h; com menos de 10 lacunas
+não acusa), contando da última entrada ou da volta da última queda de verdade, nunca do `last_status_change_at`.
+**Migrations** 9168, 9182. **Mora em** `lib/cron/batimento.ts`, `lib/channels/entrada-atrasada.ts`,
+`lib/channels/entrada-calada.ts` e `lib/waha/ordem-do-status.ts`.
 
 **Pontos de encaixe da MIA-648** (todos `FORK MIA (MIA-648)`): do upstream, `app/api/v1/cron/channel-health/route.ts`
 (`completarComAEntrada` em volta do `checkHealth`), `lib/channels/health.ts` (uma marca, no import: as chamadas
@@ -1345,7 +1349,9 @@ do canal oficial, e o `session.status` ignora evento mais velho que o último ap
 marca, no import: em `handleSessionStatus`, o parâmetro `horaDoEvento`, `COLUNAS_DA_ORDEM_DO_STATUS` no select e as
 chamadas `eventoDeStatusVelhoIgnorado`, `camposDoStatus`, `soSeAHoraNaoForMaisVelha`, `gravouNaOrdem`,
 `motivoGravado` e `defeitosQueOStatusNaoMede`, MIA-686), `components/connections/DefeitoDoNumero.tsx` e `ConnectionsClient.tsx` (a frase do número por QR). Ao
-fundir a v1.136 do upstream (#5522, o mesmo carimbo só na mudança), fica uma versão só do carimbo.
+fundir a v1.136 do upstream (#5522, o mesmo carimbo só na mudança), fica uma versão só do carimbo. A MIA-814 não abre ponto novo:
+na mesma chamada da rota, `completarComAEntrada` recebe `medirSilencio` (injetado, porque `entrada-atrasada.ts` vai
+ao navegador junto com `health.ts` e a régua do silêncio lê `quedasDosEventos`, de módulo de servidor).
 
 **Pontos de encaixe** (todos `FORK MIA (MIA-154)`): do upstream, `app/api/v1/cron/channel-health/route.ts` (o
 `registrarBatimento` antes do `return` final, e os dois passos em `PASSOS_DEPOIS_DO_PORTAO`),
@@ -1641,7 +1647,7 @@ o `.d.ts` global).
 | 24 | Consumo de IA por mês e por agente | `consumo-de-ia.md` | 9165 (o preço da Meta com vigência), 9173 (só o servidor grava o custo), 9175 (a sessão não lê custo, tokens, provedor nem modelo); lê a 0241 | `consumo-de-ia-por-mes-e-por-agente.test.ts`, `consumo-de-ia-telas-este-mes-e-mes-passado.test.tsx`, `orcamento-uma-regua-de-gasto.test.ts`, `consumo-de-ia-as-duas-telas-dao-o-mesmo-numero.test.ts`, `preco-da-meta-com-vigencia.test.ts`, `custo-de-ia-fora-da-escrita-da-sessao.test.ts`, `tests/invariants/custo-de-ia-a-sessao-nao-grava.test.ts`, `colunas-de-custo-fora-da-sessao.test.ts`, `tests/invariants/custo-de-ia-a-sessao-nao-le.test.ts` |
 | 25 | O fuso da organização nos relatórios | `fuso-da-organizacao.md` | 9166 | `fuso-dos-relatorios-uma-regra.test.ts`, `tests/invariants/fuso-invalido-nos-relatorios.test.ts` |
 | 26 | O realtime do sistema com a semente desligada | `realtime-do-sistema.md` | nenhuma | nenhum (conferência pela leitura do tenant) |
-| 27 | O batimento do vigia dos canais | `vigia-dos-canais.md` | 9168, 9182 | `vigia-dos-canais-bate-o-ponto.test.ts`, `health-diz-se-o-vigia-dos-canais-passou.test.ts`, `tests/invariants/batimento-dos-crons.test.ts`, `numero-por-qr-que-nao-recebe-a-tempo.test.ts`, `status-da-sessao-na-ordem.test.ts`, `tests/invariants/hora-do-status-aplicado.test.ts` |
+| 27 | O batimento do vigia dos canais | `vigia-dos-canais.md` | 9168, 9182 | `vigia-dos-canais-bate-o-ponto.test.ts`, `health-diz-se-o-vigia-dos-canais-passou.test.ts`, `tests/invariants/batimento-dos-crons.test.ts`, `numero-por-qr-que-nao-recebe-a-tempo.test.ts`, `numero-por-qr-calado-fora-do-normal.test.ts`, `status-da-sessao-na-ordem.test.ts`, `tests/invariants/hora-do-status-aplicado.test.ts` |
 | 28 | A IA de toda empresa segue a da plataforma | `ia-da-plataforma.md` | 9172 | `tests/invariants/ia-segue-a-plataforma.test.ts`, `modo-suporte-escolhe-a-ia.test.ts`, `health-diz-se-ha-empresa-sem-ia.test.ts`, `mcp-de-implantacao-ia-das-empresas.test.ts`, `ia-so-no-admin.test.ts`, `as-empresas-com-chave-propria-seguem-respondendo.test.ts`, `mcp-do-crm-sem-modelo-ao-cliente.test.ts`, `prospeccao-sem-modelo-ao-cliente.test.ts`, `agente-publicado-segue-a-plataforma.test.ts` (unidade e invariante), `prova-de-saldo-so-quem-configura-a-chave.test.tsx`, `ia-da-plataforma-fora-da-resposta-ao-cliente.test.ts` (falha se `EstadoDaChave` ou `RetratoDaInstalacao` ganhar campo sem linha em `DESTINO_*`) |
 | 29 | Aviso da queda do número | `aviso-da-queda.md` | nenhuma | `aviso-da-queda.test.ts`, `mcp-de-implantacao-aviso-da-queda.test.ts`, `health-diz-se-o-numero-de-avisos-esta-conectado.test.ts` |
 | 30 | O observador de risco lê a lista de empresas inteira | `observador-de-risco.md` | nenhuma | `risco-lista-de-empresas-le-todas-as-paginas.test.ts` |

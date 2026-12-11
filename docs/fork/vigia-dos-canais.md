@@ -123,8 +123,56 @@ uma marca `FORK MIA` no import: `lib/channels/entrada-atrasada.ts` (`textoDaEntr
 fundir a v1.136, o conflito que sobra no `ingest.ts` é a linha de `camposDoStatus` contra o
 carimbo do #5522.
 
-Testes: `tests/unit/numero-por-qr-que-nao-recebe-a-tempo.test.ts` (a régua, a sonda e o
-webhook que não fecha o aviso), `tests/unit/status-da-sessao-na-ordem.test.ts` (evento velho
+### O número que para de receber (MIA-814, desenho MIA-804)
+
+A régua do atraso solta quando a janela de 48 h fica sem entrada: o número que **para** de
+receber ficava de fora. Em 09/12, dois números de cliente estavam `WORKING` e calados havia
+horas. A régua irmã (`lib/channels/entrada-calada.ts`) roda dentro de `completarComAEntrada`,
+só depois do veredicto "em dia" do atraso, e devolve o mesmo `detail` com `entradaAtrasada`:
+mesmo motivo, mesmo aviso, mesmo cartão. **Sem texto novo** (o aviso fala de "mais de 30
+minutos de atraso", o que é verdade, e a ação, Reconectar, é a certa; um texto próprio é
+proposta ao Gabriel).
+
+- **Quem é medido:** o mesmo número por QR de pé e sem outro defeito; ficam de fora a empresa
+  de demonstração (`organizations.demonstracao`) e o número de avisos
+  (`channel_sessions.e_numero_de_avisos`).
+- **Horas úteis:** de segunda a sábado, das 8h às 20h, no fuso da empresa
+  (`organizations.timezone`, lido uma vez por empresa na rodada; inválido cai em
+  `America/Sao_Paulo`). Noite e domingo não contam. Feriado conta (risco aceito na v1).
+- **Início do silêncio:** o mais recente entre a última entrada de verdade (sem
+  `metadata.historico_importado`) e a volta da última queda depois dela (`quedasDosEventos`:
+  saída de `WORKING` de 5 min ou mais, então o ciclo de 50 min não zera). Nunca
+  `last_status_change_at`, que o webhook regrava a cada reconexão.
+- **Normal do número:** as lacunas entre entradas seguidas, em horas úteis, nos **14 dias
+  antes da última entrada** (o número morto há 20 dias segue tendo normal). Menos de **10
+  lacunas**: sem normal, não acusa.
+- **Limiar:** 2 × o p90 das lacunas, com **piso de 10 h** e **teto de 24 h** úteis.
+
+| situação | o que a sonda devolve |
+|---|---|
+| horas úteis caladas ≥ limiar | `detail: numero_nao_recebe_mensagens`, `entradaAtrasada: true` |
+| primeira entrada em dia | nada (solta; se chegou atrasada, a régua do atraso segue acusando) |
+| número sai de `WORKING` | a queda segue o caminho dela; na volta, o silêncio recomeça |
+| a leitura falhou (ou lançou) | `defeitosSemMedida: ["nao_recebe"]` (não acusa nem solta) |
+
+**Por que injetada.** `entrada-atrasada.ts` vai ao navegador junto com `health.ts` (um
+componente "use client" importa `STATUS_SAUDAVEL`), e `quedasDosEventos` mora em módulo de
+servidor. Por isso a rota do vigia passa `medirSilencio` como último argumento de
+`completarComAEntrada`, na mesma chamada que já existia; quem não passa fica só com o atraso.
+
+**Banco:** três leituras por número de pé a cada rodada (a última entrada; as entradas dos 14
+dias antes dela, só `created_at`, teto de 3000; os eventos `channel_session.status_changed`
+desde 24 h antes dela, teto de 1000), mais duas por empresa a cada 4 min (fuso e demonstração;
+número de avisos). Sem migration e sem estado novo: o vigia recalcula a cada rodada.
+
+**Medir o ruído:** cada acusação deixa uma linha `[entrada-calada]` no log com `motivo:
+"silencio"`, os 8 primeiros caracteres do id da sessão, o limiar e as horas caladas, sem
+telefone. Na primeira rodada depois da implantação, os 3 números medidos em 09/12 (os 2 de
+cliente da MIA-548 e o da nossa empresa) já passam do limiar.
+
+Testes: `tests/unit/numero-por-qr-calado-fora-do-normal.test.ts` (os 11 casos do desenho, a
+leitura e a sonda), `tests/unit/numero-por-qr-que-nao-recebe-a-tempo.test.ts` (a régua, a
+sonda, a rota com o número calado e o webhook que não fecha o aviso), `tests/unit/status-da-sessao-na-ordem.test.ts` (evento velho
 ignorado, repetido sem carimbo) e `tests/invariants/hora-do-status-aplicado.test.ts` (a
 coluna e o filtro do UPDATE num banco de verdade).
 
