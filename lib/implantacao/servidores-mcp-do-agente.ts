@@ -48,7 +48,11 @@ import { Recusa } from "@/lib/mcp-plataforma/recusa";
 import { apagado, cifrar, ultimos4 } from "@/lib/mcp/servidor-externo/cifra";
 import { urlDoCallbackMcp } from "@/lib/mcp/servidor-externo/do-agente/enderecos";
 import { descobrir, ErroDeOauth, registrarCliente, type CodigoDeErroOauth } from "@/lib/mcp/servidor-externo/do-agente/oauth";
-import { prazoDoLinkEmMinutos } from "@/lib/mcp/servidor-externo/do-agente/prazo-do-link";
+import {
+  PRAZO_DO_LINK_MINUTOS_MAXIMO,
+  PRAZO_DO_LINK_MINUTOS_MINIMO,
+  prazoDoLinkEmMinutos,
+} from "@/lib/mcp/servidor-externo/do-agente/prazo-do-link";
 import {
   conferirEndpointDoServidor,
   EntradaDoServidorSchema,
@@ -81,6 +85,12 @@ export interface PedidoDeServidorMcp {
   escopos?: string[];
   escrita_delegada?: boolean;
   retencao_horas?: number;
+  /**
+   * Upstream 1.127 (#5126): por quantos minutos o link de autorização que a IA
+   * manda ao contato pode ser ABERTO (10 a 1440). Só em `oauth_por_contato`.
+   * Ausente = fica o gravado (o da tela), ou o padrão (10).
+   */
+  prazo_do_link_minutos?: number;
   ativo?: boolean;
   /** A lista INTEIRA das ferramentas deste servidor no rascunho ([] tira todas). */
   ferramentas?: Array<{ nome: string; leitura?: boolean }>;
@@ -114,6 +124,8 @@ export interface RetratoDoServidorMcp {
     escopos: string[];
     escrita_delegada: boolean;
     retencao_horas: number;
+    /** Upstream 1.127 (#5126): por quantos minutos o link de autorização pode ser aberto. */
+    prazo_do_link_minutos: number;
     endereco_de_retorno: string;
   } | null;
 }
@@ -136,6 +148,7 @@ export function retratoDoServidorMcp(s: ServidorDoAgente): RetratoDoServidorMcp 
             escopos: s.escoposPedidos,
             escrita_delegada: s.escritaDelegada,
             retencao_horas: s.retencaoHoras,
+            prazo_do_link_minutos: prazoDoLinkEmMinutos(s.oauth?.prazo_do_link_minutos),
             endereco_de_retorno: urlDoCallbackMcp(s.id),
           }
         : null,
@@ -299,6 +312,22 @@ export async function planejarServidoresDoAgente(
       );
     }
     const entrada = lido.data;
+    // Upstream 1.127 (#5126): a tela clampa o prazo na faixa; aqui o pedido fora
+    // dela é recusado com a faixa, para ninguém achar que gravou 5 e ficar com 10.
+    if (pedido.prazo_do_link_minutos !== undefined) {
+      if (entrada.modo !== "oauth_por_contato") {
+        throw new Recusa(
+          `O servidor «${nome}»: \`prazo_do_link_minutos\` só existe com \`autenticacao: "oauth_por_contato"\` (é o prazo do link de autorização que a IA manda ao contato).`,
+        );
+      }
+      const prazo = pedido.prazo_do_link_minutos;
+      if (!Number.isInteger(prazo) || prazo < PRAZO_DO_LINK_MINUTOS_MINIMO || prazo > PRAZO_DO_LINK_MINUTOS_MAXIMO) {
+        throw new Recusa(
+          `O servidor «${nome}»: \`prazo_do_link_minutos\` é um número inteiro de ${PRAZO_DO_LINK_MINUTOS_MINIMO} a ${PRAZO_DO_LINK_MINUTOS_MAXIMO} (24 horas). ` +
+            `O padrão, sem nada gravado, é ${PRAZO_DO_LINK_MINUTOS_MINIMO}: o link não fica mais curto que isso. Nada foi gravado.`,
+        );
+      }
+    }
     try {
       conferirEndpointDoServidor(entrada.endpoint);
     } catch {
@@ -396,13 +425,13 @@ export async function planejarServidoresDoAgente(
       if (mudouEndereco) mudou = true;
       // Upstream v1.127 (#5126), na mesma conta de `salvarServidorMcpDoAgente`: o
       // prazo em que o link de autorização pode ser aberto é do SERVIDOR, não do
-      // endereço. A descoberta refeita (endereço novo) não pode apagar o que a tela
-      // gravou; sem prazo gravado, vale o padrão (10). O MCP ainda não recebe o
-      // campo (docs/fork/mcp-de-implantacao.md, "Falta no MCP" da 1.127).
-      colunas.oauth_metadados = {
-        ...metadados,
-        prazo_do_link_minutos: prazoDoLinkEmMinutos(atual?.oauth?.prazo_do_link_minutos),
-      } satisfies MetadadosOauth;
+      // endereço. Do pedido quando veio; senão, o que o servidor já tinha (a
+      // descoberta refeita, de endereço novo, não apaga o que a tela gravou);
+      // senão, o padrão (10).
+      const prazoGravado = prazoDoLinkEmMinutos(atual?.oauth?.prazo_do_link_minutos);
+      const prazoDoLink = prazoDoLinkEmMinutos(pedido.prazo_do_link_minutos ?? atual?.oauth?.prazo_do_link_minutos);
+      if (prazoDoLink !== prazoGravado) mudou = true;
+      colunas.oauth_metadados = { ...metadados, prazo_do_link_minutos: prazoDoLink } satisfies MetadadosOauth;
       colunas.oauth_client_id = clientId;
       // Cliente do registro dinâmico é público: segredo NUNCA é gravado.
       if (metadados.cliente_dinamico) Object.assign(colunas, apagado("oauth_client_secret"));
@@ -416,7 +445,8 @@ export async function planejarServidoresDoAgente(
           quem: "cada contato, na conversa",
           o_que: "Cada contato autoriza o acesso com o login DELE no sistema de fora, no navegador. Sem isso, a IA não alcança as ferramentas deste servidor na conversa com ele.",
           como:
-            "Na primeira vez que precisar, a IA manda ao contato o link de autorização (vale 10 minutos, uso único). Ninguém da implantação autoriza no lugar do contato, e o MCP não gera nem abre esse link. " +
+            `Na primeira vez que precisar, a IA manda ao contato o link de autorização (pode ser aberto por ${prazoDoLink} minutos, uso único). ` +
+            "Ninguém da implantação autoriza no lugar do contato, e o MCP não gera nem abre esse link. " +
             (entrada.retencaoHoras === 0
               ? "O acesso é revogado quando a conversa é encerrada."
               : `O acesso é revogado ${entrada.retencaoHoras} hora(s) depois de a conversa ser encerrada.`),

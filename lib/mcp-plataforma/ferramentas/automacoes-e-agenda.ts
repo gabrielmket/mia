@@ -403,7 +403,7 @@ export const FERRAMENTAS_DE_AUTOMACAO_E_AGENDA: readonly FerramentaDePlataforma[
     description:
       "LIGA ou desliga o LEMBRETE de um tipo de agendamento. Ligado, o sistema MANDA MENSAGEM no WhatsApp de quem tem horário marcado daquele tipo, " +
       "com a antecedência escolhida. Pode haver lembretes extras (por exemplo, um dia antes e de novo três horas antes) e um texto próprio. " +
-      "A antecedência vai de 15 minutos a 7 dias. Chamar de novo com o mesmo pedido responde `ja_estava`. " +
+      "A antecedência vai de 15 minutos a 7 dias. Cada lembrete pode sair sem o link da reunião (`sem_link_minutos`); sem isto, todos levam. Chamar de novo com o mesmo pedido responde `ja_estava`. " +
       "O lembrete sai pelo número conectado da empresa: sem número, nada é enviado. " +
       "ANTES DE LIGAR: confirme com o humano o texto e a antecedência, porque a mensagem vai para o cliente final. " +
       "O QUE NÃO FAZ: não cria o tipo de agendamento (plataforma_garantir_tipos_de_agendamento) e não manda lembrete de horário que já passou.",
@@ -414,8 +414,17 @@ export const FERRAMENTAS_DE_AUTOMACAO_E_AGENDA: readonly FerramentaDePlataforma[
       minutos_antes: z.number().int().min(15).max(10_080).optional().describe("Com quantos minutos de antecedência o lembrete principal sai. 1440 = um dia."),
       extras_minutos: z.array(z.number().int().min(15).max(10_080)).max(5).optional().describe("Lembretes adicionais, em minutos antes do horário."),
       mensagem: z.string().max(1000).nullable().optional().describe("O texto do lembrete. null ou vazio volta à frase padrão."),
+      // Upstream 1.127 (#5154, 9479): o lembrete sem o link da reunião, por degrau.
+      sem_link_minutos: z
+        .array(z.number().int().min(15).max(10_080))
+        .max(6)
+        .optional()
+        .describe(
+          "Quais lembretes saem SEM a linha automática do link da reunião (tipo por vídeo ou Google Meet): os minutos de `minutos_antes` ou de `extras_minutos` (os pedidos agora ou os gravados). " +
+            "[] = todos levam o link, o padrão. Sem isto, fica o gravado. Minuto que não é degrau do tipo é recusado.",
+        ),
     },
-    exemplo: { organization_id: ORG_DE_EXEMPLO, tipo: "Avaliação inicial", ligado: true, minutos_antes: 1440, extras_minutos: [180] },
+    exemplo: { organization_id: ORG_DE_EXEMPLO, tipo: "Avaliação inicial", ligado: true, minutos_antes: 1440, extras_minutos: [180], sem_link_minutos: [1440] },
     operacao: "colocar_no_ar",
     handler: async (ctx, args) => {
       const { c } = await alvo(ctx, args);

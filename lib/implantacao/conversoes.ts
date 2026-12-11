@@ -59,6 +59,7 @@ import { VEREDITO_DO_DIAGNOSTICO } from "@/lib/conversoes-meta/diagnostico-frase
 import { rotuloDoEnvioDaMeta } from "@/lib/conversoes-meta/rotulo";
 import { Recusa } from "@/lib/mcp-plataforma/recusa";
 import { lerEstadoDaConexaoGoogle } from "@/lib/plataformas-de-anuncio/google/estado-da-conexao";
+import { idDaContaGoogle } from "@/lib/plataformas-de-anuncio/google/metadados-da-campanha";
 import { lerIdentidadeDaMeta } from "@/lib/plataformas-de-anuncio/meta/identidade";
 
 import { acharPorNomeOuId, type Desfecho, type Implantacao } from "./base";
@@ -208,6 +209,11 @@ export async function verConversoes(c: Implantacao, demonstracao: boolean): Prom
   // Desde a v1.129 (#5286) a etapa pode ter uma regra por conta de destino; o
   // MCP mostra e mexe na da conta padrão (destino nulo). Ver `regraGlobalDoGoogle`.
   const googlePorEtapa = new Map(regrasGoogle.filter(regraGlobalDoGoogle).map((r) => [r.stageId, r]));
+  // MIA-419: as regras de conta de destino explícita, por etapa, ao lado da padrão.
+  const googlePorDestino = new Map<string, RegraDeConversaoGoogle[]>();
+  for (const r of regrasGoogle.filter((x) => !regraGlobalDoGoogle(x))) {
+    googlePorDestino.set(r.stageId, [...(googlePorDestino.get(r.stageId) ?? []), r]);
+  }
   const rotuloNoGoogle = new Map(regrasGoogle.map((r) => [r.eventName, r.label]));
 
   return {
@@ -262,6 +268,20 @@ export async function verConversoes(c: Implantacao, demonstracao: boolean): Prom
                 incluir_em_conversoes: doGoogle.includedInConversions,
               }
             : null,
+          // Upstream 1.129 (#5286, 9509): a regra de cada conta de destino explícita.
+          // `google` acima é a da conta padrão da conexão.
+          google_por_conta_de_destino: (googlePorDestino.get(e.id) ?? [])
+            .sort((a, b) => String(a.googleCustomerId).localeCompare(String(b.googleCustomerId)))
+            .map((r) => ({
+              conta_de_destino: r.googleCustomerId,
+              conta_gerente: r.googleLoginCustomerId,
+              ligada: r.enabled,
+              nome: r.label,
+              acao_de_conversao_id: r.googleActionId,
+              categoria: r.category,
+              canal: r.channel,
+              incluir_em_conversoes: r.includedInConversions,
+            })),
         };
       }),
       etapas_de_ganho: f.ganho,
@@ -480,21 +500,56 @@ export interface PedidoDeRegrasDoGoogle {
     categoria?: CategoriaDeConversao;
     canal?: CanalDeEntrada;
     incluir_em_conversoes?: boolean;
+    /**
+     * Upstream 1.129 (#5286, 9509): a conta do Google Ads que recebe ESTA regra
+     * (10 dígitos, com ou sem hífens). Ausente ou `null` = a conta padrão da
+     * conexão, como antes. É parte da chave: etapa + conta.
+     */
+    conta_de_destino?: string | null;
+    /** A conta gerente (MCC) que acessa a conta de destino. Só com `conta_de_destino`. Ausente = acesso direto. */
+    conta_gerente?: string | null;
   }>;
+}
+
+/**
+ * O destino pedido, na régua da tela (`salvarRegrasDeConversaoGoogle`): o id
+ * da conta pelo `idDaContaGoogle` do upstream (10 dígitos, hífens tirados) e a
+ * conta gerente só acompanhando um destino explícito. Recusa com o que fazer.
+ */
+function destinoPedido(onde: string, r: { conta_de_destino?: string | null; conta_gerente?: string | null }) {
+  const conta = (campo: "conta_de_destino" | "conta_gerente") => {
+    const bruto = r[campo];
+    if (bruto === undefined || bruto === null || bruto.trim() === "") return null;
+    const lido = idDaContaGoogle.safeParse(bruto);
+    if (!lido.success) {
+      throw new Recusa(
+        `${onde}: \`${campo}\` «${bruto}» não é um id de conta do Google Ads. ` +
+          "São 10 dígitos, com ou sem hífens (ex.: 123-456-7890), o número que aparece no topo do Google Ads. Nada foi gravado.",
+      );
+    }
+    return lido.data;
+  };
+  const destino = conta("conta_de_destino");
+  const gerente = conta("conta_gerente");
+  if (destino === null && gerente !== null) {
+    throw new Recusa(
+      `${onde}: \`conta_gerente\` só acompanha uma \`conta_de_destino\`. A regra da conta padrão usa a conta gerente da conexão. Nada foi gravado.`,
+    );
+  }
+  return { google_customer_id: destino, google_login_customer_id: gerente };
 }
 
 /**
  * A regra da conta PADRÃO da etapa (destino nulo). Desde a v1.129 (#5286,
  * migration 9509) a etapa pode ter também regras com conta de destino
- * explícita, criadas pela tela; o MCP não as cria nem as muda, mas as leva
- * inteiras na lista (senão a gravação as desligaria por sumirem).
+ * explícita. Desde a MIA-419 o MCP as cria e muda pelo `conta_de_destino` de
+ * cada regra; sem o campo, mexe só na da conta padrão. As que o pedido não cita
+ * vão inteiras na lista (senão a gravação as desligaria por sumirem).
  */
 function regraGlobalDoGoogle(r: RegraDeConversaoGoogle): boolean {
   return (r.googleCustomerId ?? null) === null;
 }
 
-/** A chave da regra da conta padrão de uma etapa, na lista inteira. */
-const chaveGlobalDoGoogle = (stageId: string) => chaveDaRegraGoogle({ stage_id: stageId, google_customer_id: null });
 
 /** A lista INTEIRA que a gravação do Google pede, a partir do que já existe (etapa + destino). */
 function listaInteiraDoGoogle(existentes: readonly RegraDeConversaoGoogle[]): Map<string, RegraGoogleParaGravar> {
@@ -526,7 +581,11 @@ async function gravarGoogle(c: Implantacao, lista: Map<string, RegraGoogleParaGr
     throw new Recusa(
       gravado.error === "etapa_invalida"
         ? "Uma das etapas não existe mais ou foi fechada. Nada foi gravado. Confira em plataforma_ver_conversoes."
-        : "Não consegui gravar as regras do Google. Tente de novo.",
+        : gravado.error === "validation_failed"
+          ? // A régua da v1.129 (#5286): a conta padrão e um destino explícito ligados na mesma conta.
+            "A conta padrão da conexão e uma `conta_de_destino` apontam para a MESMA conta numa etapa, e as duas regras ligadas mandariam a conversão duas vezes. " +
+            "Nada foi gravado. Desligue uma delas (plataforma_ligar_conversoes, com ou sem `conta_de_destino`) ou use a outra conta."
+          : "Não consegui gravar as regras do Google. Tente de novo.",
     );
   }
   void audit({
@@ -544,15 +603,25 @@ export async function garantirConversoesDoGoogle(c: Implantacao, pedido: PedidoD
   const funil = await funilDaRegua(c, pedido.funil);
   const existentes = await listarRegrasGoogle(c.admin, c.orgId);
   const lista = listaInteiraDoGoogle(existentes);
-  const antesPorEtapa = new Map(existentes.filter(regraGlobalDoGoogle).map((r) => [r.stageId, r]));
+  const antesPorChave = new Map(
+    existentes.map((r) => [chaveDaRegraGoogle({ stage_id: r.stageId, google_customer_id: r.googleCustomerId ?? null }), r]),
+  );
 
-  const desfechos: Array<{ etapa: string; desfecho: Desfecho; ligada: boolean }> = [];
+  const desfechos: Array<{ etapa: string; conta_de_destino?: string; desfecho: Desfecho; ligada: boolean }> = [];
   const citadas = new Set<string>();
   for (const r of pedido.regras) {
     const etapa = etapaDoFunil(funil, r.etapa);
-    if (citadas.has(etapa.id)) throw new Recusa(`A etapa «${etapa.nome}» aparece duas vezes em \`regras\`. Cada etapa tem uma regra só.`);
-    citadas.add(etapa.id);
-    const antes = antesPorEtapa.get(etapa.id);
+    const destino = destinoPedido(`A regra do Google em «${etapa.nome}»`, r);
+    const chave = chaveDaRegraGoogle({ stage_id: etapa.id, google_customer_id: destino.google_customer_id });
+    if (citadas.has(chave)) {
+      throw new Recusa(
+        destino.google_customer_id === null
+          ? `A etapa «${etapa.nome}» aparece duas vezes em \`regras\` para a conta padrão. Cada etapa tem uma regra por conta de destino.`
+          : `A etapa «${etapa.nome}» aparece duas vezes em \`regras\` para a conta ${destino.google_customer_id}. Cada etapa tem uma regra por conta de destino.`,
+      );
+    }
+    citadas.add(chave);
+    const antes = antesPorChave.get(chave);
     const nova: RegraGoogleParaGravar = {
       stage_id: etapa.id,
       enabled: antes?.enabled ?? false,
@@ -568,15 +637,21 @@ export async function garantirConversoesDoGoogle(c: Implantacao, pedido: PedidoD
       antes.googleActionId === nova.google_action_id &&
       antes.category === nova.category &&
       antes.includedInConversions === nova.included_in_conversions &&
-      antes.channel === nova.channel;
+      antes.channel === nova.channel &&
+      (antes.googleLoginCustomerId ?? null) === destino.google_login_customer_id;
     if (antes?.enabled && !igual) {
       throw new Recusa(
-        `A regra do Google está LIGADA em «${etapa.nome}»: mudar a ação, o nome, a categoria ou o canal de uma regra ligada passaria a valer no próximo negócio. ` +
+        `A regra do Google está LIGADA em «${etapa.nome}»${destino.google_customer_id ? ` (conta ${destino.google_customer_id})` : ""}: mudar a ação, o nome, a categoria, o canal ou a conta gerente de uma regra ligada passaria a valer no próximo negócio. ` +
           "Nada foi gravado. Desligue com plataforma_ligar_conversoes (`ligada: false`), ajuste aqui e ligue de novo.",
       );
     }
-    desfechos.push({ etapa: etapa.nome, desfecho: igual ? "ja_estava" : antes ? "atualizou" : "criou", ligada: nova.enabled });
-    lista.set(chaveGlobalDoGoogle(etapa.id), { ...nova, google_customer_id: null, google_login_customer_id: null });
+    desfechos.push({
+      etapa: etapa.nome,
+      ...(destino.google_customer_id ? { conta_de_destino: destino.google_customer_id } : {}),
+      desfecho: igual ? "ja_estava" : antes ? "atualizou" : "criou",
+      ligada: nova.enabled,
+    });
+    lista.set(chave, { ...nova, ...destino });
   }
 
   // O que já existia e mudou passa pela gravação compartilhada com a tela. A
@@ -649,6 +724,11 @@ export interface PedidoDeLigarConversoes {
   funil: string;
   etapas?: string[];
   ligada: boolean;
+  /**
+   * Upstream 1.129 (#5286, 9509), só no Google: liga ou desliga a regra DESTA
+   * conta de destino. Ausente = a regra da conta padrão, como antes.
+   */
+  conta_de_destino?: string | null;
 }
 
 export async function ligarConversoes(c: Implantacao, pedido: PedidoDeLigarConversoes, demonstracao: boolean) {
@@ -711,15 +791,23 @@ export async function ligarConversoes(c: Implantacao, pedido: PedidoDeLigarConve
   }
 
   const existentes = await listarRegrasGoogle(c.admin, c.orgId);
-  const porEtapa = new Map(existentes.filter(regraGlobalDoGoogle).map((r) => [r.stageId, r]));
+  // Sem `conta_de_destino`, a regra da conta padrão (destino nulo), como antes.
+  const destino = destinoPedido("plataforma_ligar_conversoes", { conta_de_destino: pedido.conta_de_destino }).google_customer_id;
+  const chaveDaEtapa = (stageId: string) => chaveDaRegraGoogle({ stage_id: stageId, google_customer_id: destino });
+  const porEtapa = new Map(
+    existentes.filter((r) => (r.googleCustomerId ?? null) === destino).map((r) => [r.stageId, r]),
+  );
   const etapas = alvos ?? funil.etapas.filter((e) => porEtapa.has(e.id));
   const semRegra = etapas.filter((e) => !porEtapa.has(e.id));
   if (semRegra.length > 0 || etapas.length === 0) {
+    const daConta = destino ? ` para a conta ${destino}` : "";
     throw new Recusa(
       (etapas.length === 0
-        ? `O funil «${funil.nome}» ainda não tem regra do Google em etapa nenhuma. `
-        : `Não há regra do Google em ${semRegra.map((e) => `«${e.nome}»`).join(", ")}. `) +
-        "Crie as regras com plataforma_garantir_conversoes_do_google e ligue depois.",
+        ? `O funil «${funil.nome}» ainda não tem regra do Google${daConta} em etapa nenhuma. `
+        : `Não há regra do Google${daConta} em ${semRegra.map((e) => `«${e.nome}»`).join(", ")}. `) +
+        "Crie as regras com plataforma_garantir_conversoes_do_google" +
+        (destino ? " (com a mesma `conta_de_destino`)" : "") +
+        " e ligue depois.",
     );
   }
   const lista = listaInteiraDoGoogle(existentes);
@@ -731,8 +819,14 @@ export async function ligarConversoes(c: Implantacao, pedido: PedidoDeLigarConve
           "Informe os dois em plataforma_garantir_conversoes_do_google e ligue depois. Nada mudou.",
       );
     }
-    lista.set(chaveGlobalDoGoogle(e.id), { ...(lista.get(chaveGlobalDoGoogle(e.id)) as RegraGoogleParaGravar), enabled: pedido.ligada });
-    return { etapa: e.nome, nome: r.label, ligada: pedido.ligada, desfecho: (r.enabled === pedido.ligada ? "ja_estava" : "atualizou") as Desfecho };
+    lista.set(chaveDaEtapa(e.id), { ...(lista.get(chaveDaEtapa(e.id)) as RegraGoogleParaGravar), enabled: pedido.ligada });
+    return {
+      etapa: e.nome,
+      nome: r.label,
+      ...(destino ? { conta_de_destino: destino } : {}),
+      ligada: pedido.ligada,
+      desfecho: (r.enabled === pedido.ligada ? "ja_estava" : "atualizou") as Desfecho,
+    };
   });
   if (desfechos.some((d) => d.desfecho !== "ja_estava")) await gravarGoogle(c, lista);
   const google = await lerEstadoDaConexaoGoogle(c.admin, c.orgId);

@@ -44,6 +44,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { lerDegrausSemLink } from "@/lib/agenda/lembretes";
 import { tituloDaAgendaEntradaSchema } from "@/lib/agenda/apresentacao";
 import { alterarSchema, canalDoLembreteValido, criarComRascunhoSchema, slugDe } from "@/lib/agenda/tipos-de-agendamento";
 import { audit } from "@/lib/audit";
@@ -105,7 +106,7 @@ export interface TipoPedido {
 }
 
 const COLUNAS_DO_TIPO =
-  "id, name, slug, description, category, duration_minutes, location_kind, location_details, requires_confirmation, is_active, default_owner_user_id, buffer_before_minutes, buffer_after_minutes, minimum_notice_minutes, booking_window_days, reminder_enabled, reminder_channel_session_id, reminder_meta_template_id, reminder_minutes_before, reminder_extra_offsets_minutes, reminder_body, default_price_cents, service_enabled, booking_mode, service_capacity, levar_dados_do_negocio";
+  "id, name, slug, description, category, duration_minutes, location_kind, location_details, requires_confirmation, is_active, default_owner_user_id, buffer_before_minutes, buffer_after_minutes, minimum_notice_minutes, booking_window_days, reminder_enabled, reminder_channel_session_id, reminder_meta_template_id, reminder_minutes_before, reminder_extra_offsets_minutes, reminder_body, reminder_sem_link_offsets_minutes, default_price_cents, service_enabled, booking_mode, service_capacity, levar_dados_do_negocio";
 
 export async function lerTipos(admin: SupabaseClient, orgId: string): Promise<Array<Record<string, unknown>>> {
   const { data, error } = await admin
@@ -137,6 +138,7 @@ const ROTULO_DO_CAMPO: Record<string, string> = {
   reminder_minutes_before: "antecedência do lembrete",
   reminder_extra_offsets_minutes: "lembretes extras",
   reminder_body: "mensagem do lembrete",
+  reminder_sem_link_offsets_minutes: "lembretes sem o link da reunião",
   levar_dados_do_negocio: "dados do negócio no evento do Google",
 };
 
@@ -356,7 +358,16 @@ export interface PedidoDeLembrete {
   extras_minutos?: number[];
   /** O texto do lembrete. `null` ou vazio volta à frase padrão. */
   mensagem?: string | null;
+  /**
+   * Upstream 1.127 (#5154, 9479): os degraus (minutos antes) que saem SEM a
+   * linha automática do link da reunião. `[]` = todos levam, o padrão. Ausente
+   * = fica o gravado.
+   */
+  sem_link_minutos?: number[];
 }
+
+/** Os degraus em ordem decrescente, a forma que o PATCH da tela grava. */
+const decrescente = (degraus: Iterable<number>) => [...new Set(degraus)].sort((a, b) => b - a);
 
 export async function ligarLembrete(
   c: Implantacao,
@@ -374,21 +385,54 @@ export async function ligarLembrete(
     );
   }
 
+  // Upstream 1.127 (#5154, 9479): quais degraus saem sem o link. Os degraus são
+  // os que o tipo terá DEPOIS deste pedido (o principal e os extras, pedidos ou
+  // gravados). A tela só deixa desligar o link de um cartão que existe; aqui, o
+  // degrau que não existe é recusado com a lista dos que existem.
+  const principal = pedido.minutos_antes ?? Number(tipo.reminder_minutes_before);
+  const extras = pedido.extras_minutos ?? ((tipo.reminder_extra_offsets_minutes as number[] | null) ?? []);
+  const degraus = new Set([principal, ...extras].filter((m) => Number.isInteger(m)));
+  const semLinkGravado = decrescente(lerDegrausSemLink(tipo.reminder_sem_link_offsets_minutes));
+  let semLink: number[] | undefined;
+  if (pedido.sem_link_minutos !== undefined) {
+    const fora = pedido.sem_link_minutos.filter((m) => !degraus.has(m));
+    if (fora.length > 0) {
+      throw new Recusa(
+        `\`sem_link_minutos\`: ${fora.join(", ")} não é degrau do lembrete de «${String(tipo.name)}». ` +
+          `Os degraus são ${decrescente(degraus).join(", ")} (minutos antes): cite só esses, ou mude os degraus no mesmo pedido com \`minutos_antes\` e \`extras_minutos\`. ` +
+          "`[]` faz todos levarem o link. Nada foi gravado.",
+      );
+    }
+    semLink = pedido.sem_link_minutos;
+  } else if (semLinkGravado.some((m) => !degraus.has(m))) {
+    // Degrau que sumiu (ou mudou de minutos) não deixa entrada velha para trás,
+    // como na tela, que grava a lista inteira a cada salvamento: senão um degrau
+    // futuro com os mesmos minutos nasceria sem o link, calado. Os que ficaram
+    // continuam sem o link.
+    semLink = semLinkGravado.filter((m) => degraus.has(m));
+  }
+
   const lido = alterarSchema.safeParse({
     id: String(tipo.id),
     reminder_enabled: pedido.ligado,
     ...(pedido.minutos_antes !== undefined ? { reminder_minutes_before: pedido.minutos_antes } : {}),
     ...(pedido.extras_minutos !== undefined ? { reminder_extra_offsets_minutes: pedido.extras_minutos } : {}),
     ...(pedido.mensagem !== undefined ? { reminder_body: pedido.mensagem } : {}),
+    ...(semLink !== undefined ? { reminder_sem_link_offsets_minutes: semLink } : {}),
   });
   if (!lido.success) {
     throw new Recusa(
-      "O lembrete não passou na conferência: `minutos_antes` e cada item de `extras_minutos` vão de 15 a 10080 (7 dias), e `mensagem` cabe em 1000 caracteres.",
+      "O lembrete não passou na conferência: `minutos_antes` e cada item de `extras_minutos` e de `sem_link_minutos` vão de 15 a 10080 (7 dias), e `mensagem` cabe em 1000 caracteres.",
     );
   }
   const { id: _id, ...campos } = lido.data;
   const patch = Object.fromEntries(
-    Object.entries(campos).filter(([campo, valor]) => valor !== undefined && !mesmoConteudo(tipo[campo], valor)),
+    Object.entries(campos).filter(([campo, valor]) => {
+      if (valor === undefined) return false;
+      // A ordem não é escolha: a lista gravada é comparada já em ordem decrescente.
+      if (campo === "reminder_sem_link_offsets_minutes") return !mesmoConteudo(semLinkGravado, valor);
+      return !mesmoConteudo(tipo[campo], valor);
+    }),
   );
   if (Object.keys(patch).length === 0) {
     return { tipo: { id: String(tipo.id), nome: String(tipo.name) }, lembrete_ligado: pedido.ligado, desfecho: "ja_estava", mudancas: [] };
