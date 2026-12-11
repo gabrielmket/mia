@@ -39,6 +39,12 @@
  * sem essa folga, um número de pouco movimento abriria e fecharia o aviso a
  * cada entrada que sai da janela.
  *
+ * O número que PARA de receber é a régua irmã, `./entrada-calada.ts`
+ * (MIA-814): ela roda aqui dentro, depois do veredicto "em dia", e devolve o
+ * mesmo `detail`. Chega por parâmetro (`medirSilencio`), passado pela rota do
+ * vigia, porque ela lê módulo de servidor e este arquivo vai ao navegador
+ * junto com `./health.ts`.
+ *
  * Fica de fora o que chega atrasado por desenho: o histórico importado
  * (`metadata.historico_importado`, o acervo e a recuperação de quedas), que
  * grava mensagem de dias atrás com `created_at` de agora.
@@ -135,6 +141,21 @@ export interface SessaoParaMedir {
 }
 
 /**
+ * A régua do silêncio (`medirSilencio`, em `./entrada-calada.ts`), do jeito que
+ * esta sonda a usa: `calado` acusa, `sem_medida` não acusa nem solta, o resto
+ * deixa a saúde como veio. Tipo estrutural, para não importar aquele módulo.
+ * A união dos veredictos fica aqui: uma grafia errada não passa no tsc, e
+ * `medirSilencio` só cabe neste tipo se devolver um destes.
+ */
+export type VeredictoDoSilencio = "calado" | "normal" | "sem_normal" | "fora" | "sem_medida";
+
+export type MedirSilencio = (
+  admin: SupabaseClient,
+  sessao: SessaoParaMedir,
+  agoraMs: number,
+) => Promise<{ veredicto: VeredictoDoSilencio }>;
+
+/**
  * Completa o que a sonda do transporte disse com o que o banco mostra.
  *
  * Só mexe em número de pé (`WORKING`, alcançável) e sem outro defeito no
@@ -147,6 +168,7 @@ export async function completarComAEntrada(
   sessao: SessaoParaMedir,
   saude: ChannelHealth,
   agoraMs: number = Date.now(),
+  medirSilencio?: MedirSilencio,
 ): Promise<SaudeComAEntrada> {
   if (!medeEntradaPeloAtraso(sessao.provider)) return saude;
   if (!saude.reachable || (saude.status ?? "").toUpperCase() !== "WORKING" || saude.detail) return saude;
@@ -177,7 +199,22 @@ export async function completarComAEntrada(
 
   const jaAcusado = defeitoDoNumero(sessao.status_reason)?.tipo === "nao_recebe";
   const veredicto = julgarEntradas((data ?? []) as EntradaMedida[], jaAcusado);
-  return veredicto === "atrasada" ? { ...saude, detail: DETALHE_NAO_RECEBE, entradaAtrasada: true } : saude;
+  const acusa: SaudeComAEntrada = { ...saude, detail: DETALHE_NAO_RECEBE, entradaAtrasada: true };
+  if (veredicto === "atrasada") return acusa;
+
+  // FORK MIA (MIA-814): em dia pelo atraso, mas calado bem fora do normal dele?
+  // Mesmo `detail` e mesmo `entradaAtrasada`: o aviso e o cartão são os que já
+  // existem. Uma entrada em dia solta (o silêncio recomeça nela); uma atrasada
+  // depois da acusação segue acusando pela régua de cima (`jaAcusado`).
+  if (!medirSilencio) return saude;
+  let silencio: { veredicto: VeredictoDoSilencio };
+  try {
+    silencio = await medirSilencio(admin, sessao, agoraMs);
+  } catch {
+    return semMedida();
+  }
+  if (silencio.veredicto === "sem_medida") return semMedida();
+  return silencio.veredicto === "calado" ? acusa : saude;
 }
 
 // ─── O que muda no aviso e no fechamento (`./health.ts`) ────────────────────

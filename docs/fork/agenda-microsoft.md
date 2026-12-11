@@ -1,5 +1,10 @@
 # Agenda com o Microsoft 365: Outlook e Teams
 
+> **Desde a MIA-483 (dezembro de 2026): a base do Outlook é a do upstream.** A nossa conexão, a
+> nossa leitura e a nossa publicação saíram do código; ficam as tabelas no banco e o Teams,
+> desligado até estender a publicação do upstream. O que vale hoje está na **seção 11**. As seções 1
+> a 10 ficam como histórico do que foi construído e de por quê.
+>
 > **Situação:** implementado na branch `mia-agenda-microsoft` (protótipo aprovado
 > pelo Gabriel em 30/09/2026), nas migrations **9011** (conexão e ocupação), **9014**
 > (publicação com conflitos) e **9015** (Teams). A 9012 e a 9013 são de outro trabalho.
@@ -623,6 +628,8 @@ O baseline inteiro (upstream + MIA) aplicou limpo nos modos instalação e atual
 
 ## 10. Desde a v1.129: a agenda do Outlook do upstream ao lado da nossa
 
+> **Superada pela seção 11.** O "modo conviver" abaixo valeu da fusão v1.127 a v1.129 até a MIA-483.
+
 Na v1.129 (27/11/2026) o upstream lançou a agenda do Outlook dele (#1754, "fatia 1"), pelo caminho
 da Opção A da seção 2: `calendar_connections.provider = microsoft_calendar`, o app da instalação em
 `platform_microsoft_oauth` (tela `/admin/microsoft`), a função `fn_microsoft_calendar_save` (9511) e
@@ -665,3 +672,76 @@ gravam o mesmo nome. Os ids e nomes de banco (`mia_agenda_microsoft_*`, `fn_mia_
 queria. Se a fatia seguinte dele publicar compromisso, a nossa pode passar a estender a dele (a
 conexão dela, o nosso Teams e a nossa publicação), com uma migration de dados das
 `mia_agenda_microsoft_conexoes` para `calendar_connections`. Até lá, nada nosso é aposentado.
+
+## 11. Desde a MIA-483: a base é a do upstream
+
+**Decisão.** Em 02/12/2026 o Gabriel decidiu que a conexão do upstream é a base do Outlook
+([MIA-479](/MIA/issues/MIA-479)). O desenho é o da [MIA-482](/MIA/issues/MIA-482), na **opção B**
+(aprovada em 02/12): a publicação no Outlook vem do upstream pelo PR
+[#5426](https://github.com/melgarafael/DeskcommCRM/pull/5426) dele ("os compromissos do CRM vão
+para o Outlook e voltam"), e o nosso Teams fica no código, desligado, até estender essa publicação.
+
+**O que é de quem agora.**
+
+| o quê | de quem | onde |
+|---|---|---|
+| conexão, token, renovação | upstream | `calendar_connections` (`provider = microsoft_calendar`), `lib/agenda/microsoft/`, rotas `agenda/microsoft/{connect,callback,calendarios,desconectar}` |
+| app da Microsoft da instalação | upstream | `/admin/microsoft`, `platform_microsoft_oauth`, recurso opcional `microsoft_agenda` |
+| leitura do ocupado | upstream | cron `agenda-microsoft-sync`; o motor dele já soma a conta `microsoft_calendar` na grade e na IA |
+| publicação (ida e volta, conflito) | upstream, quando o #5426 entrar numa fusão | vínculo `calendar_appointment_outlook` dele |
+| Teams como local de atendimento | nosso, desligado | `lib/agenda-mia/{tipos-com-teams,opcao-do-teams,compromisso-no-outlook}.ts`, `lib/agenda-mia/microsoft/teams.ts` (só a validação do link), `components/agenda/microsoft/{AvisoDoTeamsNoTipo,TeamsDoCompromisso,BlocosDoOutlook}.tsx` |
+
+**O que saiu do código.** A nossa conexão e o catálogo (`app/api/v1/agenda-mia/microsoft/*`), o
+nosso app (`/admin/microsoft-365`, `updateMicrosoftOAuthMia`, recurso `microsoft_365_mia`, as
+variáveis `MICROSOFT_CALENDAR_*`), as rotinas `agenda-outlook-mia-{refresh,sync,push,assinaturas}`,
+a rota das notificações da Graph (`agenda/microsoft/notificacoes`), a nossa ocupação somada em
+`lib/agenda/consulta.ts` e `lib/agenda/ocupacao-externa.ts` (os dois voltaram ao byte do upstream),
+a nossa publicação (`sync-executor`, `transport`, `evento`, `erros`, `enderecos`) e os cartões
+(`CartaoDoOutlook`, `AgendasConectadasMia`, `SincronizacaoOutlook`). O `origemPublicaDoPedido`, que o
+assistente usa, mudou para `lib/http/origem-publica-do-pedido.ts`.
+
+**O que ficou e por quê.**
+- **As tabelas e as funções, todas** (condição do Gabriel): `mia_agenda_microsoft_*`,
+  `mia_microsoft_oauth_da_plataforma` e as `fn_mia_agenda_*` da 9011, 9014 e 9015. Ficam sem uso as
+  da 9011 e da 9014. Os gatilhos nossos em tabela do upstream continuam ligados e não fazem nada,
+  porque leem as nossas tabelas vazias: o custo é uma consulta vazia por escrita. Remover, só com o
+  ok do Gabriel (dívida técnica).
+- **A rota `POST /api/v1/agenda/agendamentos/{id}/microsoft/resolver`**, reduzida a uma recusa
+  fixa (409, sem tocar no banco). Ela está no contrato congelado dos módulos conectados
+  (`tests/unit/__contrato__/modulo-contrato.json`); tirá-la obrigaria a subir `HOST_API_VERSION`, o
+  que suspende os módulos de toda instalação.
+- **O Teams**, com o portão `TEAMS_NOS_TIPOS_LIGADO = false` em `lib/agenda-mia/tipos-com-teams.ts`:
+  a opção "Microsoft Teams" não aparece nos tipos (já não aparecia, porque dependia do nosso app
+  cadastrado), e o `POST /api/v1/agenda/tipos` recusa `location_kind: "microsoft_teams"` com 422,
+  antes de tocar no banco (o `PATCH` já recusava pelo Zod do upstream). Tipo que já era Teams continua
+  rotulado, e o bloco do Teams no detalhe do compromisso continua lendo
+  `mia_agenda_microsoft_compromissos`.
+- **As seis ações de auditoria nossas** (`agenda.microsoft.{catalogo_atualizado,
+  renovacao_executada,publicacao_executada,assinaturas_executadas,decisao_registrada}` e
+  `agenda.selecao_atualizada`), declaradas sem quem as grave, porque o nome pode estar no histórico.
+
+**A regra contra efeito em dobro.** Uma leitura (só o `agenda-microsoft-sync`), uma renovação (só a
+`acessoValido` dele), uma escrita por evento (só o publicador dele, quando o #5426 entrar; o Teams
+será pedido dentro do evento que ele cria, nunca num segundo pedido). A trava da demonstração vale
+para o provedor dele: o gatilho `trg_mia_demonstracao_sem_agenda_externa` olha `calendar_connections`
+inteira, e `tests/invariants/empresa-de-demonstracao-nao-envia.test.ts` tem o caso com
+`provider = microsoft_calendar`. A catraca `tests/unit/agenda-outlook-uma-base.test.ts` impede a
+segunda base de voltar.
+
+**O que o cliente passa a ver** (aceito pelo Gabriel em 02/12): some o quadro "Outlook · Microsoft
+365" do topo de `/app/agenda`, que todo cliente via com o texto "Esta instalação ainda não tem a
+conexão com a Microsoft". Nada entra no lugar enquanto o app não for cadastrado em `/admin/microsoft`;
+depois, o cliente vê os cartões do upstream. No admin saem `/admin/microsoft-365` e o recurso
+"Outlook e Microsoft Teams". O manual do assistente (`agenda-outlook`) passou a descrever o caminho
+do upstream e diz que a publicação e o Teams ainda não estão disponíveis.
+
+**No Entra, quando o app for cadastrado:** a redirect URI é a do upstream
+(`https://<domínio>/api/v1/agenda/microsoft/callback`, ver `docs/runbooks/agenda-outlook.md`). A
+permissão delegada `Calendars.ReadWrite` só será preciso quando a publicação do #5426 entrar.
+
+**Depois.**
+- **Extensão do Teams:** quando o #5426 entrar numa fusão, um PR curto faz o Teams pedir a reunião no
+  evento que ele cria e liga o portão (desenho próprio do Arquiteto naquela fusão).
+- **Plano B:** se o #5426 não sair numa versão do upstream até 31/12/2026, o Arquiteto desenha a
+  publicação nossa sobre a conexão dele (a opção A da MIA-482), acompanhado na
+  [MIA-538](/MIA/issues/MIA-538).

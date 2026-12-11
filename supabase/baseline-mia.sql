@@ -25112,6 +25112,42 @@ revoke all on function public.fn_mia_cnpj_normalizado(text) from public, anon;
 grant execute on function public.fn_mia_cnpj_normalizado(text) to authenticated, service_role;
 
 
+-- ─── 9185 · as réguas da entrada do número usam um índice ───
+--
+-- FORK MIA (MIA-822). Espelho EXATO da migration 9185 (supabase/migrations-mia/), onde
+-- está o porquê inteiro (a linha `-- manifest:`). Um índice NOSSO em `messages`;
+-- nos bancos que já o têm, o `if not exists` deixa tudo como está.
+--
+-- 9185 · as réguas da entrada do número usam um índice
+--
+-- `idx_mia_`: objeto NOSSO numa tabela do upstream (docs/FORK-MIA.md, regra 3).
+-- Idempotente: `create index if not exists`.
+
+create index if not exists idx_mia_messages_entradas_do_numero
+  on public.messages (channel_session_id, direction, created_at desc);
+
+comment on index public.idx_mia_messages_entradas_do_numero is
+  'MIA (9185): as mensagens de cada numero por direcao, da mais nova para a mais velha. A direcao esta na chave para servir tambem ao plano generico. Serve a regua do atraso (completarComAEntrada, lib/channels/entrada-atrasada.ts) e a do silencio (medirSilencio, lib/channels/entrada-calada.ts), lidas pela sonda da saude dos canais a cada 5 min.';
+
+
+-- ─── 9186 · a poda do arquivo de webhooks usa um índice ───
+--
+-- FORK MIA (MIA-832). Espelho EXATO da migration 9186 (supabase/migrations-mia/), onde
+-- está o porquê inteiro (a linha `-- manifest:`). Um índice NOSSO em `webhook_events_log`;
+-- nos bancos que já o têm, o `if not exists` deixa tudo como está.
+--
+-- 9186 · a poda do arquivo de webhooks usa um índice
+--
+-- `idx_mia_`: objeto NOSSO numa tabela do upstream (docs/FORK-MIA.md, regra 3).
+-- Idempotente: `create index if not exists`.
+
+create index if not exists idx_mia_webhook_events_log_received_at
+  on public.webhook_events_log (received_at);
+
+comment on index public.idx_mia_webhook_events_log_received_at is
+  'MIA (9186): as linhas do arquivo de webhooks por hora de chegada. Serve ao DELETE da poda das linhas velhas (podarArquivoDeWebhooks, lib/channels/retencao-do-arquivo.ts, cron webhook-log-retention a cada 5 min) no plano sob medida. O esvaziamento do corpo segue no parcial webhook_events_log_a_esvaziar_idx (0163).';
+
+
 -- ─── 9187 · a distribuição do número pela plataforma acompanha a 9593 do upstream ───
 --
 -- FORK MIA (fusão v1.129 a v1.130, MIA-457). Espelho EXATO da migration 9187

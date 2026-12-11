@@ -54,24 +54,18 @@ vi.mock("@/lib/agenda/lembrete-por-modelo", () => ({ modelosQueOLembreteEnvia: a
 vi.mock("@/lib/agenda/rotulos-dos-responsaveis", () => ({
   rotulosDosResponsaveisDaAgenda: async () => new Map(),
 }));
-// FORK MIA (9011, 9015): a página do fork também lê o Teams nos tipos, se a
-// Microsoft está configurada e as agendas conectadas (Google e Outlook). Sem
-// estes dublês elas iam ao banco e à configuração de verdade, e o teste morria
-// por tempo (30 s) antes de chegar à pergunta dele.
+// FORK MIA (9015): a página do fork também lê o Teams nos tipos (o portão,
+// desligado desde a MIA-483). Sem este dublê a leitura ia ao banco de verdade,
+// e o teste morria por tempo (30 s) antes de chegar à pergunta dele.
 vi.mock("@/lib/agenda-mia/tipos-com-teams", () => ({
   teamsNaTelaDeTipos: async () => ({
     disponivel: false,
     tiposComTeams: [],
     pessoasComDestinoNoOutlook: [],
-    tiposTeamsDaPessoa: [],
   }),
 }));
-vi.mock("@/lib/agenda-mia/microsoft/config", () => ({ microsoftEstaConfigurada: async () => false }));
-// A agenda do Outlook do upstream (v1.129) mora em `lib/agenda/microsoft`; a página lê as duas.
+// A agenda do Outlook do upstream mora em `lib/agenda/microsoft`.
 vi.mock("@/lib/agenda/microsoft/config", () => ({ microsoftEstaConfigurada: async () => false }));
-vi.mock("@/components/agenda/microsoft/agendas-da-mia", () => ({
-  agendasConectadasDaMia: async () => undefined,
-}));
 vi.mock("@/app/app/settings/tenant/agenda/_client", () => ({
   TiposDeAgendamentoClient: function TiposDeAgendamentoClient() {
     return null;

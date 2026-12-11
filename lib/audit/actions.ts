@@ -453,13 +453,11 @@ export const AUDIT_ACTIONS = [
   "leads_da_meta.pagina_assumida",
   "leads_da_meta.pagina_solta",
   // FORK MIA (9011-9013) — a agenda do Outlook / Microsoft 365
-  // (docs/fork/agenda-microsoft.md): conectar, desconectar, a escolha das
-  // agendas, as rotinas e as decisões de conflito. Desde a v1.129 o upstream
-  // declara, na lista dele, cinco nomes iguais aos nossos (`conexao_iniciada`,
-  // `conexao_falhou`, `conexao_concluida`, `conexao_desconectada`,
-  // `sync_executado`) e o `platform_microsoft_oauth.updated`: valem de lá, e as
-  // duas agendas do Outlook gravam o mesmo nome de ação (separar os nomes é
-  // decisão anotada no PR da fusão). Aqui ficam só os que são só nossos.
+  // (docs/fork/agenda-microsoft.md). Desde a MIA-483 a base do Outlook é a do
+  // upstream, que declara na lista dele os nomes da conexão e o
+  // `platform_microsoft_oauth.updated`. Os seis abaixo eram só nossos e ficaram
+  // SEM QUEM OS GRAVE (a nossa conexão, as rotinas e a publicação saíram), mas
+  // continuam declarados porque o nome pode estar no histórico do `audit_log`.
   "agenda.microsoft.catalogo_atualizado",
   "agenda.microsoft.renovacao_executada",
   "agenda.microsoft.publicacao_executada",

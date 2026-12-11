@@ -339,20 +339,6 @@ const DO_SERVIDOR: RecursoOpcional[] = [
     comoLigar: "Cadastre o app do Google na tela Google Agenda.",
     ler: peloServidor("google_agenda"),
   },
-  // FORK MIA (9011): a agenda do Outlook e o Teams (docs/fork/agenda-microsoft.md).
-  // Desde a v1.129 o upstream tem o `microsoft_agenda` dele (logo abaixo, só a
-  // ocupação); o nosso ganhou id próprio para os dois não se confundirem.
-  {
-    id: "microsoft_365_mia",
-    nome: "Outlook e Microsoft Teams",
-    oQueFaz: "Cada pessoa conecta a própria agenda do Outlook na Agenda, e o Teams vira um local de atendimento.",
-    nivel: "servidor",
-    padrao: "desligado",
-    quemDecide: "dono_do_servidor",
-    href: "/admin/microsoft-365",
-    comoLigar: "Cadastre o app da Microsoft na tela Microsoft 365.",
-    ler: peloServidor("microsoft_365_mia"),
-  },
   // FORK MIA (.89): o transporte do disparo de e-mail marketing (docs/fork/email-marketing.md).
   {
     id: "email_marketing_amazon",

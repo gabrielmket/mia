@@ -231,7 +231,8 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // Relido na fusão da 1.107: o corpo do envio é lido com teto (`lerCorpoComTeto`) em vez do content-length declarado. O espelho baixa a mídia com o próprio teto (baixarArquivoPublico): nada a levar.
   // Relido na fusão da 1.121: a rota passou a aceitar token `dsk_` (`resolveAuthDual`, `config:read`/`config:write`, papel admin) e o audit leva `actorApiTokenId`. Nenhuma regra de negócio mudou; o espelho entra pela plataforma, com a autorização dele: nada a levar.
   { rota: "app/api/v1/message-templates/[id]/midias/route.ts", espelho: "lib/implantacao/mensagens.ts", impressao: "e186976911ca9d0f" },
-  { rota: "app/api/v1/channels/templates/criar/route.ts", espelho: "lib/implantacao/mensagens.ts", impressao: "42df61fe7056d0ea" },
+  // FORK MIA (MIA-815, D22): a leitura do canal que falha vira 500 `db_error`, e não "Nenhum canal oficial conectado.". O espelho (submeterModeloOficial) já faz o mesmo sem mudar: o erro de `credenciaisDaOrg` sobe como erro, e a `Recusa` de "reconecte o número" fica só para o `null`. Nada a levar.
+  { rota: "app/api/v1/channels/templates/criar/route.ts", espelho: "lib/implantacao/mensagens.ts", impressao: "618c50823b2e4d9b" },
   // Convite de equipe.
   // Relido na .75 (9020, mudança NOSSA na rota): convite que o banco não grava vira item de `failed` (`convite_nao_gravado`) e o lote segue, em vez de 500. O espelho faz o mesmo: desfecho `nao_gravou`, com aviso, e as outras pessoas seguem.
   // Relido na .76 (upstream 1.78, cobrança): o pedido inteiro é recusado antes do e-mail quando a empresa já ocupa os assentos do plano. O espelho faz a mesma conta e dá a mesma frase; com a cobrança desligada, não há limite.
@@ -321,7 +322,8 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // FORK MIA (MIA-547): a lista de exclusão. O espelho (porNaListaDeExclusao) segue o POST: `criarExclusaoSchema`, `enderecoValido`, o contato conferido na organização, o hash e o final, o 23505 como `ja_estava` e `campaign.suppression_added` sem o telefone.
   { rota: "app/api/v1/campaign-suppressions/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "17c9ada65afde165" },
   // FORK MIA (MIA-552): o rascunho do Broadcast oficial. O contrato é um só (lib/broadcast/esquemas.ts); o espelho (criarRascunho) segue o resto do POST: `quemEntraNaLista`, `peneirar` com `nomeDoContato`, `podeComecar` com o saldo e o preço, a lista em blocos de 500 desfeita se um falha e `broadcast.criado`. E a leitura do GET (verBroadcastsOficiais, `contarAndamento`).
-  { rota: "app/api/v1/broadcasts/route.ts", espelho: "lib/implantacao/broadcasts-oficiais.ts", impressao: "8b42a3ca509aec6c" },
+  // FORK MIA (D25, MIA-845): relido. A rota passou a responder 500 quando o modelo, o saldo ou o preço não são lidos; o espelho ainda não confere essas leituras, e isso vai para ele na M12 (MIA-846).
+  { rota: "app/api/v1/broadcasts/route.ts", espelho: "lib/implantacao/broadcasts-oficiais.ts", impressao: "c9a2c1a940789148" },
   // FORK MIA (MIA-552): a edição e o apagar do rascunho. O espelho (editarRascunho e o `tirar`) segue o PATCH e o DELETE: só rascunho, modelo novo APROVADO, a lista nova lida antes de escrever, a velha que sai antes, o bloco que falha zerando a lista, `broadcast.editado` e `broadcast.excluido`.
   { rota: "app/api/v1/broadcasts/[id]/route.ts", espelho: "lib/implantacao/broadcasts-oficiais.ts", impressao: "f3c44a8079d1dce6" },
   // FORK MIA (MIA-552): a apresentação do produto pela IA. O espelho (garantirApresentacaoDoProduto) segue o PATCH do upstream: a capacidade ligada, `catalogProductPresentationPatchSchema` com o `expected_updated_at`, áudio e fotos para ligar, o comparar-e-trocar no `updated_at` e `catalog_product.ai_presentation_updated`.

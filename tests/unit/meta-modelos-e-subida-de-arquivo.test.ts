@@ -510,6 +510,15 @@ describe("POST /api/v1/channels/templates/midia (o EXEMPLO do cabeçalho)", () =
     expect(fetchFalso).not.toHaveBeenCalled();
   });
 
+  // D22: o banco que não responde é erro de banco, e não "Nenhum canal oficial conectado.".
+  it("a leitura do canal falha: 500 db_error, sem `fetch`", async () => {
+    h.credenciaisDaOrg.mockRejectedValueOnce(new Error("não consegui ler o canal oficial da organização: caiu"));
+    const { res, corpo } = await chamar(arquivo(10, "image/jpeg", "a.jpg"));
+    expect(res.status).toBe(500);
+    expect(corpo.error?.code).toBe("db_error");
+    expect(fetchFalso).not.toHaveBeenCalled();
+  });
+
   it("a Meta recusa: 502 com o detalhe", async () => {
     fetchFalso.mockResolvedValueOnce(json(400, { error: { message: "x" } }));
     const { res, corpo } = await chamar(arquivo(10, "image/jpeg", "a.jpg"));
@@ -573,6 +582,15 @@ describe("POST /api/v1/broadcasts/midia (o arquivo que vai NO DISPARO)", () => {
     );
     expect(res.status).toBe(422);
     expect(corpo.error?.message).toContain("16 MB");
+    expect(fetchFalso).not.toHaveBeenCalled();
+  });
+
+  // D22: o banco que não responde é erro de banco, e não "Nenhum canal oficial conectado.".
+  it("a leitura do canal falha: 500 db_error, sem `fetch`", async () => {
+    h.credenciaisDaOrg.mockRejectedValueOnce(new Error("não consegui ler o canal oficial da organização: caiu"));
+    const { res, corpo } = await chamar(arquivo(10, "application/pdf", "a.pdf"));
+    expect(res.status).toBe(500);
+    expect(corpo.error?.code).toBe("db_error");
     expect(fetchFalso).not.toHaveBeenCalled();
   });
 

@@ -91,7 +91,13 @@ export async function POST(req: NextRequest): Promise<Response> {
     );
   }
 
-  const creds = await credenciaisDaOrg(authz.org.orgId);
+  // A leitura do canal que falha é erro de banco, e não "sem canal" (D22).
+  let creds: Awaited<ReturnType<typeof credenciaisDaOrg>>;
+  try {
+    creds = await credenciaisDaOrg(authz.org.orgId);
+  } catch (e) {
+    return fail("db_error", (e as Error).message, 500, { requestId });
+  }
   if (!creds) {
     return fail("invalid_request", "Nenhum canal oficial conectado.", 400, { requestId });
   }

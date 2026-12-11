@@ -283,13 +283,6 @@ const MARCA_CONGELADA: Record<string, EntradaDeMarca> = {
       "sufixo do `iCalUID` e prefixo das `extendedProperties` que GRAVAMOS dentro do Google Calendar do cliente. É por essa string que reconhecemos, meses depois, quais eventos daquela agenda vieram do CRM — e é o que impede o laço de eco. Trocar pela marca do revendedor faz todo evento já criado deixar de ser reconhecido, e o sintoma é compromisso fantasma ocupando horário, sem erro nenhum",
     marcas: ["deskcomm", "deskcomm.app"],
   },
-  // FORK MIA — a agenda do Outlook grava o mesmo rastro que a do Google.
-  "lib/agenda-mia/microsoft/transport.ts": {
-    categoria: "PROTOCOLO",
-    motivo:
-      "nomes das propriedades estendidas que GRAVAMOS dentro do evento do Outlook do cliente (`deskcomm_org`, `deskcomm_appointment`, `deskcomm_v`). É por elas que reconhecemos, meses depois, quais eventos daquela agenda vieram do CRM, e é o que impede o laço de eco — o mesmo papel das `extendedProperties` de lib/agenda/google/evento.ts. Trocar pela marca do revendedor deixaria órfão todo evento já publicado",
-    marcas: ["deskcomm_appointment", "deskcomm_org", "deskcomm_v"],
-  },
 
   // ─── INFRA — cookie/storage/contêiner. Renomear desloga ou perde estado. ───
   "app/layout.tsx": {
@@ -990,17 +983,15 @@ const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
     motivo:
       "endpoint da Bot API do Telegram (canal nativo do #3440): é para onde `lib/channels/bot/credentials.ts` envia `sendMessage` e registra o webhook. Endpoint padrão fixo de propósito — instalação que não configura nada tem de funcionar —, com override por TELEGRAM_API_BASE_URL para a prova em tela.",
   },
-  // FORK MIA — as duas agendas do Outlook convivem (docs/fork/agenda-microsoft.md, seção 10), e o
-  // objeto não aceita a mesma chave duas vezes: uma entrada por domínio, com os dois usos no motivo.
   "graph.microsoft.com": {
     categoria: "FORNECEDOR",
     motivo:
-      "API da Microsoft que a agenda do Outlook lê (#1754). O aplicativo é do cliente; o domínio é do fornecedor. FORK MIA: é também a Graph da nossa agenda do Outlook (calendários, eventos, assinaturas de mudança e a reunião do Teams), com a raiz em lib/agenda-mia/microsoft/enderecos.ts; o app é o que a instalação registrou no Azure.",
+      "API da Microsoft que a agenda do Outlook lê (#1754). O aplicativo é do cliente; o domínio é do fornecedor.",
   },
   "login.microsoftonline.com": {
     categoria: "FORNECEDOR",
     motivo:
-      "consentimento e token do OAuth da Microsoft para a agenda do Outlook (`lib/agenda/microsoft/oauth.ts`). FORK MIA: é também a identidade da nossa agenda do Outlook (`lib/agenda-mia/microsoft/`): a tela de consentimento para onde o usuário é REDIRECIONADO, o endpoint de token e o link de aprovação do TI da empresa, o par de `accounts.google.com` + `oauth2.googleapis.com`.",
+      "consentimento e token do OAuth da Microsoft para a agenda do Outlook (`lib/agenda/microsoft/oauth.ts`).",
   },
   "www.googleapis.com": {
     categoria: "FORNECEDOR",

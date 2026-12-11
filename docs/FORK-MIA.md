@@ -161,11 +161,15 @@ npx vitest run
   dentro de arquivos do upstream em vários lugares (navegação, canais, agenda). A
   medição de 25/09 deu 15 arquivos em conflito, todos de código. Mover para módulos
   próprios é trabalho contínuo, feito a cada vez que se mexe num desses arquivos.
-  A agenda do Outlook (9011, 9014, 9015) mora em `lib/agenda-mia/microsoft/`,
-  `lib/agenda-mia/` e `components/agenda/microsoft/` (desde a v1.129 o upstream tem a dele em
-  `lib/agenda/microsoft/`, e as duas convivem: seção 10 do documento), e a lista fechada dos pontos
-  de ligação dela no código do upstream está em
-  [`docs/fork/agenda-microsoft.md`](fork/agenda-microsoft.md), seção 3.4.
+  A agenda do Outlook: desde a MIA-483 a base é a do upstream (`lib/agenda/microsoft/`,
+  `calendar_connections`, `/admin/microsoft`), e a publicação virá dele (PR #5426). O que é nosso é
+  só o Teams como local de atendimento, desligado até estender a publicação dele
+  (`lib/agenda-mia/`, `lib/agenda-mia/microsoft/teams.ts`, `components/agenda/microsoft/`). As
+  tabelas da 9011, 9014 e 9015 ficam no banco. Os pontos de ligação que ficaram no código do
+  upstream são os do Teams: a rota de tipos, o `_handler` da marcação, o detalhe do compromisso
+  (rota e tela), a entrega do link pela IA (`meet-delivery`, `compromissos-do-contato`), a
+  ferramenta de agendamento do MCP e a tela de tipos. O que saiu, o que ficou e por quê está em
+  [`docs/fork/agenda-microsoft.md`](fork/agenda-microsoft.md), seção 11.
   As conversões da Meta por etapa são do upstream desde a .72 (0524); o que é só
   nosso (a volta dos leads de formulário, o diagnóstico da Meta) mora em
   `lib/conversoes-meta/`, e a lista do que é de quem está em
