@@ -177,6 +177,47 @@ describe("a régua pura (julgarSilencio)", () => {
     expect(horasUteisEntre(de, ate, "Europe/Lisbon")).toBe(0);
   });
 
+  // MIA-820 (dívida 37): o feriado nacional não conta como hora útil.
+  // 25/12/2026 e 01/01/2027 caem numa sexta; 21/04/2027 (Tiradentes) numa quarta.
+  it("⭐ 12 · Natal e Confraternização numa sexta: o feriado não conta, a sexta comum conta", () => {
+    expect(horasUteisEntre(sp("2026-12-25T08:00"), sp("2026-12-25T20:00"), SP)).toBe(0);
+    expect(horasUteisEntre(sp("2027-01-01T08:00"), sp("2027-01-01T20:00"), SP)).toBe(0);
+    expect(horasUteisEntre(sp("2026-12-18T08:00"), sp("2026-12-18T20:00"), SP)).toBeCloseTo(12, 5);
+    // Quinta à noite até segunda cedo: só o sábado conta (a régua não muda, sábado é útil).
+    expect(horasUteisEntre(sp("2026-12-24T20:00"), sp("2026-12-28T08:00"), SP)).toBeCloseTo(12, 5);
+    expect(horasUteisEntre(sp("2026-12-31T20:00"), sp("2027-01-04T08:00"), SP)).toBeCloseTo(12, 5);
+    expect(horasUteisEntre(sp("2026-12-17T20:00"), sp("2026-12-21T08:00"), SP)).toBeCloseTo(24, 5);
+  });
+
+  it("⭐ 12 · feriado no meio de uma semana normal: a quarta de Tiradentes não conta, a quarta anterior conta", () => {
+    expect(horasUteisEntre(sp("2027-04-21T08:00"), sp("2027-04-21T20:00"), SP)).toBe(0);
+    expect(horasUteisEntre(sp("2027-04-14T08:00"), sp("2027-04-14T20:00"), SP)).toBeCloseTo(12, 5);
+    expect(horasUteisEntre(sp("2027-04-20T19:00"), sp("2027-04-22T09:00"), SP)).toBeCloseTo(2, 5);
+    expect(horasUteisEntre(sp("2027-04-13T19:00"), sp("2027-04-15T09:00"), SP)).toBeCloseTo(14, 5);
+  });
+
+  it("⭐ 12 · calado no feriado não acusa; o mesmo silêncio num dia útil igual acusa", () => {
+    const casos = [
+      { feriado: ["2026-12-24T19:40", "2026-12-25T18:00"], comum: ["2026-12-17T19:40", "2026-12-18T18:00"] },
+      { feriado: ["2026-12-31T19:40", "2027-01-01T19:00"], comum: ["2026-12-10T19:40", "2026-12-11T19:00"] },
+      { feriado: ["2027-04-20T19:40", "2027-04-21T19:00"], comum: ["2027-04-13T19:40", "2027-04-14T19:00"] },
+    ];
+    for (const { feriado, comum } of casos) {
+      const noFeriado = julgarSilencio({ entradas: movimentado(sp(feriado[0]!)), voltasDeQueda: [], agora: sp(feriado[1]!), fuso: SP });
+      const noDiaComum = julgarSilencio({ entradas: movimentado(sp(comum[0]!)), voltasDeQueda: [], agora: sp(comum[1]!), fuso: SP });
+      expect(noFeriado, feriado[1]).toMatchObject({ veredicto: "normal", limiarHoras: 10 });
+      expect(noFeriado.veredicto === "normal" && noFeriado.horasCaladas, feriado[1]).toBeCloseTo(1 / 3, 5);
+      expect(noDiaComum, comum[1]).toMatchObject({ veredicto: "calado", limiarHoras: 10 });
+    }
+  });
+
+  it("⭐ 12 · o feriado é o dia de Brasília: a empresa em Manaus também não conta o 25/12", () => {
+    const MANAUS = "America/Manaus";
+    const manaus = (dataHora: string) => Date.parse(`${dataHora}:00-04:00`);
+    expect(horasUteisEntre(manaus("2026-12-25T08:00"), manaus("2026-12-25T20:00"), MANAUS)).toBe(0);
+    expect(horasUteisEntre(manaus("2026-12-18T08:00"), manaus("2026-12-18T20:00"), MANAUS)).toBeCloseTo(12, 5);
+  });
+
   it("uma volta de queda ANTES da última entrada não muda nada", () => {
     const ultima = sp("2026-12-09T08:00");
     const r = julgarSilencio({ entradas: movimentado(ultima), voltasDeQueda: [ultima - HORA], agora: sp("2026-12-09T18:00"), fuso: SP });
@@ -366,6 +407,18 @@ describe("a sonda (completarComAEntrada) com a régua do silêncio", () => {
     const agora = sp("2026-12-09T18:00");
     const { admin } = bancoDe({ org: { timezone: SP }, entradas: linhas(movimentado(sp("2026-12-09T08:00"))) });
     expect(await completarComAEntrada(admin, SESSAO, DE_PE, agora, medirSilencio)).toEqual({
+      ...DE_PE,
+      detail: DETALHE_NAO_RECEBE,
+      entradaAtrasada: true,
+    });
+  });
+
+  it("⭐ 12 · calado no Natal (sexta): a sonda não acusa \"não recebe\"; na sexta anterior, acusa", async () => {
+    const { admin: noNatal } = bancoDe({ org: { timezone: SP }, entradas: linhas(movimentado(sp("2026-12-24T19:40"))) });
+    expect(await completarComAEntrada(noNatal, SESSAO, DE_PE, sp("2026-12-25T18:00"), medirSilencio)).toEqual(DE_PE);
+    esquecerContextosDasEmpresas();
+    const { admin: naSexta } = bancoDe({ org: { timezone: SP }, entradas: linhas(movimentado(sp("2026-12-17T19:40"))) });
+    expect(await completarComAEntrada(naSexta, SESSAO, DE_PE, sp("2026-12-18T18:00"), medirSilencio)).toEqual({
       ...DE_PE,
       detail: DETALHE_NAO_RECEBE,
       entradaAtrasada: true,
