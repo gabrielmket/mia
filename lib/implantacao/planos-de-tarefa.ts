@@ -30,10 +30,25 @@
  *    entraria no jsonb sem erro.
  * 4. A gravação vai por `mudarSettingsDaOrganizacao`, que não pisa em quem
  *    gravou outra chave de `settings` no meio.
+ * 5. O prazo contado de um campo de data do negócio (#4717, MIA-408) só aceita
+ *    a chave de um campo de DATA do NEGÓCIO de algum funil DESTA empresa
+ *    (`camposDeDataDoNegocio`), que é a lista que o seletor da tela oferece. A
+ *    rota aceita qualquer chave, porque na tela não há como digitar outra; aqui
+ *    uma letra trocada viraria, em silêncio, tarefa sem prazo em todo negócio.
+ *    Passo sem `vence_em_dias` e sem `prazo` mantém o prazo que o passo da
+ *    mesma posição já tinha (o campo omitido não muda nada).
+ *
+ * O setor da tarefa (#4883) e a tarefa que se repete (#4595) NÃO são do passo
+ * do plano: o setor é deduzido na leitura (`lib/tarefas/setor-da-tarefa.ts`) e
+ * a recorrência é da tarefa avulsa (`lib/tarefas/recorrencia.ts`). A tela de
+ * planos não os grava, e esta operação também não.
  */
 import { audit } from "@/lib/audit";
+import { camposDeDataDoNegocio } from "@/lib/leads/campos-do-funil";
 import { Recusa } from "@/lib/mcp-plataforma/recusa";
-import { lePlanosDoSettings, planosSchema, type PlanoDeTarefas } from "@/lib/tarefas/plano";
+import { LIMITES_DO_PLANO } from "@/lib/tarefas/limites-do-plano";
+import { lePlanosDoSettings, planosSchema, type PassoDePlano, type PlanoDeTarefas } from "@/lib/tarefas/plano";
+import type { PrazoDoPasso } from "@/lib/tarefas/prazo-relativo";
 import type { PrioridadeDaTarefa } from "@/lib/tarefas/tipos";
 
 import { chaveDoNome, mesmoConteudo, mudarSettingsDaOrganizacao, type Desfecho, type Implantacao } from "./base";
@@ -43,11 +58,23 @@ import { acharMembro, lerMembros, type Membro } from "./equipe";
 export const TETO_DE_PLANOS = 50;
 export const TETO_DE_PASSOS = 30;
 
+/**
+ * De onde o prazo do passo conta: da aplicação do plano (o modo de sempre) ou
+ * de um campo de data do negócio (`campo` é a chave; `dias` negativo é antes).
+ */
+export interface PrazoPedido {
+  modo: "dias_a_partir_de_hoje" | "campo_de_data";
+  campo?: string | null;
+  dias: number;
+}
+
 export interface PassoPedido {
   titulo: string;
   descricao?: string | null;
-  /** Dias entre a aplicação do plano e o prazo da tarefa. */
-  vence_em_dias: number;
+  /** Dias entre a aplicação do plano e o prazo da tarefa (o modo de sempre). */
+  vence_em_dias?: number;
+  /** O prazo na forma da tela. Sem ele e sem `vence_em_dias`, fica o prazo do passo da mesma posição. */
+  prazo?: PrazoPedido;
   prioridade?: PrioridadeDaTarefa;
   /** "dono_do_lead" (o padrão) ou o e-mail (ou id) de uma pessoa da equipe. */
   responsavel?: string;
@@ -100,6 +127,93 @@ function responsavelDoPasso(
   }
 }
 
+/** Um campo de data do negócio e os funis desta empresa que o declaram. */
+export interface CampoDeDataDaEmpresa {
+  chave: string;
+  rotulo: string;
+  funis: string[];
+}
+
+/**
+ * Os campos de DATA do NEGÓCIO de todos os funis da empresa, um por chave: a
+ * MESMA lista do seletor da tela (`camposDeDataDosFunis` em
+ * `app/app/tasks/planos/_client.tsx`). O prazo lê `custom_fields[chave]` do
+ * card, então a mesma chave em dois funis é o mesmo campo para o plano.
+ */
+export async function camposDeDataDaEmpresa(c: Implantacao): Promise<CampoDeDataDaEmpresa[]> {
+  const { data, error } = await c.admin.from("crm_pipelines").select("name, settings").eq("organization_id", c.orgId);
+  if (error) throw new Error(`não foi possível ler os funis: ${error.message}`);
+  const porChave = new Map<string, CampoDeDataDaEmpresa>();
+  for (const funil of (data ?? []) as Array<{ name?: string | null; settings?: Record<string, unknown> | null }>) {
+    const settings = funil.settings && typeof funil.settings === "object" && !Array.isArray(funil.settings) ? funil.settings : null;
+    for (const campo of camposDeDataDoNegocio(settings)) {
+      const visto = porChave.get(campo.key);
+      if (visto) visto.funis.push(funil.name ?? "");
+      else porChave.set(campo.key, { chave: campo.key, rotulo: campo.label, funis: [funil.name ?? ""] });
+    }
+  }
+  return [...porChave.values()];
+}
+
+/**
+ * O prazo do passo, já na forma gravada. Ordem de quem manda: `prazo` (a forma
+ * da tela) > `vence_em_dias` (o modo de sempre) > o prazo que o passo da mesma
+ * posição já tinha. Os dois juntos só passam quando dizem a mesma coisa (é o
+ * que a leitura devolve no modo de sempre, e quem copia a leitura manda os dois).
+ */
+function prazoDoPassoPedido(
+  s: PassoPedido,
+  anterior: PassoDePlano | undefined,
+  campos: () => CampoDeDataDaEmpresa[],
+  onde: string,
+): PrazoDoPasso {
+  const teto = LIMITES_DO_PLANO.venceEmDias;
+  if (s.prazo !== undefined) {
+    const { modo, dias } = s.prazo;
+    if (s.vence_em_dias !== undefined && (modo !== "dias_a_partir_de_hoje" || dias !== s.vence_em_dias)) {
+      throw new Recusa(
+        `${onde}: o passo trouxe \`vence_em_dias\` (${s.vence_em_dias}) e um \`prazo\` que diz outra coisa. ` +
+          "Mande um só: `vence_em_dias` para contar da aplicação do plano, ou `prazo` (por exemplo " +
+          '{ "modo": "campo_de_data", "campo": "<chave>", "dias": -7 }) para contar de um campo de data do negócio.',
+      );
+    }
+    if (modo === "dias_a_partir_de_hoje") {
+      if (dias < 0 || dias > teto) {
+        throw new Recusa(
+          `${onde}.prazo.dias: contado da aplicação do plano, o prazo vai de 0 a ${teto} dias (veio ${dias}). ` +
+            "Dias negativos só valem contados de um campo de data do negócio (modo `campo_de_data`).",
+        );
+      }
+      return { modo, dias };
+    }
+    const chave = s.prazo.campo?.trim() ?? "";
+    const disponiveis = campos();
+    const lista =
+      disponiveis.length > 0
+        ? `Os campos de data do negócio desta empresa são: ${disponiveis.map((f) => `«${f.chave}» (${f.rotulo}, funil ${f.funis.join(", ")})`).join("; ")}.`
+        : "Esta empresa não tem campo de data do negócio em nenhum funil: crie um com plataforma_garantir_funil (`campos`, tipo `date`, do negócio) antes.";
+    if (chave === "") {
+      throw new Recusa(`${onde}.prazo.campo: no modo \`campo_de_data\` o passo precisa da chave do campo. ${lista}`);
+    }
+    if (!disponiveis.some((f) => f.chave === chave)) {
+      throw new Recusa(
+        `${onde}.prazo.campo: «${chave}» não é um campo de DATA do NEGÓCIO em nenhum funil desta empresa ` +
+          `(o prazo leria um campo que o card não tem, e toda tarefa do passo nasceria sem prazo). ${lista}`,
+      );
+    }
+    if (dias < -teto || dias > teto) {
+      throw new Recusa(`${onde}.prazo.dias: de ${-teto} (antes do campo) a ${teto} (depois do campo); veio ${dias}.`);
+    }
+    return { modo, campo: chave, dias };
+  }
+  if (s.vence_em_dias !== undefined) return { modo: "dias_a_partir_de_hoje", dias: s.vence_em_dias };
+  if (anterior) return anterior.prazo;
+  throw new Recusa(
+    `${onde}: o passo não tem prazo. Mande \`vence_em_dias\` (dias contados da aplicação do plano) ou \`prazo\` ` +
+      '(por exemplo { "modo": "campo_de_data", "campo": "<chave>", "dias": -7 }). Sem os dois, o passo só mantém o prazo que um passo da mesma posição já tinha.',
+  );
+}
+
 export async function garantirPlanosDeTarefa(
   c: Implantacao,
   pedidos: PlanoPedido[],
@@ -107,6 +221,8 @@ export async function garantirPlanosDeTarefa(
   const avisos: string[] = [];
   const precisaDaEquipe = pedidos.some((p) => p.passos.some((s) => s.responsavel !== undefined && chaveDoNome(s.responsavel) !== "dono_do_lead"));
   const equipe = precisaDaEquipe ? await lerMembros(c.admin, c.orgId) : [];
+  const precisaDosCampos = pedidos.some((p) => p.passos.some((s) => s.prazo?.modo === "campo_de_data"));
+  const campos = precisaDosCampos ? await camposDeDataDaEmpresa(c) : [];
 
   let resultado: PlanoGarantido[] = [];
   let total = 0;
@@ -151,20 +267,23 @@ export async function garantirPlanosDeTarefa(
       vistosNoPedido.add(id);
       usados.add(id);
 
-      const passos = pedido.passos.map((s, j) => ({
-        ordem: j + 1,
-        titulo: s.titulo.trim(),
-        descricao: s.descricao?.trim() ? s.descricao.trim() : null,
-        // Upstream v1.117 (#4717): o passo guarda o prazo em `prazo`, e
-        // `vence_em_dias` sobra só no modo de sempre, com o mesmo número. É a
-        // forma que `lePlanosDoSettings` devolve, então um pedido igual ao que
-        // está gravado continua saindo como `ja_estava`. O MCP ainda não grava o
-        // prazo por campo de data (lista "falta no MCP" da fusão da v1.117).
-        prazo: { modo: "dias_a_partir_de_hoje" as const, dias: s.vence_em_dias },
-        vence_em_dias: s.vence_em_dias,
-        prioridade: s.prioridade ?? "medium",
-        atribuir_a: responsavelDoPasso(s.responsavel, () => equipe, `planos[${i}].passos[${j}]`),
-      }));
+      const passos: PassoDePlano[] = pedido.passos.map((s, j) => {
+        const onde = `planos[${i}].passos[${j}]`;
+        const prazo = prazoDoPassoPedido(s, existente?.passos[j], () => campos, onde);
+        return {
+          ordem: j + 1,
+          titulo: s.titulo.trim(),
+          descricao: s.descricao?.trim() ? s.descricao.trim() : null,
+          // Upstream v1.117 (#4717): o passo guarda o prazo em `prazo`, e
+          // `vence_em_dias` sobra só no modo de sempre, com o mesmo número. É a
+          // forma que `lePlanosDoSettings` devolve, então um pedido igual ao que
+          // está gravado continua saindo como `ja_estava`.
+          prazo,
+          ...(prazo.modo === "dias_a_partir_de_hoje" ? { vence_em_dias: prazo.dias } : {}),
+          prioridade: s.prioridade ?? "medium",
+          atribuir_a: responsavelDoPasso(s.responsavel, () => equipe, onde),
+        };
+      });
       const desejado: PlanoDeTarefas = {
         id,
         nome,
@@ -190,7 +309,7 @@ export async function garantirPlanosDeTarefa(
       throw new Recusa(
         `Os planos de tarefa não passaram na conferência${caminho ? ` (${caminho})` : ""}: ${problema?.message ?? "valor não aceito"}. ` +
           `A régua: até ${TETO_DE_PLANOS} planos por empresa, nome de 1 a 120 caracteres, de 1 a ${TETO_DE_PASSOS} passos por plano, ` +
-          "título do passo de 1 a 200 caracteres e prazo de 0 a 365 dias.",
+          "título do passo de 1 a 200 caracteres e prazo de 0 a 365 dias (de -365 a 365 contado de um campo de data do negócio).",
       );
     }
     total = lista.length;
