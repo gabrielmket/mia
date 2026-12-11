@@ -184,7 +184,7 @@ export function bancoEmMemoria(
         q
       ),
       // `or("a.is.null,a.lt.\"x\"")`: as duas formas que o passo do pagamento usa (FORK MIA, .98),
-      // `a.eq.x` e `a.lte.x`.
+      // `a.eq.x`, `a.like.x*` e `a.lte.x`.
       or: (expr: string) => (
         filtros.push((l) =>
           expr.split(",").some((parte) => {
@@ -193,6 +193,17 @@ export function bancoEmMemoria(
             // `a.eq.x`: a resolução das skills (a da empresa ou a de plataforma), upstream 1.107.
             const igual = /^(\w+)\.eq\.(.+)$/.exec(parte);
             if (igual) return String(l[igual[1] as string] ?? "") === igual[2];
+            // `a.like.x*`: `*` (ou `%`) é qualquer sequência e `_` um caractere, como no
+            // PostgREST (FORK MIA, MIA-839: o "envio restrito" é lido pelo prefixo).
+            const parecido = /^(\w+)\.like\.(.+)$/.exec(parte);
+            if (parecido) {
+              const re = new RegExp(
+                `^${(parecido[2] as string).replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/[*%]/g, ".*").replace(/_/g, ".")}$`,
+                "s",
+              );
+              const v = l[parecido[1] as string];
+              return typeof v === "string" && re.test(v);
+            }
             const menor = /^(\w+)\.lt\."?([^"]+)"?$/.exec(parte);
             if (menor) return (l[menor[1] as string] as string) < (menor[2] as string);
             // `a.lte.x`: a guarda de ordem da saída e da volta da coexistência (S4).

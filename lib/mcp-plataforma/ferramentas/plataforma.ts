@@ -21,7 +21,7 @@ import { z } from "zod";
 
 import { MODULOS } from "@/lib/modulos/vendaveis";
 import { nomeDoCanal } from "@/lib/channels/estado";
-import { STATUS_SAUDAVEL } from "@/lib/channels/health";
+import { DETALHE_NAO_RECEBE, PREFIXO_ENVIO_RESTRITO, STATUS_SAUDAVEL, defeitoDoNumero } from "@/lib/channels/health";
 import { saldoDaPlataforma } from "@/lib/ai/custo/saldo-da-plataforma";
 import { lerSaldoDaCarteira } from "@/lib/carteira/ler-saldo";
 import { CARIMBO_DO_SCHEMA, TABELA_DO_CARIMBO } from "@/lib/schema/carimbo";
@@ -129,6 +129,75 @@ async function numerosSemIa(admin: SupabaseClient): Promise<NumeroSemIa[] | null
       .filter((c) => contam.has(c.organization_id))
       .slice(0, TETO_DE_NUMEROS_SEM_IA)
       .map((c) => ({ canal_id: c.id, organization_id: c.organization_id, nome: nomeDoCanal(c), testadores: 0 as const }));
+  } catch {
+    return null;
+  }
+}
+
+/** Quantos números com defeito a saúde mostra. */
+const TETO_DE_NUMEROS_COM_DEFEITO = 50;
+
+interface NumeroComDefeito {
+  canal_id: string;
+  organization_id: string;
+  nome: string;
+  defeito: "nao_recebe" | "envio_restrito";
+  /** Só no `envio_restrito`: o código que `defeitoDoNumero` devolve. */
+  codigo?: string;
+  e_o_numero_de_avisos: boolean;
+}
+
+/**
+ * FORK MIA (MIA-839) · Os números CONECTADOS COM DEFEITO: `STATUS_SAUDAVEL`, sem
+ * arquivar, com um `status_reason` que o vigia gravou como defeito (não recebe
+ * mensagens, ou envio restrito). O vigia mantém `WORKING` de propósito nesses
+ * casos (`lib/channels/health.ts`), então a lista de `canais_fora_do_ar` nunca
+ * os mostra: sem esta, o MCP dizia "nenhum número com problema" com um número
+ * que não recebe.
+ *
+ * A régua é a do vigia (`defeitoDoNumero`, só importada): o motivo que não é
+ * defeito (o de outro dono, como o reparo de conexão) sai, sem segunda lista de
+ * textos. O mesmo recorte de `canais_fora_do_ar`: toda empresa, inclusive
+ * demonstração e parada, porque é o estado da instalação. Sem telefone e sem o
+ * `status_reason` cru. `null` = a leitura falhou (não é "nenhum número").
+ */
+async function numerosComDefeito(admin: SupabaseClient): Promise<NumeroComDefeito[] | null> {
+  try {
+    const { data, error } = await admin
+      .from("channel_sessions")
+      .select("id, organization_id, display_name, phone_number, status_reason, e_numero_de_avisos")
+      .is("archived_at", null)
+      .eq("status", STATUS_SAUDAVEL)
+      // O defeito é filtrado NA CONSULTA, antes do teto: o motivo de outro dono
+      // também fica no número conectado (o vigia não mexe nele), e 51 deles antes
+      // na ordem esconderiam o número que não recebe. O `_` do LIKE só alarga; o
+      // juiz final segue `defeitoDoNumero`, logo abaixo.
+      .or(`status_reason.eq.${DETALHE_NAO_RECEBE},status_reason.like.${PREFIXO_ENVIO_RESTRITO}*`)
+      .order("organization_id", { ascending: true })
+      .order("id", { ascending: true })
+      .limit(TETO_DE_NUMEROS_COM_DEFEITO + 1);
+    if (error) return null;
+    const lista: NumeroComDefeito[] = [];
+    for (const linha of (data ?? []) as Array<{
+      id: string;
+      organization_id: string;
+      display_name: string | null;
+      phone_number: string | null;
+      status_reason: string | null;
+      e_numero_de_avisos: boolean | null;
+    }>) {
+      const defeito = defeitoDoNumero(linha.status_reason);
+      if (!defeito) continue;
+      lista.push({
+        canal_id: linha.id,
+        organization_id: linha.organization_id,
+        nome: nomeDoCanal(linha),
+        defeito: defeito.tipo,
+        ...(defeito.tipo === "envio_restrito" ? { codigo: defeito.codigo } : {}),
+        e_o_numero_de_avisos: linha.e_numero_de_avisos === true,
+      });
+    }
+    return lista.slice(0, TETO_DE_NUMEROS_COM_DEFEITO);
   } catch {
     return null;
   }
@@ -249,7 +318,10 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
       "os provedores, quantos recebimentos a empresa tem em cada situação e quando foi o último pago. Sem endereço de aviso, sem hash e sem valor. " +
       // FORK MIA (upstream 1.118, MIA-79): o módulo opcional por empresa.
       "Em `modulos_opcionais`: cada módulo opcional da instalação que se decide por empresa, com o `estado` escolhido para ela (`herda`, `ligado` ou `desligado`), " +
-      "se vale agora (`efetivo`) e se a instalação o tem desligado (`bloqueado_pela_instalacao`). Muda com plataforma_definir_modulo_da_empresa. \"nao_lido\" = a leitura falhou.",
+      "se vale agora (`efetivo`) e se a instalação o tem desligado (`bloqueado_pela_instalacao`). Muda com plataforma_definir_modulo_da_empresa. \"nao_lido\" = a leitura falhou. " +
+      // FORK MIA (MIA-839): o defeito do número conectado.
+      "Em `canais`, cada número traz `defeito`: `null`, ou o que o vigia marcou no número conectado (`{ tipo: \"nao_recebe\" }` ou `{ tipo: \"envio_restrito\", codigo }`). " +
+      "`canais: null` = a leitura falhou.",
     inputSchema: {
       organization_id: z.string().uuid().describe("O id do cliente."),
     },
@@ -273,7 +345,8 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
           .is("revoked_at", null),
         admin
           .from("channel_sessions")
-          .select("id, display_name, phone_number, provider, status")
+          // FORK MIA (MIA-839): `status_reason` só para julgar o defeito; não sai cru.
+          .select("id, display_name, phone_number, provider, status, status_reason")
           .eq("organization_id", id)
           .is("archived_at", null),
         // O MESMO saldo da tela e da trava do disparo, pelo extrato inteiro. O
@@ -337,7 +410,26 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
           planos_de_tarefa: lePlanosDoSettings(settings).length,
         },
         modulos: (modulos.data ?? []).map((m) => (m as { modulo: string }).modulo),
-        canais: canais.data ?? [],
+        // FORK MIA (MIA-839): cada número com `defeito` (o do vigia, só no conectado),
+        // sem o `status_reason` cru. Leitura que falha diz `null`, não "cliente sem número".
+        canais:
+          canais.error
+            ? null
+            : ((canais.data ?? []) as Array<{
+                id: string;
+                display_name: string | null;
+                phone_number: string | null;
+                provider: string | null;
+                status: string | null;
+                status_reason: string | null;
+              }>).map((c) => ({
+                id: c.id,
+                display_name: c.display_name,
+                phone_number: c.phone_number,
+                provider: c.provider,
+                status: c.status,
+                defeito: c.status === STATUS_SAUDAVEL ? defeitoDoNumero(c.status_reason) : null,
+              })),
         saldo_cents: saldo.saldo_cents,
         // O extrato passou do teto de leitura e a soma é parcial.
         saldo_truncado: saldo.truncado,
@@ -391,11 +483,15 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
       "Traz a FILA MORTA de Admin › Fila morta (`fila_morta`: total, truncado e até 20 grupos pela causa, dos maiores, com a quantidade, os tipos, os ids das empresas e o mais antigo e o mais recente; " +
       "sem id de job nem o erro inteiro; null = a leitura falhou). Devolver à fila é na tela (Admin › Fila morta), não por aqui. " +
       "Traz os NÚMEROS EM QUE A IA NÃO RESPONDE A NINGUÉM (`numeros_sem_ia`, até 50: conectados, em pré-go-live e sem nenhum testador, de empresa operante; canal_id, empresa e nome; null = a leitura falhou). " +
-      "Pode ser de propósito (o cliente ainda não aprovou): abrir a IA do número ou cadastrar testador é na tela do canal, não por aqui.",
+      "Pode ser de propósito (o cliente ainda não aprovou): abrir a IA do número ou cadastrar testador é na tela do canal, não por aqui. " +
+      // FORK MIA (MIA-839)
+      "Traz os NÚMEROS CONECTADOS COM DEFEITO (`numeros_com_defeito`, até 50: conectados, mas o vigia marcou que não recebem mensagens ou que o envio está restrito; " +
+      "canal_id, empresa, nome, `defeito` (`nao_recebe` ou `envio_restrito`, com o `codigo` da plataforma) e se é o número de avisos; null = a leitura falhou). " +
+      "Eles não aparecem em `canais_fora_do_ar`, que é só do número caído (null = a leitura falhou). O que fazer é na tela de Conexões, não por aqui.",
     inputSchema: {},
     operacao: null,
     handler: async ({ admin }) => {
-      const [carimbo, caidos, saldo, chaveDoCpf, incidentes, filaMorta, semIa] = await Promise.all([
+      const [carimbo, caidos, saldo, chaveDoCpf, incidentes, filaMorta, semIa, comDefeito] = await Promise.all([
         admin
           .from(TABELA_DO_CARIMBO)
           .select("migration_mais_nova, aplicado_em, erros_inesperados, erros_amostra")
@@ -406,12 +502,16 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
           .select("id, organization_id, display_name, phone_number, status, e_numero_de_avisos")
           .is("archived_at", null)
           .neq("status", STATUS_SAUDAVEL)
+          // FORK MIA (MIA-839): a lista de 50 sai sempre igual.
+          .order("organization_id", { ascending: true })
+          .order("id", { ascending: true })
           .limit(50),
         saldoDaPlataforma(admin),
         chaveDoCpfSemeada(admin),
         lerIncidentesAbertos(admin),
         lerFilaMorta(admin),
         numerosSemIa(admin),
+        numerosComDefeito(admin),
       ]);
 
       const linha = carimbo.data as {
@@ -439,7 +539,8 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
         // O número de AVISOS caído é outro tamanho de problema: enquanto ele
         // estiver fora, NENHUM cliente recebe aviso de bastão. Marcá-lo aqui
         // evita que ele se esconda numa lista de canais caídos.
-        canais_fora_do_ar: (caidos.data ?? []).map((c) => {
+        // FORK MIA (MIA-839): leitura que falha diz `null`, não "nenhum fora do ar".
+        canais_fora_do_ar: caidos.error ? null : (caidos.data ?? []).map((c) => {
           const s = c as {
             id: string;
             organization_id: string;
@@ -463,6 +564,7 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
         incidentes_abertos: incidentes,
         fila_morta: filaMorta,
         numeros_sem_ia: semIa,
+        numeros_com_defeito: comDefeito,
         credito_de_ia: {
           saldo_usd: saldo.saldoUsd,
           dias_restantes: saldo.diasRestantes,
