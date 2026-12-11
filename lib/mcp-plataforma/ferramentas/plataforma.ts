@@ -33,7 +33,7 @@ import { lerModulosOpcionaisDaEmpresa } from "@/lib/implantacao/modulos-da-empre
 import type { FerramentaDePlataforma } from "../tipos";
 // FORK MIA (.90): a jornada de assinatura (docs/fork/jornada-de-assinatura.md).
 import { moduloLigado } from "@/lib/instalacao/modulos";
-import { MODULO_QUE_EXIGE_A_INSTALACAO } from "@/lib/planos-mia/catalogo";
+import { MODULO_QUE_EXIGE_A_INSTALACAO, ROTULO_DO_MODULO_DO_PLANO } from "@/lib/planos-mia/catalogo";
 import { lerDetalheDaEmpresa } from "@/lib/planos-mia/empresas-do-cadastro";
 import { lerPlanosComModulos } from "@/lib/planos-mia/leitura";
 import { modulosPeloPlano } from "@/lib/planos-mia/modulos";
@@ -49,6 +49,90 @@ import { cobrancasParaATime } from "@/lib/area-de-cobranca/para-a-time";
 import { estadoDoAvisoDaQueda } from "@/lib/avisos/aviso-da-queda";
 // FORK MIA (MIA-19): o link de pagamento na conversa (upstream 9312), só leitura.
 import { linkDePagamentoParaATime } from "@/lib/pagamentos/para-a-time";
+// FORK MIA (MIA-546): os incidentes sem baixa, na saúde.
+import { lerIncidentesAbertos } from "./incidentes";
+// FORK MIA (MIA-699): a fila morta e os números em que a IA não responde a ninguém, na saúde.
+import { lerFilaMorta } from "@/lib/operacao/fila-morta";
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
+import { ehOperante } from "@/lib/organizacao/operante";
+import {
+  AI_GATE_PRE_GO_LIVE,
+  lerIdentidadesSociaisDeTeste,
+  lerNumerosDeTeste,
+  preGoLiveAtivo,
+} from "@/lib/ai/elegibilidade/pre-go-live";
+
+/** Quantos números sem IA a saúde mostra. */
+const TETO_DE_NUMEROS_SEM_IA = 50;
+
+interface NumeroSemIa {
+  canal_id: string;
+  organization_id: string;
+  nome: string;
+  testadores: 0;
+}
+
+/**
+ * FORK MIA (MIA-699) · Os números em que a IA NÃO RESPONDE A NINGUÉM: conectados
+ * (`STATUS_SAUDAVEL`), sem arquivar, em `pre_go_live` e sem nenhum testador
+ * (0 números de teste e 0 identidades sociais de teste), de empresa operante e
+ * fora da demonstração. Todo número nasce assim (`metadataInicialDoCanal`): a IA
+ * só responde aos testadores até alguém abrir na tela do canal. Pode ser de
+ * propósito (o cliente ainda não aprovou), mas quem implanta precisa ver, senão
+ * publica o agente e a IA continua calada.
+ *
+ * O número em `pre_go_live` COM testador não entra: está em teste, como deve. A
+ * lista de testadores nunca sai daqui, nem a contagem dela (é sempre 0).
+ * `null` = a leitura falhou (não é "nenhum número").
+ */
+async function numerosSemIa(admin: SupabaseClient): Promise<NumeroSemIa[] | null> {
+  try {
+    const lido = await lerTodasAsPaginas<{
+      id: string;
+      organization_id: string;
+      display_name: string | null;
+      phone_number: string | null;
+      metadata: unknown;
+    }>(
+      (de, ate, pedirContagem) =>
+        admin
+          .from("channel_sessions")
+          .select("id, organization_id, display_name, phone_number, metadata", pedirContagem ? { count: "exact" } : undefined)
+          .is("archived_at", null)
+          .eq("status", STATUS_SAUDAVEL)
+          .eq("metadata->>ai_gate_mode", AI_GATE_PRE_GO_LIVE)
+          .order("organization_id", { ascending: true })
+          .order("id", { ascending: true })
+          .range(de, ate),
+      { paginasMaximas: 5 },
+    );
+    if (lido.erro) return null;
+    // A régua do portão é a de `pre-go-live.ts` (só importada): o filtro do banco
+    // corta o volume, e `preGoLiveAtivo` confere também o `ai_gate`.
+    const calados = lido.linhas.filter(
+      (c) =>
+        preGoLiveAtivo(c.metadata) &&
+        lerNumerosDeTeste(c.metadata).length === 0 &&
+        lerIdentidadesSociaisDeTeste(c.metadata).length === 0,
+    );
+    if (calados.length === 0) return [];
+
+    const ids = [...new Set(calados.map((c) => c.organization_id))];
+    const { data: orgs, error } = await admin.from("organizations").select("id, status, demonstracao").in("id", ids);
+    if (error) return null;
+    const contam = new Set(
+      ((orgs ?? []) as Array<{ id: string; status: string | null; demonstracao: boolean | null }>)
+        .filter((o) => ehOperante(o.status) && o.demonstracao !== true)
+        .map((o) => o.id),
+    );
+    return calados
+      .filter((c) => contam.has(c.organization_id))
+      .slice(0, TETO_DE_NUMEROS_SEM_IA)
+      .map((c) => ({ canal_id: c.id, organization_id: c.organization_id, nome: nomeDoCanal(c), testadores: 0 as const }));
+  } catch {
+    return null;
+  }
+}
 
 /**
  * A chave do CPF está semeada? Só sim ou não, e o VALOR nunca sai.
@@ -264,16 +348,32 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
     name: "plataforma_listar_modulos",
     description:
       "Os módulos que se vendem separado, com o que cada um destrava. Use para " +
-      "saber a chave antes de liberar.",
+      "saber a chave antes de liberar. " +
+      // FORK MIA (MIA-759): a lista traz toda chave que plataforma_liberar_modulo aceita.
+      "`crm_b2b` (Vendas B2B) vem marcado com `exige_o_modulo_da_instalacao`: só vale com o módulo da instalação ligado (Admin › Sistema) " +
+      "e para a empresa num plano sem ele, como plataforma_liberar_modulo avisa.",
     inputSchema: {},
     operacao: null,
+    // FORK MIA (MIA-759): o catálogo, sem ler o banco. A recusa da chave
+    // desconhecida em plataforma_liberar_modulo manda olhar esta lista, e
+    // `crm_b2b` faltava nela: o agente que seguia a recusa não achava a chave.
+    // Se o módulo da instalação está desligado, o aviso sai ao liberar.
     handler: async () => ({
-      modulos: MODULOS.map((m) => ({
-        chave: m.chave,
-        rotulo: m.rotulo,
-        descricao: m.descricao,
-        telas: m.telas,
-      })),
+      modulos: [
+        ...MODULOS.map((m) => ({
+          chave: m.chave,
+          rotulo: m.rotulo,
+          descricao: m.descricao,
+          telas: m.telas,
+        })),
+        {
+          chave: MODULO_QUE_EXIGE_A_INSTALACAO,
+          rotulo: ROTULO_DO_MODULO_DO_PLANO[MODULO_QUE_EXIGE_A_INSTALACAO].rotulo,
+          descricao: ROTULO_DO_MODULO_DO_PLANO[MODULO_QUE_EXIGE_A_INSTALACAO].descricao,
+          telas: [] as string[],
+          exige_o_modulo_da_instalacao: true,
+        },
+      ],
     }),
   },
 
@@ -283,11 +383,19 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
       "O estado da INSTALAÇÃO numa resposta: o schema veio junto com o código " +
       "no último deploy, quais números estão fora do ar, quanto resta de " +
       "crédito de IA e se a chave que cifra o CPF dos contatos está semeada no banco " +
-      "(só sim ou não: o valor nunca sai). É a primeira pergunta depois de implantar.",
+      "(só sim ou não: o valor nunca sai). É a primeira pergunta depois de implantar. " +
+      // FORK MIA (MIA-546)
+      "Traz também os INCIDENTES sem baixa de Admin › Incidentes (`incidentes_abertos`, até 50, dos mais novos: id, empresa, tipo, gravidade, situação e quando abriu; " +
+      "null = a leitura falhou). A baixa é com plataforma_resolver_incidente. " +
+      // FORK MIA (MIA-699)
+      "Traz a FILA MORTA de Admin › Fila morta (`fila_morta`: total, truncado e até 20 grupos pela causa, dos maiores, com a quantidade, os tipos, os ids das empresas e o mais antigo e o mais recente; " +
+      "sem id de job nem o erro inteiro; null = a leitura falhou). Devolver à fila é na tela (Admin › Fila morta), não por aqui. " +
+      "Traz os NÚMEROS EM QUE A IA NÃO RESPONDE A NINGUÉM (`numeros_sem_ia`, até 50: conectados, em pré-go-live e sem nenhum testador, de empresa operante; canal_id, empresa e nome; null = a leitura falhou). " +
+      "Pode ser de propósito (o cliente ainda não aprovou): abrir a IA do número ou cadastrar testador é na tela do canal, não por aqui.",
     inputSchema: {},
     operacao: null,
     handler: async ({ admin }) => {
-      const [carimbo, caidos, saldo, chaveDoCpf] = await Promise.all([
+      const [carimbo, caidos, saldo, chaveDoCpf, incidentes, filaMorta, semIa] = await Promise.all([
         admin
           .from(TABELA_DO_CARIMBO)
           .select("migration_mais_nova, aplicado_em, erros_inesperados, erros_amostra")
@@ -301,6 +409,9 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
           .limit(50),
         saldoDaPlataforma(admin),
         chaveDoCpfSemeada(admin),
+        lerIncidentesAbertos(admin),
+        lerFilaMorta(admin),
+        numerosSemIa(admin),
       ]);
 
       const linha = carimbo.data as {
@@ -349,6 +460,9 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
         // Sem a chave, todo contato com CPF é salvo SEM o CPF (upstream 1.78, 0597):
         // a atualização a semeia do .env, e o bootstrap do fork também (.76).
         chave_do_cpf: chaveDoCpf,
+        incidentes_abertos: incidentes,
+        fila_morta: filaMorta,
+        numeros_sem_ia: semIa,
         credito_de_ia: {
           saldo_usd: saldo.saldoUsd,
           dias_restantes: saldo.diasRestantes,
@@ -471,7 +585,9 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
       // FORK MIA (.90): a origem "pela Time" e o módulo que o plano também liga.
       "A liberação daqui é a origem \"pela Time\": fica mesmo quando a empresa troca de plano. Se o plano da empresa já liga o mesmo módulo, a resposta " +
       "avisa. `crm_b2b` (Vendas B2B) também se libera aqui: vale para a empresa que está num plano sem ele (com a cobrança ligada); para a isenta, quem " +
-      "decide é o módulo da instalação.",
+      "decide é o módulo da instalação. " +
+      // FORK MIA (MIA-759): tirar sem efeito diz que já estava.
+      "Tirar o que não estava liberado pela Time responde `ja_estava: true` e não grava nada.",
     inputSchema: {
       organization_id: z.string().uuid(),
       modulo: z.string().trim().min(1).max(60).describe("A chave do módulo."),
@@ -497,20 +613,35 @@ export const FERRAMENTAS_DA_PLATAFORMA: readonly FerramentaDePlataforma[] = [
         // responderia "nunca teve" a quem for perguntar por que a tela sumiu,
         // que é outra história, e a errada. Só alcança a liberação VIVA (o
         // índice único é parcial; revogadas podem se repetir).
-        const { error } = await admin
+        // FORK MIA (MIA-759): `.select("id")` devolve as linhas revogadas.
+        // Nenhuma quer dizer que não havia liberação viva pela Time, e quem
+        // chamou precisa saber disso (o lado de liberar já diz `ja_estava`):
+        // o agente que repete a implantação não distinguia "tirei" de "nunca
+        // esteve aqui". O UPDATE sem linha não grava nada.
+        const { data: tiradas, error } = await admin
           .from("mia_modulos_contratados")
           .update({ revoked_at: new Date().toISOString(), revoked_by: autorUserId })
           .eq("organization_id", orgId)
           .eq("modulo", chave)
-          .is("revoked_at", null);
+          .is("revoked_at", null)
+          .select("id");
         if (error) throw new Error(`não consegui tirar o módulo: ${error.message}`);
+        const jaEstava = Array.isArray(tiradas) && tiradas.length === 0;
         // FORK MIA (.90): o plano pode continuar ligando o mesmo módulo.
         const doPlano = (await modulosPeloPlano(admin, orgId)).some((m) => m === chave);
         return {
           modulo: chave,
           liberado: false,
+          ...(jaEstava ? { ja_estava: true } : {}),
           origem: "pela Time",
-          ...(doPlano ? { aviso: "A liberação pela Time saiu, mas o plano da empresa liga este módulo: ele continua ligado pelo plano." } : {}),
+          // FORK MIA (MIA-759): sem linha revogada, nada saiu; o aviso não diz que saiu.
+          ...(doPlano
+            ? {
+                aviso: jaEstava
+                  ? "Não havia liberação pela Time; o plano da empresa liga este módulo e ele continua ligado pelo plano."
+                  : "A liberação pela Time saiu, mas o plano da empresa liga este módulo: ele continua ligado pelo plano.",
+              }
+            : {}),
         };
       }
 

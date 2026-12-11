@@ -240,14 +240,32 @@ export async function lerPrecoPorEmail(
   return { cents: preco.cents, padrao: preco.origem === "padrao", origem: preco.origem };
 }
 
-/** Todas as supressões de e-mail da empresa: hash → motivo. Paginado (sem teto de 1000). */
+/**
+ * Páginas de 1000 da lista de supressão antes de a leitura desistir e LANÇAR
+ * (500 mil supressões numa empresa).
+ */
+export const PAGINAS_DA_SUPRESSAO = 500;
+
+/**
+ * Todas as supressões de e-mail da empresa: hash → motivo.
+ *
+ * FORK MIA (MIA-416): pagina por keyset em `id` (`gt` do último que CHEGOU, com
+ * `.limit(1000)`): página curta não é fim, só a página VAZIA prova que acabou.
+ * Keyset, e não `range`, porque a lista pode ter centenas de milhares de linhas
+ * e o `offset` do `range` relê tudo o que veio antes a cada página.
+ *
+ * Erro numa página ou a guarda que acaba sem a página vazia LANÇA: seguir com o
+ * que coube devolveria à lista quem se descadastrou, deu bounce ou reclamou. A
+ * prévia, a preparação e o motor (que lê ANTES de reservar o lote) param ali.
+ */
 export async function lerSupressoesDeEmail(
   db: Db,
   orgId: string,
 ): Promise<Map<string, MotivoDaSupressao>> {
   const mapa = new Map<string, MotivoDaSupressao>();
   let cursor: string | null = null;
-  for (let guarda = 0; guarda < 500; guarda += 1) {
+  let chegouAoFim = false;
+  for (let pagina = 0; pagina < PAGINAS_DA_SUPRESSAO; pagina += 1) {
     let consulta = db
       .from("campaign_suppressions")
       .select("id, recipient_address_hash, motivo")
@@ -263,10 +281,18 @@ export async function lerSupressoesDeEmail(
       recipient_address_hash: string;
       motivo: string | null;
     }>;
-    if (linhas.length === 0) break;
+    if (linhas.length === 0) {
+      chegouAoFim = true;
+      break;
+    }
     for (const l of linhas)
       mapa.set(l.recipient_address_hash, (l.motivo as MotivoDaSupressao | null) ?? "manual");
     cursor = linhas[linhas.length - 1]!.id;
+  }
+  if (!chegouAoFim) {
+    throw new Error(
+      `lista de supressão: leitura cortada (passou de ${PAGINAS_DA_SUPRESSAO} páginas de 1000); a campanha não sai com a supressão pela metade`,
+    );
   }
   return mapa;
 }

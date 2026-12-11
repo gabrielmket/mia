@@ -36,7 +36,8 @@ da linha. `plataforma_vincular_pessoas_a_empresas` serve à base que traz a pess
 mais de uma empresa, ou vários números da mesma pessoa.
 
 A ordem existe porque cada passo se apoia no anterior: o negócio se liga ao contato
-pelo telefone ou e-mail, o contato se liga à empresa pelo CNPJ ou pelo nome, e o dono
+pelo telefone ou e-mail, o contato se liga à empresa pelo CNPJ ou pelo nome (o CNPJ
+com ou sem pontuação, numérico ou alfanumérico, em qualquer caixa: MIA-715), e o dono
 do negócio é uma pessoa da equipe achada pelo e-mail. O que não é achado **não é
 criado por tabela**: o item entra sem o vínculo, a resposta avisa, e repetir a chamada
 depois de completar a base faz a ligação.
@@ -52,10 +53,12 @@ Antes de começar e depois de cada passo, chame `plataforma_ver_importacao`.
 | `plataforma_importar_contatos` | escrita | `importar_base` | Importa até 200 contatos por chamada, reconhecendo os que já existem pelo telefone ou pelo e-mail |
 | `plataforma_etiquetar_contatos` (.97) | escrita | `importar_base` | Põe ou tira uma etiqueta em todos os contatos de um filtro (por exemplo, a origem `importacao:rdstation`), de 1.000 em 1.000, sem disparar automação. `apenas_contar` confere o total antes. Está em `lib/implantacao/etiquetar-contatos.ts` e em [`contatos-em-massa.md`](contatos-em-massa.md). |
 | `plataforma_vincular_pessoas_a_empresas` | escrita | `importar_base` | Liga até 200 contatos a empresas por chamada (papel, cargo, setor, principal, a empresa do cartão) e junta números que são da mesma pessoa (.79, [`empresa-unica.md`](empresa-unica.md)) |
+| `plataforma_importar_planilha` (MIA-553) | escrita | `importar_base` | A planilha da tela Importações (módulo Vendas B2B) em CSV como texto, até 512 KB e 2.000 linhas: empresas, pessoas e contatos numa chamada, com `previa: true` para conferir antes. Quem já existe volta `ja_existe` e não é tocado (para completar dados de quem já está na base, use `plataforma_importar_contatos`). Exige Vendas B2B ligado para o cliente |
 | `plataforma_importar_negocios` | escrita | `importar_base` | Importa até 100 negócios por chamada (abertos, ganhos e perdidos), reconhecendo os que já existem por `origem` + `id_de_origem` |
 | `plataforma_importar_conhecimento` | escrita | `importar_materiais` | Põe um arquivo (PDF, Markdown, CSV ou texto) na base de conhecimento do agente e pede a indexação |
 | `plataforma_importar_fotos_de_produto` | escrita | `importar_materiais` | Baixa até 20 fotos por chamada e as põe nos produtos, achados pelo código (SKU) ou pelo nome |
 | `plataforma_importar_modelo_de_proposta` | escrita | `importar_materiais` | Transforma a proposta que o cliente já usa num modelo de proposta |
+| `plataforma_ajustar_modelo_de_proposta` | escrita | `implantar_configuracao` | (MIA-539) Corrige o modelo importado (nome, descrição, seções) sem gastar IA; a lista e as seções vêm de `plataforma_ver_modelos_de_proposta` |
 
 Toda ferramenta recebe `organization_id` (o id do cliente, de `plataforma_listar_clientes`):
 um token serve para vários clientes.
@@ -88,7 +91,7 @@ pedaço por chamada.
 ```
 
 Só `nome` é obrigatório. A empresa é reconhecida pelo **CNPJ** (com e sem pontuação é o
-mesmo) e, sem CNPJ, pelo **nome** (sem diferenciar maiúsculas, acentos nem LTDA, ME,
+mesmo, e o alfanumérico da Receita vale em qualquer caixa) e, sem CNPJ, pelo **nome** (sem diferenciar maiúsculas, acentos nem LTDA, ME,
 S.A.). Nome igual com CNPJ diferente é outra empresa (matriz e filial).
 
 ### Contatos
@@ -414,5 +417,7 @@ cada redirecionamento pelas mesmas guardas.
 - **A base de conhecimento não lê site.** Os tipos de material são perguntas e
   respostas, documento, conversas e catálogo. Um endereço só serve se for o de um
   arquivo.
-- **A importação não escreve no módulo B2B** (`companies` e `people`). Quem usa esse
-  módulo importa por lá, pela tela Importações.
+- **A pessoa do módulo B2B** (`people`) não tem lista própria: o contato importado com
+  empresa vira a pessoa daquela empresa pelo gatilho da empresa única. Quem tem a
+  planilha da tela Importações usa `plataforma_importar_planilha` (MIA-553), que passa
+  pelas mesmas peças da tela.

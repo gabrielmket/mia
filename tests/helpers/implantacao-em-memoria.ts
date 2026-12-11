@@ -58,6 +58,8 @@ export const TODAS_AS_OPERACOES = [
   "definir_custo_da_meta",
   // FORK MIA (MIA-309): o teto de IA de uma empresa.
   "definir_teto_de_ia",
+  // FORK MIA (MIA-546): dar baixa num incidente.
+  "resolver_incidentes",
 ];
 
 /** O funil de e-commerce que o gatilho de seed entrega a toda organização nova. */
@@ -220,6 +222,124 @@ const RPCS: Record<string, RpcDeMentira> = {
       data: { channel_session_id: canal, policy_id: politica.id, mode: usuarios.length === 0 ? "restricted_empty" : "restricted", user_ids: usuarios },
       error: null,
     };
+  },
+
+  // MIA-469 — as cópias do fork (9180) das portas do aviso de caso (9102) e do
+  // aviso de agendamento (9060, 9326, 9434). O mesmo efeito, nas guardas que os
+  // testes de unidade medem: E.164, modo fechado, conexão da empresa e não
+  // arquivada, número de conexão da própria empresa, número de cliente só com
+  // confirmação (menos o membro da equipe no modo responsável), chave `whatsapp`
+  // ausente não mexe, o upsert, e no agendamento o número do aviso de caso, o
+  // lembrete e o resumo. A prova no Postgres de verdade é
+  // `tests/invariants/avisos-da-equipe-pela-plataforma.test.ts`.
+  fn_mia_aviso_de_caso_pela_plataforma: (args, db) => {
+    const org = args.p_org as string;
+    const recusa = (message: string, code = "22023") => ({ data: null, error: { message, code } });
+    const ator = (db.platform_api_tokens ?? []).find((t) => t.id === args.p_token)?.created_by as string | undefined;
+    if (!ator) return recusa("aviso_de_caso_sem_token_de_plataforma", "42501");
+    const telefone = args.p_telefone as string | null;
+    if (!telefone || !/^\+[1-9][0-9]{7,14}$/.test(telefone)) return recusa("aviso_de_caso_telefone_invalido");
+    const modo = (args.p_destino_modo as string | null) ?? "fixo";
+    if (!["fixo", "responsavel"].includes(modo)) return recusa("aviso_de_caso_destino_invalido");
+    const canal = args.p_channel as string | null;
+    if (canal && !(db.channel_sessions ?? []).some((s) => s.id === canal && s.organization_id === org && !s.archived_at)) {
+      return recusa("aviso_de_caso_canal_invalido");
+    }
+    const digitos = (x: unknown) => String(x ?? "").replace(/\D/g, "");
+    const alvo = digitos(telefone);
+    if ((db.channel_sessions ?? []).some((s) => s.organization_id === org && !s.archived_at && digitos(s.phone_number) === alvo)) {
+      return recusa("aviso_de_caso_numero_da_propria_org");
+    }
+    const responsaveis = (args.p_responsaveis as Array<Record<string, unknown>> | null) ?? null;
+    const ativos = (db.user_organizations ?? []).filter((m) => m.organization_id === org && !m.revoked_at);
+    const deMembro =
+      modo === "responsavel" &&
+      (ativos.some((m) => m.whatsapp_e164 && digitos(m.whatsapp_e164) === alvo) ||
+        (responsaveis ?? []).some((r) => r.whatsapp && digitos(r.whatsapp) === alvo && ativos.some((m) => m.user_id === r.user_id)));
+    if (!deMembro && args.p_confirma_contato !== true && (db.contacts ?? []).some((c) => c.organization_id === org && digitos(c.phone_number) === alvo)) {
+      return recusa("aviso_de_caso_numero_de_cliente");
+    }
+    for (const r of responsaveis ?? []) {
+      if (!("whatsapp" in r)) continue;
+      const numero = r.whatsapp === null || r.whatsapp === "" ? null : `+${digitos(r.whatsapp)}`;
+      if (numero !== null && !/^\+[1-9][0-9]{7,14}$/.test(numero)) return recusa("aviso_de_caso_whatsapp_invalido");
+      for (const m of ativos) if (m.user_id === r.user_id) m.whatsapp_e164 = numero;
+    }
+    const tabela = (db.config_aviso_de_caso ??= []);
+    const antes = tabela.find((l) => l.organization_id === org);
+    const linha = antes ?? { organization_id: org, criado_por: ator, destino_jid: null };
+    if (!antes) tabela.push(linha);
+    const trocou = antes?.telefone_destino !== telefone;
+    const antesLigado = antes?.ligado === true;
+    Object.assign(linha, {
+      channel_session_id: canal,
+      telefone_destino: telefone,
+      rotulo: (args.p_rotulo as string | null) ?? null,
+      ligado: args.p_ligado === true,
+      resposta_whatsapp_habilitada: args.p_resposta_whatsapp_habilitada === true,
+      destino_modo: modo,
+      modelo_id: (args.p_modelo as string | null) ?? null,
+      atualizado_por: ator,
+      updated_at: new Date().toISOString(),
+      ...(trocou ? { destino_jid: null } : {}),
+    });
+    return { data: { trocou_numero: trocou, antes_ligado: antesLigado, destino_modo: modo, destino_e_de_membro: deMembro }, error: null };
+  },
+
+  fn_mia_aviso_de_agendamento_pela_plataforma: (args, db) => {
+    const org = args.p_org as string;
+    const recusa = (message: string, code = "22023") => ({ data: null, error: { message, code } });
+    const ator = (db.platform_api_tokens ?? []).find((t) => t.id === args.p_token)?.created_by as string | undefined;
+    if (!ator) return recusa("aviso_de_agendamento_sem_token_de_plataforma", "42501");
+    const usa = args.p_usa_numero_do_aviso_de_caso !== false;
+    let canal = (args.p_channel as string | null) ?? null;
+    let telefone = (args.p_telefone as string | null) ?? null;
+    const digitos = (x: unknown) => String(x ?? "").replace(/\D/g, "");
+    if (usa) {
+      if (!(db.config_aviso_de_caso ?? []).some((l) => l.organization_id === org && l.channel_session_id)) {
+        return recusa("aviso_de_agendamento_sem_aviso_de_caso");
+      }
+      canal = null;
+      telefone = null;
+    } else {
+      if (!telefone || !/^\+[1-9][0-9]{7,14}$/.test(telefone)) return recusa("aviso_de_agendamento_telefone_invalido");
+      if (!canal || !(db.channel_sessions ?? []).some((s) => s.id === canal && s.organization_id === org && !s.archived_at)) {
+        return recusa("aviso_de_agendamento_canal_invalido");
+      }
+      const alvo = digitos(telefone);
+      if ((db.channel_sessions ?? []).some((s) => s.organization_id === org && !s.archived_at && digitos(s.phone_number) === alvo)) {
+        return recusa("aviso_de_agendamento_numero_da_propria_org");
+      }
+      if (args.p_confirma_contato !== true && (db.contacts ?? []).some((c) => c.organization_id === org && digitos(c.phone_number) === alvo)) {
+        return recusa("aviso_de_agendamento_numero_de_cliente");
+      }
+    }
+    const grupo = (args.p_grupo as string | null) ?? null;
+    if (grupo !== null && !/^[0-9-]+@g\.us$/.test(grupo)) return recusa("aviso_de_agendamento_grupo_invalido");
+    const tabela = (db.config_aviso_de_agendamento ??= []);
+    const antes = tabela.find((l) => l.organization_id === org);
+    const linha = antes ?? { organization_id: org, criado_por: ator, lembrar_antes: false, resumo_so_com_agendamento: false };
+    if (!antes) tabela.push(linha);
+    const resposta = {
+      trocou_numero: antes?.telefone_destino !== telefone || antes?.usa_numero_do_aviso_de_caso !== usa,
+      antes_ligado: antes?.ligado === true,
+      antes_lembrava: linha.lembrar_antes === true,
+      antes_resumo_so_com_agendamento: linha.resumo_so_com_agendamento === true,
+    };
+    Object.assign(linha, {
+      usa_numero_do_aviso_de_caso: usa,
+      channel_session_id: canal,
+      telefone_destino: telefone,
+      grupo_destino: grupo,
+      ligado: args.p_ligado === true,
+      atualizado_por: ator,
+      updated_at: new Date().toISOString(),
+    });
+    if (args.p_lembrar_antes !== null && args.p_lembrar_antes !== undefined) linha.lembrar_antes = args.p_lembrar_antes === true;
+    if (args.p_resumo_so_com_agendamento !== null && args.p_resumo_so_com_agendamento !== undefined) {
+      linha.resumo_so_com_agendamento = args.p_resumo_so_com_agendamento === true;
+    }
+    return { data: resposta, error: null };
   },
 
   fn_mia_e_demonstracao: (args, db) => ({

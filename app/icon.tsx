@@ -3,7 +3,7 @@ import { ImageResponse } from "next/og";
 import { marcaEhADoProduto } from "@/lib/branding";
 import { CORES_DA_MARCA, SIMBOLO } from "@/lib/branding/desenho";
 import { letraDoIcone } from "@/lib/branding/icone";
-import { marcaDaSaida, NEUTROS_DE_SAIDA } from "@/lib/branding/saida";
+import { marcaDaSaida } from "@/lib/branding/saida";
 
 /**
  * O ícone da aba, DESENHADO em runtime com a marca da instalação.
@@ -38,12 +38,16 @@ import { marcaDaSaida, NEUTROS_DE_SAIDA } from "@/lib/branding/saida";
  * ─── O símbolo do produto, quando a marca é a do produto ────────────────────
  *
  * Sem nome nem logo configurados (`marcaEhADoProduto`), o ladrilho é o símbolo
- * de `lib/branding/desenho.ts` sobre o creme da régua — o mesmo desenho que a
- * barra lateral e a fachada mostram, para a aba e a tela contarem a mesma
- * marca. O satori aceita `<svg>` inline (medido: 1.135 bytes de PNG válido com
- * o símbolo, em 2026-09-08), então continua sem rede e sem arquivo em `public/`.
- * Quem configurou um nome próprio segue com cor + inicial: o símbolo soletra
- * "D", e um "D" na aba de quem se chama "Acme" seria a nossa marca vazando.
+ * de `lib/branding/desenho.ts` — o mesmo desenho que a barra lateral e a
+ * fachada mostram, para a aba e a tela contarem a mesma marca. O satori aceita
+ * `<svg>` inline (medido: 1.135 bytes de PNG válido com o símbolo, em
+ * 2026-09-08), então continua sem rede e sem arquivo em `public/`.
+ * Quem configurou um nome próprio segue com cor + inicial: o símbolo é a marca
+ * do produto, e ele na aba de quem se chama "Acme" seria a nossa marca vazando.
+ *
+ * FORK MIA (MIA-437): a página aponta para `/icon?v=<versão do desenho>`
+ * (`ICONE_DESENHADO`, em `lib/branding/icone.ts`), para o navegador largar o
+ * ícone guardado quando o desenho muda.
  *
  * ─── `force-dynamic` não é zelo ─────────────────────────────────────────────
  *
@@ -79,28 +83,15 @@ export default async function Icon() {
   const marca = await marcaDaSaida(null);
 
   if (marcaEhADoProduto({ name: marca.nome, logoUrl: marca.logoUrl })) {
-    // 78% da aresta: o D ocupa ~75% do próprio viewBox, então sobra o mesmo
-    // respiro que a letra tem no ramo de baixo.
-    const lado = Math.round(size.width * 0.78);
+    // FORK MIA (MIA-437): o símbolo da MIA é o ladrilho inteiro, como o
+    // favicon do site. Ocupa a aresta toda e os cantos arredondados ficam
+    // transparentes; o fundo creme de antes era o respiro do "D" do upstream.
     return new ImageResponse(
       (
-        <div
-          style={{
-            width: "100%",
-            height: "100%",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            background: NEUTROS_DE_SAIDA.fundo,
-          }}
-        >
-          <svg viewBox={SIMBOLO.viewBox} width={lado} height={lado}>
-            <g fill={CORES_DA_MARCA.claro.simbolo} transform={SIMBOLO.transform}>
-              <path d={SIMBOLO.d} />
-              <rect {...SIMBOLO.modulo} />
-            </g>
-          </svg>
-        </div>
+        <svg viewBox={SIMBOLO.viewBox} width={size.width} height={size.height}>
+          <rect {...SIMBOLO.fundo} fill={CORES_DA_MARCA.simbolo.fundo} />
+          <path transform={SIMBOLO.transform} d={SIMBOLO.d} fill={CORES_DA_MARCA.simbolo.desenho} />
+        </svg>
       ),
       { ...size, headers: CACHE },
     );

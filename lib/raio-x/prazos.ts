@@ -1,7 +1,8 @@
 /**
  * FORK MIA (.101) · OS PRAZOS DO RAIO-X. PUROS (o relógio entra por parâmetro).
  *
- *   link de conexão          48 h depois de gerado (gera-se outro na lista)
+ *   link de conexão          48 h depois de gerado (gera-se outro na lista);
+ *                            o cron pergunta ao leitor até 15 min depois
  *   conexão (diagnóstico)    cai sozinha 7 dias depois do relatório
  *   conexão (mensal)         fica; cai só quando a Time encerra
  *   conversas lidas          apagadas 30 dias depois do relatório
@@ -26,6 +27,20 @@ export function linkDeConexaoVivo(expiraEm: string | Date | null, agora: Date): 
   if (!expiraEm) return false;
   const t = expiraEm instanceof Date ? expiraEm.getTime() : Date.parse(expiraEm);
   return Number.isFinite(t) && t > agora.getTime();
+}
+
+/**
+ * FORK MIA (D11, MIA-746) · A MARGEM DO PAREAMENTO. O QR e o código de 8 letras
+ * saem até o último segundo do link (`podeConectar`), e o aparelho pode terminar
+ * de parear alguns minutos depois. Por isso o cron segue perguntando ao leitor
+ * por quem está "conectando" até 15 min depois de o link vencer, e não mais:
+ * o abandonado sai da lista dos que andam e para de ocupar vaga (`ciclo.ts`).
+ */
+export const MARGEM_DO_PAREAMENTO_MS = 15 * 60_000;
+
+/** O corte do "conectando" no ciclo: só entra quem tem o link vencendo DEPOIS dele. */
+export function corteDoConectando(agora: Date): string {
+  return new Date(agora.getTime() - MARGEM_DO_PAREAMENTO_MS).toISOString();
 }
 
 /** Os prazos que nascem com o relatório. */

@@ -509,7 +509,8 @@ export const FORA_DA_LISTA: readonly { arquivo: string; motivo: string }[] = [
   {
     arquivo: "lib/mcp-plataforma/importacao/negocios.ts",
     motivo:
-      "helper privado `comoTexto` da reexecução da importação: iguala a forma de uma coluna `date` (e do `bigint`) entre PostgREST e `pg` só para comparar havia × veio; não é `timestamptz` nem decide prazo",
+      "helper privado `comoTexto` da reexecução da importação: iguala a forma de uma coluna `date` (e do `bigint`) entre PostgREST e `pg` só para comparar havia × veio; não é `timestamptz` nem decide prazo. " +
+      "E o `mesmoInstante` da leitura do lote (MIA-505): diz se duas fichas com o mesmo e-mail têm o mesmo `created_at`, e na dúvida devolve a escolha à busca por item; não decide prazo",
   },
   {
     arquivo: "lib/raio-x/horario.ts",

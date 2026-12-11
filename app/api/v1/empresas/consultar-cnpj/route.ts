@@ -19,6 +19,7 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { createClient } from "@/lib/supabase/server";
+import { normalizeCnpj } from "@/lib/crm-b2b/normalize";
 import { nomeDaEmpresa } from "@/lib/empresas/fonte-unica";
 import { consultarReceita } from "@/lib/empresas/receita";
 
@@ -31,16 +32,20 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   const supabase = await createClient();
   const cnpj = req.nextUrl.searchParams.get("cnpj") ?? "";
-  const digitos = cnpj.replace(/\D/g, "");
+  // A MESMA régua da consulta (`consultarReceita`) e da coluna: 14 posições,
+  // dígito ou letra em MAIÚSCULA, sem máscara. Só dígitos pulava o CNPJ
+  // alfanumérico que a Receita emite desde julho de 2026 (MIA-704).
+  const normalizado = normalizeCnpj(cnpj);
 
   // O CNPJ repetido é conferido ANTES de sair para a Receita: já cadastrado,
-  // não há o que consultar, e a tela leva à empresa que existe.
-  if (digitos.length === 14) {
+  // não há o que consultar, e a tela leva à empresa que existe. O inválido não
+  // é conferido aqui: segue para `consultarReceita`, que o recusa.
+  if (normalizado) {
     const { data: existente } = await supabase
       .from("companies")
       .select("id, trade_name, legal_name, normalized_cnpj")
       .eq("organization_id", authz.org.orgId)
-      .eq("normalized_cnpj", digitos)
+      .eq("normalized_cnpj", normalizado)
       .maybeSingle();
     if (existente) {
       return fail("cnpj_ja_cadastrado", "Este CNPJ já está cadastrado. Não dá para cadastrar de novo.", 409, {

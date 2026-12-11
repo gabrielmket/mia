@@ -1,4 +1,4 @@
-import { LOGOTIPO, SIMBOLO } from "@/lib/branding/desenho";
+import { CORES_DA_MARCA, LOGOTIPO, SIMBOLO } from "@/lib/branding/desenho";
 import { cn } from "@/lib/utils";
 
 /**
@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
  * ninguém configurou marca própria (`marcaEhADoProduto`, em `lib/branding.ts`).
  *
  * Inline, e não `<img src="/algo.svg">`, por três motivos:
- *  - as cores seguem o TEMA: sálvia mais clara e nome em creme no escuro, como
- *    a régua do produto já define — um arquivo estático teria uma cor só;
+ *  - a cor do logotipo segue o TEMA (menta escura no claro, menta no
+ *    escuro) — um arquivo estático teria uma cor só;
  *  - nada em `public/`: um `.svg` fixo ali seria servido na instalação de um
  *    revendedor que configurou a marca dele (ver `lib/branding/desenho.ts`);
  *  - a barra lateral já usa `<img>` para o logo CONFIGURADO, e o e2e
@@ -26,18 +26,17 @@ type Props = {
   readonly decorativo?: boolean;
 };
 
-const SIMBOLO_CLARO_ESCURO = "fill-[#506d48] dark:fill-[#82a077]";
-const NOME_CLARO_ESCURO = "fill-[#1c1a16] dark:fill-[#f5f4ef]";
-const SUFIXO_CLARO_ESCURO = "fill-[#5d594f] dark:fill-[#8e8b7f]";
+// FORK MIA (MIA-437): o desenho da MIA. O símbolo leva as próprias cores (o
+// ladrilho é o fundo dele, igual nos dois temas), e o logotipo é só a palavra,
+// que muda com o tema. Ver `lib/branding/desenho.ts`.
+const NOME_CLARO_ESCURO = "fill-[#1d7559] dark:fill-[#5ecba8]";
 
-// As classes acima repetem os hexes de `CORES_DA_MARCA` porque o Tailwind só
+// A classe acima repete os hexes de `CORES_DA_MARCA` porque o Tailwind só
 // gera utilitário para valor LITERAL no fonte. Quem impede os dois de divergirem
 // é `tests/unit/marca-do-produto.test.tsx`, que compara as classes à paleta —
 // e não uma asserção em runtime: um throw aqui derrubaria a casca inteira.
 export const CLASSES_DE_COR = {
-  simbolo: SIMBOLO_CLARO_ESCURO,
   nome: NOME_CLARO_ESCURO,
-  sufixo: SUFIXO_CLARO_ESCURO,
 } as const;
 
 function acessibilidade(nome: string, decorativo: boolean) {
@@ -54,15 +53,18 @@ export function SimboloDoProduto({ nome, className, decorativo = false }: Props)
       className={cn("shrink-0", className)}
       {...acessibilidade(nome, decorativo)}
     >
-      <g data-marca-parte="simbolo" className={SIMBOLO_CLARO_ESCURO} transform={SIMBOLO.transform}>
-        <path d={SIMBOLO.d} />
-        <rect {...SIMBOLO.modulo} />
+      {/* As cores vão no atributo de cada parte: o CSS de aparência que pinta
+          `data-marca-parte` no menu (`app/app/aparencia.css`) não alcança o
+          ladrilho, que é legível sobre qualquer fundo. */}
+      <g data-marca-parte="simbolo">
+        <rect {...SIMBOLO.fundo} fill={CORES_DA_MARCA.simbolo.fundo} />
+        <path transform={SIMBOLO.transform} d={SIMBOLO.d} fill={CORES_DA_MARCA.simbolo.desenho} />
       </g>
     </svg>
   );
 }
 
-/** Símbolo + nome — para a barra aberta e a fachada de entrada. */
+/** O logotipo (a palavra) — para a barra aberta e a fachada de entrada. */
 export function LogotipoDoProduto({ nome, className, decorativo = false }: Props) {
   return (
     <svg
@@ -70,17 +72,8 @@ export function LogotipoDoProduto({ nome, className, decorativo = false }: Props
       className={cn("shrink-0", className)}
       {...acessibilidade(nome, decorativo)}
     >
-      <g data-marca-parte="simbolo" className={SIMBOLO_CLARO_ESCURO} transform={LOGOTIPO.simbolo.transform}>
-        <path d={LOGOTIPO.simbolo.d} />
-        <rect {...LOGOTIPO.simbolo.modulo} />
-      </g>
       <g data-marca-parte="nome" className={NOME_CLARO_ESCURO}>
         {LOGOTIPO.nome.map((g) => (
-          <path key={g.transform} transform={g.transform} d={g.d} />
-        ))}
-      </g>
-      <g data-marca-parte="sufixo" className={SUFIXO_CLARO_ESCURO}>
-        {LOGOTIPO.sufixo.map((g) => (
           <path key={g.transform} transform={g.transform} d={g.d} />
         ))}
       </g>

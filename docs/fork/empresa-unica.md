@@ -47,6 +47,7 @@ gatilhos: quem escreve dos dois lados liga a chave e devolve o valor de antes.
 | 9032 | `20261015190000` | as três tabelas ao lado, `company_people.papel` (lista fechada), um principal por empresa (índice `company_people_mia_um_principal_uidx`), RLS só de leitura nas tabelas novas, funções puras de CNPJ e nome |
 | 9033 | `20261015200000` | a CÓPIA: `crm_empresas` → `companies` (mesmo id; ou casada pelo CNPJ; ou pelo nome, quando o nome é único dos dois lados), o que é só nosso para `mia_companies_extra`, as chaves estrangeiras repontadas para `companies`, uma pessoa e um vínculo por contato com empresa, e `crm_empresas` APOSENTADA |
 | 9034 | `20261015210000` | as funções e os gatilhos (seção 3) |
+| 9184 | `20261208090000` | `fn_mia_cnpj_normalizado` aceita o CNPJ alfanumérico da Receita: maiúsculas, sem pontuação, letras e dígitos mantidos, 14 posições ou nulo; não confere o dígito verificador (MIA-710) |
 
 O baseline é reaplicado a cada implantação, então a cópia roda de novo toda vez: ela
 é idempotente pelo registro do de-para (linha copiada não é copiada de novo) e nada
@@ -66,7 +67,7 @@ escreve nela. Sai de vez na parte 5.
 
 | decisão | onde mora |
 |---|---|
-| CNPJ repetido é recusado, e a tela oferece abrir a que existe | `fn_mia_gravar_empresa` (erro `cnpj_ja_cadastrado` com o id no detalhe); `lib/empresas/respostas.ts` (409 com `details.existente`); `components/empresas/FormularioDaEmpresa.tsx` e `NovaEmpresa.tsx` |
+| CNPJ repetido é recusado, e a tela oferece abrir a que existe | `fn_mia_gravar_empresa` (erro `cnpj_ja_cadastrado` com o id no detalhe); `lib/empresas/respostas.ts` (409 com `details.existente`); a rota `/api/v1/empresas/consultar-cnpj` confere ANTES da Receita pela régua `normalizeCnpj` (numérico e alfanumérico, MIA-704); `components/empresas/FormularioDaEmpresa.tsx` e `NovaEmpresa.tsx` |
 | Nome parecido sem CNPJ avisa e deixa escolher; o agente usa a existente | `lib/empresas/parecida.ts`; a rota POST de `/api/v1/empresas` (409 `nome_parecido` até `criar_mesmo_assim`); `lib/empresas/achar-ou-criar.ts` (o agente); a lista marca "possível duplicada" |
 | Um contato em várias empresas, uma delas no cartão | `fn_mia_vincular_pessoa` (`no_cartao`); a ficha do contato (`FichaConectadaDoContato.tsx`: "Mostrar esta no cartão", "+ Vincular a outra empresa") |
 | Vários números = uma pessoa; cada número com a sua conversa | `fn_mia_juntar_numeros` e `fn_mia_separar_numero`; rota `/api/v1/contacts/[id]/mesma-pessoa`; o bloco "Números desta pessoa" na ficha do contato |
@@ -77,6 +78,36 @@ escreve nela. Sai de vez na parte 5.
 | Um principal por empresa, garantido pelo sistema | o índice único parcial e o gatilho `trg_mia_vinculo_antes` (quem vira principal tira o de antes) |
 | Atendente, gestor e o agente criam empresa | `fn_mia_gravar_empresa` confere `agent`; o agente pela ferramenta `crm_registrar_empresa_do_contato`; o INSERT direto em `companies` segue a regra do upstream (desde a 9370, do atendente para cima; invariante `companies-people-rls`), e a tela do fork usa a porta |
 | Receita só pela tela, por uma pessoa; demonstração não consulta | `lib/empresas/receita.ts` (a trava da demonstração ANTES da rede); rotas `/api/v1/empresas/consultar-cnpj` e `/api/v1/empresas/[id]/receita`; as rotas do upstream (`/api/v1/companies/lookup`, `enrich`, o POST e o PATCH com enriquecimento, e a planilha de `/api/v1/imports`) recusam ou não enriquecem na demonstração |
+
+**CNPJ alfanumérico (a Receita emite desde julho de 2026), em 08/12/2026:** aceito
+de ponta a ponta na Empresas. A consulta (`consultarReceita`) e a conferência de
+repetido da rota de consulta leem pela régua `normalizeCnpj` (MIA-704). A gravação
+também (MIA-710): `fn_mia_cnpj_normalizado` (9184) guarda as 14 posições em
+MAIÚSCULA, sem pontuação, com letras e dígitos, e o schema da rota
+(`empresaCreateSchema`, `lib/schemas/empresas.ts`) mantém as letras pela mesma forma
+(`formaDoCnpj`, `lib/empresas/formato.ts`). A tela `NovaEmpresa` decide se consulta
+e o que manda para salvar por `normalizeCnpj`.
+
+Quem confere o dígito verificador é a aplicação, por `normalizeCnpj` (na consulta e
+na tela). O banco só normaliza, para gravar e conferir repetido: conferir lá poderia
+recusar linha que já existe e quebrar a escrita do cliente no meio da implantação. O
+schema da rota continua sem conferir o DV (a decisão de `apenasDigitos`: o cadastro
+não para por causa do CNPJ), então a tela manda o CNPJ que não passa na régua como
+veio e a rota decide pelo tamanho. Texto em volta do número (`CNPJ: 11.222...`)
+deixou de virar número: as letras ficam, passam de 14 e a gravação recusa.
+
+Quem PROCURA a empresa pelo CNPJ usa a mesma forma (MIA-715): a busca da lista
+(`casaComABusca`, `lib/empresas/lista.ts`) e a do seletor
+(`GET /api/v1/empresas?simples=1`), as duas pelo trecho de `trechoDeCnpjNaBusca` (só
+procura no CNPJ a busca de 3 posições ou mais e com algum dígito, para `a` ou `de`
+não casarem qualquer CNPJ alfanumérico), e a empresa achada pelo CNPJ nas
+importações de contatos, negócios, obrigações e vínculos do MCP (`formaDoCnpj`, no
+lugar de `apenasDigitos`). O alfanumérico acha com ou sem máscara e em qualquer
+caixa; o só de dígitos acha como antes. A busca da rota do upstream
+(`GET /api/v1/companies`, `listCompaniesHandler`) já achava, por `ilike` na coluna
+com máscara e na normalizada, e ficou como ele escreveu. A recusa do CNPJ na tela
+`NovaEmpresa` (`MENSAGEM_DE_CNPJ_INVALIDO` e a mensagem que volta da rota) passa
+pelo `t()` e sai no idioma da pessoa.
 
 As funções da sessão são `security definer`, conferem o papel com
 `fn_role_at_least` sobre a organização pedida e, com `auth.uid()` nulo, valem como
@@ -100,7 +131,7 @@ Pessoas e Importação, como o upstream escreveu.
 - **A lista** (`components/empresas/ListaDeEmpresas.tsx`, `lib/empresas/lista.ts`):
   nome e razão social, CNPJ e a situação na Receita, pessoas (quantas e os primeiros
   nomes), negócios abertos, obrigações (em dia ou pedindo atenção) e "Parece" com
-  qual outra. Busca por nome, razão social ou dígitos do CNPJ; filtros Todas, Com
+  qual outra. Busca por nome, razão social ou trecho do CNPJ (dígitos e letras, com ou sem máscara); filtros Todas, Com
   negócio aberto, Sem CNPJ e Possível duplicada, que valem para a organização
   inteira.
 - **Nova empresa** (`NovaEmpresa.tsx`): CNPJ opcional; com ele, "Consultar" preenche
