@@ -70,7 +70,10 @@ function admin() {
         const c: Record<string, unknown> = {
           select: () => c,
           in: () => c,
-          then: (r: (v: unknown) => void) => r({ data: vinculos, error: null }),
+          // FORK MIA (MIA-385): a checagem pagina (`order` + `range`); a primeira
+          // página traz os vínculos e a seguinte vem vazia, que é o fim.
+          order: () => c,
+          range: async (de: number) => ({ data: de === 0 ? vinculos : [], error: null }),
         };
         return c;
       }

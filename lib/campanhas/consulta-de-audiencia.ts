@@ -18,6 +18,10 @@ import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { recusouMarketing, type CandidatoDaAudiencia } from "./elegibilidade";
 import { camposUsadosNoTexto, type CamposPersonalizados } from "./renderizador";
 import { buscaEmLotes } from "@/lib/supabase/em-lotes";
+// FORK MIA (MIA-394): as leituras de "já em campanha" e das recusas na plataforma
+// crescem com a empresa e passavam de 1000 linhas.
+import { buscaEmLotesSemTeto } from "@/lib/leitura/em-lotes-sem-teto";
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
 
 /**
  * O teto de linhas por resposta do PostgREST (`max_rows` em `supabase/config.toml`).
@@ -441,25 +445,59 @@ export async function contatosJaEmCampanha(
   organizationId: string,
   exceto?: string,
 ): Promise<Set<string>> {
-  let vivas = admin
-    .from("campaigns")
-    .select("id")
-    .eq("organization_id", organizationId)
-    .in("status", CAMPANHAS_VIVAS);
-  if (exceto) vivas = vivas.neq("id", exceto);
-  const { data: campanhas, error } = await vivas;
-  if (error) throw new Error(`audiência: campanhas vivas — ${error.message}`);
-  const ids = (campanhas ?? []).map((c) => (c as { id: string }).id);
+  // FORK MIA (MIA-394): as duas leituras liam sem `range`, e o PostgREST corta
+  // em 1000 linhas sem avisar. Quem passava da linha 1000 dos destinatários
+  // vivos não contava como "já em campanha" e entrava em outra ao mesmo tempo:
+  // a pessoa recebia duas campanhas. Agora as duas leem até o fim, ordenadas por
+  // `id`, e leitura cortada LANÇA: a preparação não monta público pela metade.
+  const vivas = await lerTodasAsPaginas<{ id: string }>(
+    (de, ate, pedirContagem) => {
+      let consulta = admin
+        .from("campaigns")
+        .select("id", pedirContagem ? { count: "exact" } : undefined)
+        .eq("organization_id", organizationId)
+        .in("status", CAMPANHAS_VIVAS)
+        .order("id", { ascending: true });
+      if (exceto) consulta = consulta.neq("id", exceto);
+      return consulta.range(de, ate);
+    },
+    { paginasMaximas: PAGINAS_DAS_CAMPANHAS_VIVAS },
+  );
+  if (vivas.erro) throw new Error(`audiência: campanhas vivas — ${vivas.erro}`);
+  if (vivas.truncado) throw new Error("audiência: campanhas vivas — leitura cortada");
+  const ids = vivas.linhas.map((c) => c.id);
   if (ids.length === 0) return new Set();
 
-  const { data, error: erroDest } = await admin
-    .from("campaign_recipients")
-    .select("contact_id")
-    .eq("organization_id", organizationId)
-    .in("campaign_id", ids);
-  if (erroDest) throw new Error(`audiência: comprometidos — ${erroDest.message}`);
-  return new Set((data ?? []).map((r) => (r as { contact_id: string }).contact_id));
+  // Em lotes de 100 campanhas (o rascunho também é campanha viva, e centenas de
+  // ids num `in (...)` passam do tamanho da URL), cada lote lido até o fim.
+  const { data, error, truncado } = await buscaEmLotesSemTeto<{ contact_id: string }>(
+    ids,
+    (lote, contagem) =>
+      admin
+        .from("campaign_recipients")
+        .select("contact_id", contagem)
+        .eq("organization_id", organizationId)
+        .in("campaign_id", lote),
+    { paginasPorLote: PAGINAS_DOS_COMPROMETIDOS_POR_LOTE },
+  );
+  if (error) throw new Error(`audiência: comprometidos — ${error.message}`);
+  if (truncado) throw new Error("audiência: comprometidos — leitura cortada");
+  return new Set(data.map((r) => r.contact_id));
 }
+
+/**
+ * FORK MIA (MIA-394) — os tetos de página das leituras da preparação. Não são
+ * o tamanho esperado: são o ponto em que a leitura desiste e LANÇA, em vez de
+ * seguir com um recorte calado.
+ *
+ *   · campanhas vivas de uma empresa (rascunhos inclusive): 50 mil;
+ *   · destinatários de 100 campanhas vivas: até 10 mil por campanha (5.000 do
+ *     recorte mais 5.000 incluídos à mão, `audiencia.ts`), 1 milhão por lote;
+ *   · recusas 131050 de uma empresa: 1 milhão.
+ */
+const PAGINAS_DAS_CAMPANHAS_VIVAS = 50;
+const PAGINAS_DOS_COMPROMETIDOS_POR_LOTE = 1_000;
+const PAGINAS_DAS_RECUSAS_NA_PLATAFORMA = 1_000;
 
 function ordinal(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -486,13 +524,22 @@ export async function contatosQueRecusaramMarketingNaPlataforma(
   admin: SupabaseClient,
   organizationId: string,
 ): Promise<Set<string>> {
-  const { data, error } = await admin
-    .from("campaign_recipients")
-    .select("contact_id")
-    .eq("organization_id", organizationId)
-    .eq("status", "failed")
-    .or("last_error_code.eq.131050,last_error_detail.like.131050*")
-    .limit(10_000);
-  if (error) throw new Error(`audiência: recusas de marketing na plataforma — ${error.message}`);
-  return new Set(((data ?? []) as Array<{ contact_id: string }>).map((l) => l.contact_id));
+  // FORK MIA (MIA-394): o `.limit(10_000)` devolvia 1000 (o `max_rows` corta
+  // antes), e a recusa depois da linha 1000 sumia: a pessoa voltava para a
+  // lista. Lida até o fim, ordenada por `id`; cortada ou com erro, LANÇA.
+  const lidas = await lerTodasAsPaginas<{ contact_id: string }>(
+    (de, ate, pedirContagem) =>
+      admin
+        .from("campaign_recipients")
+        .select("contact_id", pedirContagem ? { count: "exact" } : undefined)
+        .eq("organization_id", organizationId)
+        .eq("status", "failed")
+        .or("last_error_code.eq.131050,last_error_detail.like.131050*")
+        .order("id", { ascending: true })
+        .range(de, ate),
+    { paginasMaximas: PAGINAS_DAS_RECUSAS_NA_PLATAFORMA },
+  );
+  if (lidas.erro) throw new Error(`audiência: recusas de marketing na plataforma — ${lidas.erro}`);
+  if (lidas.truncado) throw new Error("audiência: recusas de marketing na plataforma — leitura cortada");
+  return new Set(lidas.linhas.map((l) => l.contact_id));
 }

@@ -25,6 +25,8 @@ import { FERRAMENTA_IMPORTAR_FOTOS_DE_PRODUTO } from "./fotos-de-produto";
 import { FERRAMENTA_VER_IMPORTACAO } from "./leitura";
 import { FERRAMENTA_IMPORTAR_MODELO_DE_PROPOSTA } from "./modelos-de-proposta";
 import { FERRAMENTA_IMPORTAR_NEGOCIOS } from "./negocios";
+// MIA-553: a planilha da tela Importações (Vendas B2B), em CSV.
+import { FERRAMENTA_IMPORTAR_PLANILHA } from "./planilha";
 import { FERRAMENTA_VINCULAR_PESSOAS_A_EMPRESAS } from "./vinculos";
 import type { FerramentaComExemplo } from "./tipos";
 
@@ -38,6 +40,7 @@ export const FERRAMENTAS_DE_IMPORTACAO: readonly FerramentaComExemplo[] = [
   FERRAMENTA_IMPORTAR_EMPRESAS,
   FERRAMENTA_IMPORTAR_CONTATOS,
   FERRAMENTA_VINCULAR_PESSOAS_A_EMPRESAS,
+  FERRAMENTA_IMPORTAR_PLANILHA,
   FERRAMENTA_IMPORTAR_NEGOCIOS,
   FERRAMENTA_IMPORTAR_CONHECIMENTO,
   FERRAMENTA_IMPORTAR_FOTOS_DE_PRODUTO,

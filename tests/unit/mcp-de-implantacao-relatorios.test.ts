@@ -16,7 +16,7 @@
  *
  * Nenhum dado de cliente real: empresa fictícia do cenário.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AUTOR, cenarioDaImplantacao, clienteMcp, FUNIL_SEMEADO, ORG, OUTRA_ORG } from "@/tests/helpers/implantacao-em-memoria";
 
@@ -159,6 +159,37 @@ describe("plataforma_garantir_relatorios", () => {
     expect(r.erro).toBe(false);
     expect(tabela("mia_paineis_usuario")[0]!.nome).toBe("Painel de matrículas");
     expect(tabela("sales_targets")).toEqual([expect.objectContaining({ organization_id: ORG, alvo_cents: 6500000 })]);
+  });
+
+  describe("MIA-650: a meta do mês sem `mes`, com o fuso da empresa torto (Academia Alfa, fictícia)", () => {
+    // 31/10 às 23h30 em Brasília, já 01/11 em UTC: o mês distingue Brasília de UTC.
+    const VIRADA = new Date("2026-11-01T02:30:00Z");
+
+    function empresaCom(timezone: string | null) {
+      const org = tabela("organizations").find((o) => o.id === ORG)!;
+      org.display_name = "Academia Alfa";
+      org.timezone = timezone;
+    }
+
+    afterEach(() => vi.useRealTimers());
+
+    it.each([
+      ["America/Sao Paolo", "2026-10"],
+      ["Brasília", "2026-10"],
+      ["", "2026-10"],
+      [null, "2026-10"],
+      ["Asia/Tokyo", "2026-11"],
+    ])("⭐ fuso %j: a meta cai no mês %s, sem o Intl derrubar a chamada", async (timezone, mes) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(VIRADA);
+      empresaCom(timezone);
+      const r = await garantir({ segmento: "academia", meta_do_mes: { valor_cents: 6500000 } });
+      expect(r.erro, r.texto).toBe(false);
+      expect((r.dados as { meta_do_mes: unknown }).meta_do_mes).toEqual({ mes, valor_cents: 6500000, desfecho: "criou" });
+      expect(tabela("sales_targets")).toEqual([expect.objectContaining({ organization_id: ORG, periodo: `${mes}-01`, alvo_cents: 6500000 })]);
+      // O fuso gravado não muda: a régua só lê.
+      expect(tabela("organizations").find((o) => o.id === ORG)!.timezone).toBe(timezone);
+    });
   });
 
   it("funil de outra empresa é recusado com a frase, e nada é gravado nos relatórios", async () => {

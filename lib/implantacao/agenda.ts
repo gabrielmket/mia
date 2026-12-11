@@ -16,7 +16,9 @@
  *
  *  - os PRAZOS da agenda (confirmação, proteção, expiração do pedido): a
  *    função do banco que os grava exige uma pessoa logada e com a verificação
- *    em duas etapas provada na sessão. Um token não tem sessão.
+ *    em duas etapas provada na sessão. Um token não tem sessão. (A leitura mora
+ *    em `./agenda-da-empresa.ts`; os endereços salvos e os dias fora da rotina
+ *    saíram desta lista na MIA-607 e também moram lá.)
  *  - a conta Google ou Microsoft de quem atende: é acesso, não configuração.
  *  - o MODELO do aviso à equipe (upstream 1.100, 9094): a função do banco que o
  *    grava (`fn_definir_aviso_de_caso`) exige a mesma sessão com as duas etapas.
@@ -43,13 +45,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { lerDegrausSemLink } from "@/lib/agenda/lembretes";
+import { tituloDaAgendaEntradaSchema } from "@/lib/agenda/apresentacao";
 import { alterarSchema, canalDoLembreteValido, criarComRascunhoSchema, slugDe } from "@/lib/agenda/tipos-de-agendamento";
 import { audit } from "@/lib/audit";
 import { nomeDoCanal } from "@/lib/channels/estado";
 import { Recusa } from "@/lib/mcp-plataforma/recusa";
 import { availabilityPatchSchema } from "@/lib/schemas/routing";
 
-import { chaveDoNome, mesmoConteudo, type Desfecho, type Implantacao } from "./base";
+import { chaveDoNome, mesmoConteudo, mudarSettingsDaOrganizacao, type Desfecho, type Implantacao } from "./base";
 import { acharCanal, lerCanais, type CanalDaEmpresa } from "./canal";
 import { acharMembro, lerMembros } from "./equipe";
 import { modeloDoLembretePedido } from "./modelos-aprovados";
@@ -541,4 +544,59 @@ export async function definirJornada(
     metadata: { target_user_id: membro.user_id, changed_by_self: false, fields_changed: Object.keys(lido.data), via: "mcp_plataforma" },
   });
   return { pessoa: { user_id: membro.user_id, email: membro.email }, desfecho: linha ? "atualizou" : "criou", mudancas };
+}
+
+// ── O título da agenda ────────────────────────────────────────────────────
+
+/**
+ * FORK MIA (MIA-539) · O TÍTULO da agenda: o nome que a tela Agenda e
+ * Configurações › Agenda mostram no lugar de "Agendamentos". Espelha a rota
+ * `PATCH /api/v1/settings/agenda-apresentacao`:
+ *
+ *  - o mesmo contrato (`tituloDaAgendaEntradaSchema`: até 80 caracteres, sem
+ *    espaço nas pontas; vazio volta a "Agendamentos");
+ *  - a mesma recusa quando `settings.agenda_presentation` está gravado com outra
+ *    forma (a rota responde 409 "Confira os campos");
+ *  - grava SÓ `agenda_presentation.title`, mantendo as outras chaves dele e de
+ *    `settings`, com comparar-e-trocar (`mudarSettingsDaOrganizacao`, o mesmo
+ *    cuidado do CAS da rota);
+ *  - a mesma trilha (`settings.agenda_presentation_updated`, com `custom_title`).
+ *
+ * A mais que a rota: o mesmo título de novo responde `ja_estava` e não grava.
+ * É metadado de apresentação: não muda tipo, horário nem o que o agente oferece.
+ */
+export async function definirTituloDaAgenda(
+  c: Implantacao,
+  pedido: string | null,
+): Promise<{ desfecho: Desfecho; titulo: string | null; na_tela: string }> {
+  const lido = tituloDaAgendaEntradaSchema.safeParse({ title: pedido ?? "" });
+  if (!lido.success) {
+    throw new Recusa("`titulo_da_agenda` aceita até 80 caracteres. null ou vazio volta ao padrão, «Agendamentos». Nada foi gravado.");
+  }
+  const titulo = lido.data.title || null;
+  const { mudou } = await mudarSettingsDaOrganizacao(c.admin, c.orgId, (settings) => {
+    const atual = settings.agenda_presentation;
+    if (atual != null && (typeof atual !== "object" || Array.isArray(atual))) {
+      throw new Recusa(
+        "A apresentação da agenda deste cliente está gravada num formato que a tela não reconhece. " +
+          "Abra Configurações › Agenda e salve o título por lá uma vez. Nada foi gravado.",
+      );
+    }
+    const presentation = (atual ?? {}) as Record<string, unknown>;
+    const antes = typeof presentation.title === "string" ? presentation.title : null;
+    if (antes === titulo) return null;
+    return { ...settings, agenda_presentation: { ...presentation, title: titulo } };
+  });
+  if (mudou) {
+    await audit({
+      action: "settings.agenda_presentation_updated",
+      actorUserId: c.autorUserId,
+      organizationId: c.orgId,
+      resourceType: "organization",
+      resourceId: c.orgId,
+      requestId: c.requestId,
+      metadata: { custom_title: titulo !== null, via: "mcp_plataforma" },
+    });
+  }
+  return { desfecho: mudou ? "atualizou" : "ja_estava", titulo, na_tela: titulo ?? "Agendamentos" };
 }

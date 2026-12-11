@@ -6,7 +6,13 @@
  * Duas decisões moram nesta tela porque são uma só na cabeça de quem opera:
  * conectar o número, e dizer para qual grupo ele fala em cada empresa. Separar
  * em duas telas faria o segundo passo ser esquecido — e um cliente com aviso
- * desligado é indistinguível, de fora, de um cliente sem lead qualificado.
+ * desligado é indistinguível, de fora, de um cliente cujo número nunca caiu.
+ *
+ * MIA-487: o grupo escolhido aqui (`settings.grupo_de_avisos`) é só o destino
+ * do aviso da queda (`lib/avisos/aviso-da-queda.ts`). A passagem de bastão não
+ * avisa mais este grupo (o caso que a IA abre avisa pelo `lib/escalacao/` do
+ * upstream), e o "Aviso no grupo" das automações leva canal e grupo na regra.
+ * O texto da tela não promete aviso de passagem.
  *
  * ⚠️ A saúde do número vem primeiro, e em destaque: ele é ponto único de falha
  * da instalação inteira. Se cair, NINGUÉM recebe aviso. Enterrar o estado num
@@ -480,7 +486,7 @@ export function NumeroDeAvisos() {
         <CardContent className="space-y-4">
           <p className="text-sm text-text-muted">
             {t(
-              "Um número só para toda a plataforma. Conecte-o como um canal comum e adicione-o aos grupos dos clientes; é por ele que sai o aviso de lead qualificado.",
+              "Um número só para toda a plataforma. Conecte-o como um canal comum e adicione-o aos grupos dos clientes; é por ele que sai o aviso da queda: o recado no grupo do cliente quando o WhatsApp dele cai, com o passo a passo para reconectar.",
             )}
           </p>
 

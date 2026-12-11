@@ -42,6 +42,9 @@ import {
   type DefeitoDoNumero,
 } from "./defeito-do-numero";
 import { ehNomeDeSessaoE2E } from "./sessoes-e2e";
+// FORK MIA (MIA-648): o "não recebe" medido pelo atraso das entradas. Ligação em
+// `textoDaEntradaAtrasada(...)` (avisoDaConexao) e `quedaDesmentida(...)` (sincronizarSaudeDaConexao).
+import { quedaDesmentida, textoDaEntradaAtrasada } from "./entrada-atrasada";
 
 /** Único estado em que mensagem entra e sai. Contrato do CRM (uppercase). */
 export const STATUS_SAUDAVEL = "WORKING";
@@ -326,7 +329,7 @@ export function avisoDaConexao(
   if (status === STATUS_SAUDAVEL) {
     // De pé, mas sem receber ou com o envio restrito: avisa sem derrubar.
     const defeito = defeitoDoNumero(saude.detail);
-    return defeito ? avisoDoDefeito(defeito, apelido, idioma) : null;
+    return defeito ? textoDaEntradaAtrasada(avisoDoDefeito(defeito, apelido, idioma), saude, idioma) : null;
   }
   if (!status) return null;
 
@@ -563,7 +566,9 @@ export async function sincronizarSaudeDaConexao(
     if (origem === "varredura" && jaEscalado.startsWith(PREFIXO_EMPURRAO)) {
       return "sem_mudanca";
     }
-    if (defeitoSegueSemMedida(saude, sessao.status_reason)) return "sem_mudanca";
+    if (!quedaDesmentida(jaEscalado, STATUS_QUE_AVISAM) && defeitoSegueSemMedida(saude, sessao.status_reason)) {
+      return "sem_mudanca";
+    }
     await admin
       .from("agent_inbox_items")
       .update({ status: "resolved" })

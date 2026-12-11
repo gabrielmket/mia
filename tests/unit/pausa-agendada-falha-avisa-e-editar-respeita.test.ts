@@ -90,7 +90,9 @@ function dbFalso(programa: {
       valor: null,
     };
     const b: Record<string, unknown> = {};
-    for (const m of ["select", "eq", "is", "in", "lte", "neq", "limit", "order"]) {
+    // FORK MIA (MIA-385): `range` entra porque a lista de empresas e a de avisos
+    // abertos do aviso do agendador passaram a ler página a página.
+    for (const m of ["select", "eq", "is", "in", "lte", "neq", "limit", "order", "range"]) {
       b[m] = (...args: unknown[]) => {
         if (m !== "select") ctx.filtros.push([m, args]);
         return b;
@@ -117,7 +119,18 @@ function dbFalso(programa: {
     return filtros.find(([m, args]) => m === metodo && args[0] === coluna)?.[1]?.[1];
   }
 
+  /** FORK MIA (MIA-385): a página pedida pelo `range`, como o PostgREST. */
   async function resolver(
+    ctx: { filtros: Filtro[]; tipo: "select" | "insert" | "update"; valor: unknown },
+    nome: string,
+  ): Promise<{ data: unknown; error: { message: string } | null }> {
+    const r = await resolverTudo(ctx, nome);
+    const faixa = ctx.filtros.find(([m]) => m === "range")?.[1] as [number, number] | undefined;
+    if (!faixa || !Array.isArray(r.data)) return r;
+    return { ...r, data: r.data.slice(faixa[0], faixa[1] + 1) };
+  }
+
+  async function resolverTudo(
     ctx: { filtros: Filtro[]; tipo: "select" | "insert" | "update"; valor: unknown },
     nome: string,
   ): Promise<{ data: unknown; error: { message: string } | null }> {

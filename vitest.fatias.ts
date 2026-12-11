@@ -138,3 +138,23 @@ export class SequenciadorDosInvariantes extends BaseSequencer {
     return embaralhar([...files], semente);
   }
 }
+
+/**
+ * Quantos arquivos a suíte de invariantes roda ao mesmo tempo (MIA-399).
+ *
+ * `TEST_DB_TRABALHADORES` vem de scripts/test-db.sh, que subiu UM Postgres por
+ * trabalhador; o setupFile prende cada trabalhador ao seu (tests/db/banco-do-trabalhador.ts).
+ * Com 1 (o padrão, e o que roda na máquina de quem digita `pnpm test:db`) a suíte
+ * é em série, como sempre foi. O número tem de ser o mesmo dos dois lados: mais
+ * trabalhadores que containers poria dois arquivos no mesmo banco.
+ */
+export function paralelismoDosInvariantes(valor: string | undefined): {
+  fileParallelism: boolean;
+  maxWorkers: number;
+} {
+  const n = valor === undefined || valor === "" ? 1 : Number(valor);
+  if (!Number.isInteger(n) || n < 1 || n > 8) {
+    throw new Error(`TEST_DB_TRABALHADORES=${valor}: use um número de 1 a 8 (o mesmo de scripts/test-db.sh).`);
+  }
+  return { fileParallelism: n > 1, maxWorkers: n };
+}

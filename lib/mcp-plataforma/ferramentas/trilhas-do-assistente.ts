@@ -27,7 +27,7 @@ import { IDS_DAS_TRILHAS, TRILHAS, type IdDaTrilha } from "@/lib/assistente/tril
 import { situacoesDasTrilhas, trilhaRecomendada } from "@/lib/assistente/trilhas/estado";
 import { anotarMelhoria, listarMelhorias, ORIGENS_DA_MELHORIA, RecusaDaMelhoria, SITUACOES_DA_MELHORIA } from "@/lib/assistente/trilhas/melhorias";
 import { ondeOsClientesTravam, SEGMENTOS_DO_PAINEL, type PeriodoDoPainel, type SegmentoDoPainel } from "@/lib/assistente/trilhas/onde-travam";
-import { lerConfigDasTrilhas, trilhasFeitasNaEmpresa } from "@/lib/assistente/trilhas/progresso";
+import { lerConfigDasTrilhas, lerConfigDasTrilhasParaGravar, trilhasFeitasNaEmpresa } from "@/lib/assistente/trilhas/progresso";
 import { audit } from "@/lib/audit";
 import { nomesDosAtendentesCom } from "@/lib/users/nome-do-atendente";
 
@@ -118,7 +118,8 @@ export const FERRAMENTAS_DAS_TRILHAS_DO_ASSISTENTE: readonly FerramentaDePlatafo
       "Configura as TRILHAS do \"Me mostra como\" numa empresa: `desligar` e `ligar` trilhas pelo id (as desligadas somem da lista da empresa), " +
       "`recomendada` (a trilha que o Início e o assistente recomendam; null volta à régua padrão: a pausada da pessoa ou a primeira que falta) e " +
       "`recomecar_progresso` (\"todas\" apaga o progresso de todo mundo na empresa; um e-mail, o de uma pessoa: útil na demonstração). " +
-      "Só o que vier no pedido muda. Chamar de novo não tem efeito novo. " +
+      "Só o que vier no pedido muda. Repetir o mesmo pedido responde `desfecho: \"ja_estava\"` e não grava nem audita. " +
+      "Se a leitura da configuração falhar, nada é gravado. " +
       "O QUE NÃO FAZ: não marca trilha como feita (feita vem do estado do sistema) e não liga o \"Me mostra como\" inteiro (isso é " +
       "plataforma_configurar_assistente, `me_mostra_como`).",
     inputSchema: {
@@ -144,12 +145,25 @@ export const FERRAMENTAS_DAS_TRILHAS_DO_ASSISTENTE: readonly FerramentaDePlatafo
       }
       if (desligar.some((d) => ligar.includes(d))) throw new Recusa("A mesma trilha não pode estar em `desligar` e em `ligar`.");
 
-      const antes = await lerConfigDasTrilhas(c.admin, c.orgId);
+      // M7: quem grava lê o que está gravado de verdade. A leitura que falha
+      // lança aqui, antes de qualquer escrita, em vez de devolver o padrão e o
+      // `upsert` gravá-lo por cima das trilhas desligadas e da recomendada.
+      const antes = await lerConfigDasTrilhasParaGravar(c.admin, c.orgId);
       const desligadas = [...new Set([...antes.desligadas.filter((d) => !ligar.includes(d)), ...desligar])];
       const recomendada = temRecomendada ? ((args.recomendada as IdDaTrilha | null) ?? null) : antes.recomendada;
       if (recomendada && desligadas.includes(recomendada)) throw new Recusa(`A trilha "${recomendada}" está desligada: ligue antes de recomendar.`);
 
-      if (desligar.length > 0 || ligar.length > 0 || temRecomendada) {
+      // A pessoa do e-mail é conferida ANTES de gravar: a recusa não deixa a
+      // configuração mudada para trás.
+      let pessoaParaRecomecar: string | null = null;
+      if (recomecar && recomecar !== "todas") {
+        pessoaParaRecomecar = await pessoaPorEmail(c.admin, c.orgId, recomecar);
+        if (!pessoaParaRecomecar) throw new Recusa(`Ninguém da equipe desta empresa tem o e-mail ${recomecar}.`);
+      }
+
+      // Mudou: outro conjunto de desligadas (a ordem não conta) ou outra recomendada.
+      const mudou = !mesmoConjunto(desligadas, antes.desligadas) || recomendada !== antes.recomendada;
+      if (mudou) {
         const { error } = await c.admin.from("mia_assistente_trilhas_config").upsert(
           {
             organization_id: c.orgId,
@@ -167,26 +181,26 @@ export const FERRAMENTAS_DAS_TRILHAS_DO_ASSISTENTE: readonly FerramentaDePlatafo
       let recomecadas = 0;
       if (recomecar) {
         let consulta = c.admin.from("mia_assistente_trilhas").delete().eq("organization_id", c.orgId);
-        if (recomecar !== "todas") {
-          const userId = await pessoaPorEmail(c.admin, c.orgId, recomecar);
-          if (!userId) throw new Recusa(`Ninguém da equipe desta empresa tem o e-mail ${recomecar}.`);
-          consulta = consulta.eq("user_id", userId);
-        }
+        if (pessoaParaRecomecar) consulta = consulta.eq("user_id", pessoaParaRecomecar);
         const { data, error } = await consulta.select("id");
         if (error) throw new Error(`não consegui recomeçar o progresso: ${error.message}`);
         recomecadas = (data ?? []).length;
       }
 
-      void audit({
-        actorUserId: c.autorUserId,
-        action: "assistente.trilhas_configuradas",
-        organizationId: c.orgId,
-        resourceType: "mia_assistente_trilhas_config",
-        resourceId: c.orgId,
-        requestId: c.requestId,
-        metadata: { desligadas, recomendada, recomecar: recomecar ? (recomecar === "todas" ? "todas" : "uma_pessoa") : null, recomecadas, via: "mcp_plataforma" },
-      });
+      const atualizou = mudou || recomecadas > 0;
+      if (atualizou) {
+        void audit({
+          actorUserId: c.autorUserId,
+          action: "assistente.trilhas_configuradas",
+          organizationId: c.orgId,
+          resourceType: "mia_assistente_trilhas_config",
+          resourceId: c.orgId,
+          requestId: c.requestId,
+          metadata: { desligadas, recomendada, recomecar: recomecar ? (recomecar === "todas" ? "todas" : "uma_pessoa") : null, recomecadas, via: "mcp_plataforma" },
+        });
+      }
       return {
+        desfecho: atualizou ? "atualizou" : "ja_estava",
         configuracao: { me_mostra_como: antes.meMostraComo, desligadas, recomendada },
         antes: { desligadas: antes.desligadas, recomendada: antes.recomendada },
         ...(recomecar ? { progresso_recomecado: recomecadas } : {}),
@@ -280,6 +294,13 @@ export const FERRAMENTAS_DAS_TRILHAS_DO_ASSISTENTE: readonly FerramentaDePlatafo
     },
   },
 ];
+
+/** As duas listas têm os mesmos itens, sem contar a ordem nem a repetição. */
+function mesmoConjunto(a: readonly string[], b: readonly string[]): boolean {
+  const ja = new Set(a);
+  const jb = new Set(b);
+  return ja.size === jb.size && [...ja].every((x) => jb.has(x));
+}
 
 /** O id de uma pessoa da equipe pelo e-mail (o e-mail mora no Auth, lido pessoa a pessoa). */
 async function pessoaPorEmail(

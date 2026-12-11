@@ -7,10 +7,9 @@
  * O molde é o de `mcp-de-implantacao-novidades-do-upstream-186.test.ts`: um
  * bloco por novidade, e o que se mede é o BANCO, não a resposta.
  *
- * A CONTAGEM da lista morava aqui até a .86: 69. Na .89 ela foi para
- * `mcp-de-implantacao-email-marketing.test.ts` (83: as 69, as cinco do assistente
- * da .88 e as nove do e-mail) e, desde a .90, mora em
- * `mcp-de-implantacao-cobranca.test.ts` (92: mais as nove da cobrança). As v1.87 e v1.88 não
+ * A CONTAGEM da lista morava aqui até a .86: 69. Desde a dívida 29 (MIA-601)
+ * ela mora em `mcp-lista-de-ferramentas.test.ts`, e aqui ficam as 69 de então
+ * pelo nome (`AS_69_DO_UPSTREAM`), conferidas uma a uma. As v1.87 e v1.88 não
  * pediram ferramenta nova, só campos: o reaproveitamento do card aberto na
  * fonte (0722), a assinatura com o nome de cada agente (#3318), a devolução à
  * fila da conversa do rodízio sem resposta (#2988), o telefone que entra
@@ -49,8 +48,7 @@ vi.mock("@/lib/audit", () => ({
 vi.mock("@/lib/ai/embeddings/chave", () => ({ temChaveDeEmbedding: vi.fn(async () => true) }));
 
 const { criarServidorDePlataforma } = await import("@/lib/mcp-plataforma/servidor");
-const { FERRAMENTAS } = await import("@/lib/mcp-plataforma/ferramentas");
-const { FERRAMENTAS_DE_COBRANCA } = await import("@/lib/mcp-plataforma/ferramentas/cobranca");
+const { FERRAMENTA_POR_NOME } = await import("@/lib/mcp-plataforma/ferramentas");
 const { TIPOS_DE_ACAO } = await import("@/lib/mcp-plataforma/ferramentas/automacoes-e-agenda");
 const { audit } = await import("@/lib/audit");
 
@@ -102,35 +100,91 @@ beforeEach(() => {
   vi.mocked(audit).mockClear();
 });
 
+/**
+ * As 69 ferramentas que o MCP tinha na .86, sem as do fork que vieram depois.
+ * Gerada uma vez (04/12/2026, `main` 5b165f5a5c) rodando o filtro que este
+ * teste usava até a dívida 29, e fechada: não se acrescenta nome aqui.
+ */
+const AS_69_DO_UPSTREAM = [
+  "plataforma_configurar_atendimento",
+  "plataforma_configurar_banco_externo",
+  "plataforma_configurar_canal",
+  "plataforma_configurar_empresa",
+  "plataforma_configurar_servidor_mcp_externo",
+  "plataforma_convidar_pessoas",
+  "plataforma_copiar_followup",
+  "plataforma_criar_cliente",
+  "plataforma_criar_demonstracao",
+  "plataforma_definir_jornada",
+  "plataforma_definir_preco",
+  "plataforma_diagnosticar_conversoes_da_meta",
+  "plataforma_garantir_agente",
+  "plataforma_garantir_automacao",
+  "plataforma_garantir_conhecimento",
+  "plataforma_garantir_conversoes_da_meta",
+  "plataforma_garantir_conversoes_do_google",
+  "plataforma_garantir_etiquetas",
+  "plataforma_garantir_followup",
+  "plataforma_garantir_fonte_de_formulario",
+  "plataforma_garantir_funil",
+  "plataforma_garantir_link_do_dono",
+  "plataforma_garantir_obrigacoes",
+  "plataforma_garantir_planos_de_tarefa",
+  "plataforma_garantir_produtos",
+  "plataforma_garantir_relatorios",
+  "plataforma_garantir_respostas_prontas",
+  "plataforma_garantir_roteador",
+  "plataforma_garantir_tipos_de_agendamento",
+  "plataforma_garantir_tipos_de_obrigacao",
+  "plataforma_gravar_memoria",
+  "plataforma_importar_conhecimento",
+  "plataforma_importar_contatos",
+  "plataforma_importar_empresas",
+  "plataforma_importar_fotos_de_produto",
+  "plataforma_importar_modelo_de_proposta",
+  "plataforma_importar_negocios",
+  "plataforma_lancar_credito",
+  "plataforma_liberar_modulo",
+  "plataforma_ligar_automacao",
+  "plataforma_ligar_conversoes",
+  "plataforma_ligar_leads_de_formulario_da_meta",
+  "plataforma_ligar_lembrete",
+  "plataforma_ligar_roteador",
+  "plataforma_listar_clientes",
+  "plataforma_listar_demonstracoes",
+  "plataforma_listar_modelos",
+  "plataforma_listar_modulos",
+  "plataforma_pausar_agente",
+  "plataforma_publicar_agente",
+  "plataforma_publicar_followup",
+  "plataforma_reaplicar_demonstracao",
+  "plataforma_revogar_link_do_dono",
+  "plataforma_submeter_modelo_whatsapp",
+  "plataforma_ver_agentes",
+  "plataforma_ver_catalogo",
+  "plataforma_ver_cliente",
+  "plataforma_ver_configuracao",
+  "plataforma_ver_conversoes",
+  "plataforma_ver_followup",
+  "plataforma_ver_funis",
+  "plataforma_ver_implantacao",
+  "plataforma_ver_importacao",
+  "plataforma_ver_links_do_dono",
+  "plataforma_ver_obrigacoes",
+  "plataforma_ver_paineis",
+  "plataforma_ver_relatorios",
+  "plataforma_ver_saude",
+  "plataforma_vincular_pessoas_a_empresas",
+];
+
 // ---------------------------------------------------------------------------
 
-describe("a lista: 69 ferramentas, e os tipos de ação seguem os do upstream", () => {
-  it("as v1.87 e v1.88 não acrescentaram ferramenta (69)", () => {
-    // A contagem total mora no teste da entrega mais nova (a cobrança da jornada,
-    // .90: tests/unit/mcp-de-implantacao-cobranca.test.ts). Aqui fica o que as
-    // v1.87 e v1.88 do upstream deixaram: nenhuma das 69 sumiu, tirando as cinco
-    // do assistente da MIA (.88), as nove do e-mail marketing (.89) e as nove da
-    // cobrança (.90).
-    const daCobranca = new Set(FERRAMENTAS_DE_COBRANCA.map((f) => f.name));
-    const doFork = FERRAMENTAS.filter(
-      // .93: as quatro das trilhas do "Me mostra como" e de onde os clientes travam.
-      // .97: etiquetar os contatos de um filtro.
-      // .98: as seis dos cupons, dos parceiros e dos repasses.
-      // .101: as quatro do raio-X do atendimento.
-      // .108: as três da trava de robô.
-      // .109: as duas do produto no negócio.
-      // MIA-18: a da lista de espera da agenda (upstream 1.105, 9235).
-      // MIA-44: a do consumo de IA por mês e por agente.
-      // MIA-67: contar os negócios e as duas das conexões do MCP (upstream 1.117).
-      // MIA-79: o módulo opcional por empresa e a tela inicial (upstream 1.118).
-      // MIA-99: ver e definir o preço da Meta, com vigência. MIA-103: a Análise do funil e as conversas do mês de um cliente.
-      // MIA-169: garantir e testar as conversões do site. MIA-28: as três da coexistência do WhatsApp (ver, ligar e a sincronização do app).
-      // MIA-218: ver a IA das empresas.
-      // MIA-309: o teto de IA de uma empresa.
-      // MIA-358: ver as versões de um agente e voltar para uma anterior.
-      (f) => daCobranca.has(f.name) || /analise_do_funil|conversas_do_mes|consumo_de_ia|coexistencia|sincronizacao_do_app|lista_de_espera|etiquetar_contatos|assistente|chamado|email|supressao|consentimentos|segmentos|trilhas|travam|melhoria_do_produto|parceiro|cupo[mn]|repasse|raio_x|travas?_de_robo|produto_no_negocio|palavra_do_segmento|contar_negocios|conex(ao|oes)_do_mcp|modulo_da_empresa|tela_inicial|precos_da_meta|conversoes_do_site|ia_das_empresas|teto_de_ia|versoes_do_agente|reverter_agente/.test(f.name),
-    );
-    expect(FERRAMENTAS.length - doFork.length).toBe(69);
+describe("a lista: as 69 do upstream seguem lá, e os tipos de ação seguem os do upstream", () => {
+  it("as v1.87 e v1.88 não tiraram nenhuma das 69", () => {
+    // A contagem total mora em tests/unit/mcp-lista-de-ferramentas.test.ts.
+    // Aqui fica o que as v1.87 e v1.88 do upstream deixaram: nenhuma das 69
+    // sumiu. Ferramenta nova do fork não mexe neste teste.
+    for (const n of AS_69_DO_UPSTREAM) expect(FERRAMENTA_POR_NOME.has(n), n).toBe(true);
   });
 
   it("⭐ os tipos de ação são EXATAMENTE os do upstream: a v1.88 trouxe `notify_team` (#2642)", () => {

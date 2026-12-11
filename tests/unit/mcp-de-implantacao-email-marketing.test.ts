@@ -115,9 +115,9 @@ beforeEach(() => {
   vi.mocked(ses.enviarPelaAmazon).mockClear();
 });
 
-describe("a lista: nove ferramentas do e-mail (a contagem total mora no teste da cobrança, .90)", () => {
-  it("as nove do e-mail marketing (.89), as cinco do assistente (.88) e as três das propostas (.91 e .94) continuam na lista", () => {
-    expect(FERRAMENTAS_DE_EMAIL_MARKETING).toHaveLength(9);
+describe("a lista: dez ferramentas do e-mail (a contagem total mora em mcp-lista-de-ferramentas.test.ts)", () => {
+  it("as nove do e-mail marketing (.89) e a dos textos de consentimento (MIA-609), as cinco do assistente (.88) e as três das propostas (.91 e .94) continuam na lista", () => {
+    expect(FERRAMENTAS_DE_EMAIL_MARKETING).toHaveLength(10);
     // FORK MIA (.91): + plataforma_ver_propostas_do_assistente e plataforma_decidir_proposta_do_assistente
     // FORK MIA (.94): + plataforma_desfazer_proposta_do_assistente
     expect(FERRAMENTAS.filter((f) => /assistente|chamado/.test(f.name))).toHaveLength(8);
@@ -133,6 +133,7 @@ describe("a lista: nove ferramentas do e-mail (a contagem total mora no teste da
       plataforma_configurar_email_marketing: "implantar_configuracao",
       plataforma_garantir_segmentos: "implantar_configuracao",
       plataforma_garantir_modelos_de_email: "implantar_configuracao",
+      plataforma_garantir_textos_de_consentimento: "implantar_configuracao",
       plataforma_importar_consentimentos: "importar_consentimentos",
       plataforma_importar_supressao: "implantar_configuracao",
       plataforma_criar_campanha_de_email: "criar_campanha_de_email",
@@ -320,7 +321,7 @@ describe("as escritas que montam", () => {
     expect(r.texto).toContain("E-mail marketing (opcional)");
   });
 
-  it("organização que não existe: as nove recusam e dizem como achar o id", async () => {
+  it("organização que não existe: as dez recusam e dizem como achar o id", async () => {
     const c = await preparar();
     const inexistente = "0a000000-0000-4000-8000-00000000dead";
     for (const f of FERRAMENTAS_DE_EMAIL_MARKETING) {
@@ -328,5 +329,96 @@ describe("as escritas que montam", () => {
       expect(r.erro, f.name).toBe(true);
       expect(r.texto, f.name).toContain(`Não existe organização com o id ${inexistente}`);
     }
+  });
+});
+
+/**
+ * MIA-609 — as versões do texto de consentimento pelo MCP, o POST de
+ * /api/v1/email-marketing/textos pela mesma função (`salvarVersaoDoTexto`).
+ */
+describe("plataforma_garantir_textos_de_consentimento (MIA-609)", () => {
+  const V2 = {
+    versao: "v2",
+    texto: "Aceito receber novidades da {empresa} por e-mail e posso sair quando quiser.",
+    inclui_aviso_de_medicao: false,
+  };
+
+  it("cria a versão, com a trilha da rota, e a segunda chamada igual responde ja_estava sem gravar", async () => {
+    const { audit } = await import("@/lib/audit");
+    vi.mocked(audit).mockClear();
+    const c = await preparar({ comModulo: true });
+    const r = await chamar(c, "plataforma_garantir_textos_de_consentimento", { versoes: [V2] });
+    expect(r.erro, r.texto).toBe(false);
+    expect(r.dados).toMatchObject({ criadas: 1, ja_estavam: 0, recusadas: 0 });
+    expect(c.tabela("mia_email_textos_de_consentimento")).toHaveLength(1);
+    expect(c.tabela("mia_email_textos_de_consentimento")[0]).toMatchObject({
+      organization_id: ORG,
+      versao: "v2",
+      inclui_aviso_de_medicao: false,
+    });
+    const acoes = vi.mocked(audit).mock.calls.map((x) => (x[0] as { action: string }).action);
+    expect(acoes).toContain("email_marketing.texto_de_consentimento_salvo");
+
+    const de_novo = await chamar(c, "plataforma_garantir_textos_de_consentimento", {
+      versoes: [V2],
+    });
+    expect(de_novo.erro, de_novo.texto).toBe(false);
+    expect(de_novo.dados).toMatchObject({ criadas: 0, ja_estavam: 1, recusadas: 0 });
+    expect(c.tabela("mia_email_textos_de_consentimento")).toHaveLength(1);
+  });
+
+  it("recusa item a item: versão não se edita, código inválido e repetido no pedido, sem derrubar a boa", async () => {
+    const c = await preparar({ comModulo: true });
+    await chamar(c, "plataforma_garantir_textos_de_consentimento", { versoes: [V2] });
+    const r = await chamar(c, "plataforma_garantir_textos_de_consentimento", {
+      versoes: [
+        { ...V2, texto: "Outro texto, que reescreveria o que a pessoa leu." },
+        { versao: "com espaço", texto: "Um texto qualquer de teste.", inclui_aviso_de_medicao: true },
+        { versao: "v3", texto: "Aceito receber e-mails da {empresa}.", inclui_aviso_de_medicao: true },
+        { versao: "v3", texto: "Aceito receber e-mails da {empresa}.", inclui_aviso_de_medicao: true },
+      ],
+    });
+    expect(r.erro, r.texto).toBe(false);
+    expect(r.dados).toMatchObject({ criadas: 1, ja_estavam: 0, recusadas: 3 });
+    const versoes = r.dados.versoes as Array<{ versao: string; desfecho: string; motivo?: string }>;
+    expect(versoes[0]).toMatchObject({ versao: "v2", desfecho: "recusado" });
+    expect(versoes[0]!.motivo).toContain("Versão não se edita");
+    expect(versoes[1]).toMatchObject({ desfecho: "recusado" });
+    expect(versoes[1]!.motivo).toContain("a versão é um código curto");
+    expect(versoes[2]).toMatchObject({ versao: "v3", desfecho: "criou" });
+    expect(versoes[3]).toMatchObject({ versao: "v3", desfecho: "recusado" });
+    const gravadas = c.tabela("mia_email_textos_de_consentimento");
+    expect(gravadas.map((t) => t.versao).sort()).toEqual(["v2", "v3"]);
+    expect(gravadas.find((t) => t.versao === "v2")!.texto).toBe(V2.texto);
+  });
+
+  it("a versão arquivada não volta, nem com o mesmo texto", async () => {
+    const c = await preparar({ comModulo: true });
+    c.tabela("mia_email_textos_de_consentimento").push({
+      id: randomUUID(),
+      organization_id: ORG,
+      versao: "v2",
+      texto: V2.texto,
+      inclui_aviso_de_medicao: false,
+      arquivado_em: "2026-11-01T00:00:00Z",
+    });
+    const r = await chamar(c, "plataforma_garantir_textos_de_consentimento", { versoes: [V2] });
+    expect(r.erro, r.texto).toBe(false);
+    expect(r.dados).toMatchObject({ criadas: 0, recusadas: 1 });
+    expect(r.texto).toContain("arquivada");
+  });
+
+  it("sem o módulo contratado, recusa ensinando a liberar, e nada é gravado (a mesma porta da rota)", async () => {
+    const c = await preparar();
+    const r = await chamar(c, "plataforma_garantir_textos_de_consentimento", { versoes: [V2] });
+    expect(r.erro).toBe(true);
+    expect(r.texto).toContain("plataforma_liberar_modulo");
+    expect(c.tabela("mia_email_textos_de_consentimento")).toHaveLength(0);
+  });
+
+  it("não manda e-mail", async () => {
+    const c = await preparar({ comModulo: true });
+    await chamar(c, "plataforma_garantir_textos_de_consentimento", { versoes: [V2] });
+    expect(ses.enviarPelaAmazon).not.toHaveBeenCalled();
   });
 });

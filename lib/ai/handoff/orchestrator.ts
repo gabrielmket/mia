@@ -38,9 +38,6 @@ import { decidirElegibilidadeDaConversaViaSupabase } from "@/lib/ai/elegibilidad
 import { lerModoIaComDono } from "@/lib/ai/elegibilidade/ia-com-dono";
 import { ttlDaAutorizacaoMs } from "@/lib/ai/elegibilidade/gate";
 
-import { avisarGrupoDaPassagem } from "@/lib/avisos/aviso-da-passagem";
-import { nomeDoContato, type ContatoNomeavel } from "@/lib/contacts/rotulo-do-contato";
-
 import { avisarLeadDoCrm, type DesfechoDoAvisoDoCrm } from "./aviso-ao-lead";
 import {
   checkpointDoBanco,
@@ -566,42 +563,6 @@ export async function triggerHandoff(
           logger.warn("[handoff-orchestrator] inbox item insert failed", {
             conversation_id: input.conversationId,
             error: inboxErr.message,
-          });
-        }
-
-        // Step 7 — o mesmo aviso, no GRUPO onde o time comercial trabalha.
-        //
-        // SÓ quando o item nasceu agora (`!alvo`) e entrou de verdade
-        // (`!inboxErr`). Era `if (!aberto)` antes de o item passar a ser
-        // ENRIQUECIDO em vez de descartado: com o enriquecimento, `alvo` é
-        // exatamente o "já havia episódio aberto" de antes, então o portão
-        // continua sendo o mesmo e herda o dedup que os dois motores
-        // compartilham — uma conversa escalada por sentimento e depois por
-        // pedido explícito rende UM recado no grupo, não dois (o contexto novo
-        // da segunda passagem vai para o corpo do item na Central, que é onde
-        // quem assume vai ler).
-        // O `inboxErr` mais comum é a corrida (o outro motor inseriu entre a
-        // leitura e a escrita), e nela quem inseriu já avisou o grupo.
-        //
-        // Sem `await` na conta do chamador? Não: com. O envio é rápido e o
-        // `avisarGrupoDaPassagem` nunca lança — soltar a promessa aqui faria
-        // a falha aparecer como unhandled rejection num worker, longe deste
-        // arquivo, que é o jeito mais caro de descobrir que o grupo não
-        // recebeu.
-        if (!alvo && !inboxErr) {
-          const { data: contato } = await admin
-            .from("contacts")
-            .select("name, display_name, phone_number")
-            .eq("organization_id", input.organizationId)
-            .eq("id", contactId)
-            .maybeSingle();
-          await avisarGrupoDaPassagem(admin, {
-            organizationId: input.organizationId,
-            conversationId: input.conversationId,
-            // Mesmo nome do caminho do motor (`human-handoff.ts`): `nomeDoContato`.
-            nome: nomeDoContato(contato as ContatoNomeavel | null),
-            telefone: (contato as { phone_number?: string | null } | null)?.phone_number ?? null,
-            motivo: input.reason,
           });
         }
       } catch (err) {

@@ -58,6 +58,76 @@ o que responderia.
   `registrarBatimento` com outra rota, sem migration. Fica para a dívida técnica, se este
   der certo.
 
+## O número por QR que não recebe a tempo (MIA-648)
+
+**Tarefa:** MIA-648 (saída da MIA-647). **Migration:** 9182.
+
+**O defeito.** Um número por QR seguiu `WORKING` e, desde 02/12/2026, recebeu todas as
+mensagens dos clientes de 14 a 18 h depois. Nada avisou: o transporte dizia `WORKING` e o
+"não recebe" (`numero_nao_recebe_mensagens`) só existia no canal oficial, onde quem informa
+é a plataforma.
+
+**A régua** (`lib/channels/entrada-atrasada.ts`). Na sonda do vigia, depois do
+`checkHealth`, para número por QR de pé e sem outro defeito: lê as entradas que chegaram nas
+últimas **48 h** (`messages`, `direction = 'inbound'`, por `created_at`, sem o histórico
+importado) e compara `sent_at` (a hora do WhatsApp) com `created_at` (a hora em que chegou
+aqui).
+
+| situação | o que a sonda devolve |
+|---|---|
+| 3 ou mais entradas na janela, todas com mais de **30 min** de atraso | `detail: numero_nao_recebe_mensagens` (acusa) |
+| defeito já gravado e nenhuma entrada da janela em dia (mesmo menos de 3) | segue acusando |
+| alguma entrada em dia, ou janela sem entrada | nada (o vigia limpa o motivo que ele gravou) |
+| a leitura falhou | `defeitosSemMedida: ["nao_recebe"]` (não acusa nem solta) |
+
+Por que 3: com 1 ou 2, uma queda única de verdade (o celular sem bateria uma noite) entrega
+tudo atrasado de uma vez e acusaria um número que já voltou. O número medido recebia 2,4
+entradas por dia e seria acusado em cerca de um dia. Por que 30 min: a reconexão normal do
+motor (o ciclo de 50 min) entrega o que ficou no meio em segundos.
+
+Daí em diante o caminho é o que já existia: `motivoParaGravar` grava o motivo em
+`status_reason`, o cartão de Conexões mostra "Atenção" e a Central abre o crítico
+`channel_number_alert` do episódio `NAO_RECEBE`, que fecha sozinho quando a sonda volta limpa.
+Só os textos mudam no número por QR (o oficial segue dizendo "A Meta informa…"): o corpo do
+aviso (`entradaAtrasada`, trocado por `textoDaEntradaAtrasada` em `avisoDaConexao`) e a
+frase do cartão (`oficial` em `DefeitoDoNumero`).
+
+**O webhook de status não fecha o aviso.** O `session.status` do número por QR passa
+`defeitosSemMedida: ["nao_recebe"]` e o motivo gravado para `sincronizarSaudeDaConexao`. Sem
+isso, cada reconexão de 50 min (`WORKING` de novo) fechava o "não recebe" e a varredura
+seguinte abria outro. Em contrapartida, a regra "defeito sem medida não fecha" deixou de
+segurar episódio de QUEDA (`STOPPED`, `FAILED`, QR, `STARTING` preso): a volta a `WORKING`
+mede e desmente a queda, então fecha (`quedaDesmentida`, em `entrada-atrasada.ts`). Os outros
+episódios (o do próprio defeito, `UNREACHABLE`) seguem segurados como no upstream.
+
+**A ordem dos eventos de status** (`lib/waha/ordem-do-status.ts`, migration 9182). Em 04/12
+o WAHA reenviou fora de ordem (o `STARTING` velho chegou depois do `WORKING` novo e ficou
+gravado). Agora `handleSessionStatus`:
+
+- grava a hora do evento (`timestamp` do envelope, em ms) em
+  `channel_sessions.mia_status_do_evento_em`, no mesmo UPDATE do status;
+- ignora inteiro (status, carimbo e aviso) o evento com hora anterior à gravada, e confere
+  de novo no UPDATE (`or(col.is.null,col.lte.<hora>)`) para dois eventos processados juntos;
+- regrava `last_status_change_at` só quando o status muda, comparando com o status do banco
+  (a leitura feita ali mesmo, não a linha que a rota guarda por 30 s). O upstream fez o
+  mesmo na v1.136 (#5522); ao fundir, fica uma versão só.
+
+Evento sem hora segue como antes. O ciclo de 50 min do WAHA não muda: é reconexão de verdade
+e continua sendo gravado.
+
+**Onde mora (MIA-686).** As regras estão nos nossos arquivos e os do upstream só chamam, com
+uma marca `FORK MIA` no import: `lib/channels/entrada-atrasada.ts` (`textoDaEntradaAtrasada`,
+`quedaDesmentida` e o campo `entradaAtrasada` de `SaudeObservada`, por `declare module`) e
+`lib/waha/ordem-do-status.ts` (`eventoDeStatusVelhoIgnorado`, `camposDoStatus`,
+`soSeAHoraNaoForMaisVelha`, `gravouNaOrdem`, `motivoGravado`, `defeitosQueOStatusNaoMede`). Ao
+fundir a v1.136, o conflito que sobra no `ingest.ts` é a linha de `camposDoStatus` contra o
+carimbo do #5522.
+
+Testes: `tests/unit/numero-por-qr-que-nao-recebe-a-tempo.test.ts` (a régua, a sonda e o
+webhook que não fecha o aviso), `tests/unit/status-da-sessao-na-ordem.test.ts` (evento velho
+ignorado, repetido sem carimbo) e `tests/invariants/hora-do-status-aplicado.test.ts` (a
+coluna e o filtro do UPDATE num banco de verdade).
+
 ## Banco (9168)
 
 `public.mia_batimentos_de_cron (rota text primary key, ultima_rodada_em timestamptz not null, resumo jsonb)`.

@@ -1,10 +1,12 @@
 /**
  * As ferramentas de EQUIPE e de MENSAGENS PRONTAS. As operações moram em
- * `lib/implantacao/equipe.ts` e `lib/implantacao/mensagens.ts`.
+ * `lib/implantacao/equipe.ts`, `lib/implantacao/mensagens.ts` e, desde a
+ * MIA-535, `lib/implantacao/setores.ts` e `lib/implantacao/grupos-de-respostas.ts`.
  */
 import { z } from "zod";
 
 import { convidarPessoas, TETO_DE_CONVITES } from "@/lib/implantacao/equipe";
+import { garantirGruposDeRespostas, TETO_DE_GRUPOS, type GrupoPedido } from "@/lib/implantacao/grupos-de-respostas";
 import {
   garantirRespostasProntas,
   submeterModeloOficial,
@@ -12,10 +14,20 @@ import {
   type ModeloPedido,
   type RespostaPedida,
 } from "@/lib/implantacao/mensagens";
+import {
+  garantirSetores,
+  TETO_DE_ATENDENTES,
+  TETO_DE_SETORES,
+  type PedidoDeSetores,
+} from "@/lib/implantacao/setores";
 import { ROLES } from "@/lib/schemas/team";
 
+import { Recusa } from "../recusa";
 import type { FerramentaDePlataforma } from "../tipos";
-import { alvo, ORGANIZACAO, ORG_DE_EXEMPLO } from "./comum";
+import { alvo, DIA_DA_SEMANA, HORA, ORGANIZACAO, ORG_DE_EXEMPLO } from "./comum";
+
+/** O nome de um setor ou de um grupo, como a pessoa o vê na tela (ou o id, de uma leitura). */
+const NOME = z.string().trim().min(1).max(80);
 
 export const FERRAMENTAS_DE_EQUIPE_E_MENSAGENS: readonly FerramentaDePlataforma[] = [
   {
@@ -37,7 +49,7 @@ export const FERRAMENTAS_DE_EQUIPE_E_MENSAGENS: readonly FerramentaDePlataforma[
       "Se o banco não gravar o convite de alguém, essa pessoa volta com `nao_gravou`, nenhum e-mail sai para ela e as outras do pedido seguem. " +
       "FUNCIONA NA EMPRESA DE DEMONSTRAÇÃO, como em qualquer empresa: é o jeito de dar acesso à demonstração a quem ainda não tem login, " +
       "e a resposta avisa que quem aceitar vai ver dados fictícios. O convite é a única coisa que sai de uma demonstração. " +
-      "O QUE NÃO FAZ: não cria usuário nem senha, não muda o papel de quem já é membro e não revoga convite (isso é pela tela Equipe).",
+      "O QUE NÃO FAZ: não cria usuário nem senha, não muda o papel de quem já é membro e não cancela convite (isso é plataforma_ajustar_equipe).",
     inputSchema: {
       organization_id: ORGANIZACAO,
       pessoas: z
@@ -78,6 +90,73 @@ export const FERRAMENTAS_DE_EQUIPE_E_MENSAGENS: readonly FerramentaDePlataforma[
   },
 
   {
+    name: "plataforma_garantir_setores",
+    description:
+      "Cria e arruma os SETORES DE ATENDIMENTO (as filas) de um cliente e põe cada pessoa da equipe nos seus: \"Comercial\", \"Financeiro\", \"Suporte\". " +
+      "É para onde a automação `define_sector` manda a conversa e de onde o rodízio tira quem atende. Uma pessoa pode estar em vários setores. " +
+      "GARANTIR: a chave é o NOME do setor; repetir responde `ja_estava` e não escreve. `novo_nome` renomeia, e repetir também é seguro. " +
+      "`atendentes[].setores` é a lista INTEIRA de setores daquela pessoa (substitui a dela; [] tira de todos), e o setor pode ser um criado na mesma chamada. " +
+      "A pessoa precisa JÁ fazer parte da equipe (ter aceitado o convite): os e-mails estão em plataforma_ver_configuracao, seção equipe, que também traz `setores_em_detalhe`. " +
+      "ATENÇÃO: vale na hora, o roteamento lê os setores a cada conversa que chega. APAGAR só com `confirmar_apagar: true`: quem estava no setor fica sem ele " +
+      "(jornada, carga e conversas da pessoa não mudam); sem a confirmação, a recusa diz quantas pessoas cada setor soltaria. " +
+      "Os setores são MÓDULO OPCIONAL: desligado, a ferramenta recusa e diz quem liga. " +
+      "O QUE NÃO FAZ: não convida ninguém (plataforma_convidar_pessoas), não define a jornada da pessoa (plataforma_definir_jornada) e não move conversa de setor (é do dia a dia, no Inbox).",
+    inputSchema: {
+      organization_id: ORGANIZACAO,
+      setores: z
+        .array(
+          z
+            .object({
+              nome: NOME.describe("O nome do setor (ou o id). Não existe: é criado."),
+              novo_nome: NOME.optional().describe("Renomeia o setor `nome` para este (até 60 caracteres)."),
+              descricao: z.string().trim().max(280).nullable().optional().describe("Para que serve o setor, até 280 caracteres. null apaga."),
+              cor: z.string().nullable().optional().describe('A cor do setor na tela, "#rrggbb" (ex.: "#1a2b3c"). null tira a cor.'),
+              fuso: z.string().trim().min(1).max(64).optional().describe("O fuso das janelas. Sem isto, o do setor ou o da empresa."),
+              janelas: z
+                .array(z.object({ dia: DIA_DA_SEMANA.describe("0 (domingo) a 6 (sábado)."), inicio: HORA, fim: HORA }).strict())
+                .max(50)
+                .optional()
+                .describe("O horário do setor: a lista COMPLETA de janelas. [] é 24 horas. Ausente: o horário não muda."),
+            })
+            .strict(),
+        )
+        .min(1)
+        .max(TETO_DE_SETORES)
+        .optional()
+        .describe("Os setores a criar ou ajustar."),
+      atendentes: z
+        .array(
+          z
+            .object({
+              pessoa: z.string().trim().min(3).max(320).describe("O e-mail (ou o id) de uma pessoa da equipe."),
+              setores: z.array(NOME).max(50).describe("TODOS os setores da pessoa, pelo nome. [] tira a pessoa de todos."),
+            })
+            .strict(),
+        )
+        .min(1)
+        .max(TETO_DE_ATENDENTES)
+        .optional()
+        .describe("Quem é de cada setor, pessoa a pessoa."),
+      apagar: z.array(NOME).min(1).max(TETO_DE_SETORES).optional().describe("Os setores a apagar, pelo nome. O que já não existe volta como `nao_existia`."),
+      confirmar_apagar: z.boolean().optional().describe("true confirma o `apagar`. Sem isto, nada é apagado e a recusa diz quantas pessoas cada setor soltaria."),
+    },
+    exemplo: {
+      organization_id: ORG_DE_EXEMPLO,
+      setores: [
+        { nome: "Comercial", descricao: "Quem fecha a matrícula", janelas: [{ dia: 1, inicio: "08:00", fim: "18:00" }] },
+        { nome: "Financeiro" },
+      ],
+      atendentes: [{ pessoa: "recepcao@exemplo.invalid", setores: ["Comercial", "Financeiro"] }],
+    },
+    operacao: "implantar_configuracao",
+    handler: async (ctx, args) => {
+      const { c, org } = await alvo(ctx, args);
+      const { organization_id: _org, ...pedido } = args;
+      return garantirSetores(c, org.timezone, pedido as unknown as PedidoDeSetores);
+    },
+  },
+
+  {
     name: "plataforma_garantir_respostas_prontas",
     description:
       "Cria ou ajusta as RESPOSTAS PRONTAS de um cliente: textos que a equipe insere na conversa pelo atalho, sem digitar (boas-vindas, endereço, formas de pagamento). " +
@@ -103,11 +182,43 @@ export const FERRAMENTAS_DE_EQUIPE_E_MENSAGENS: readonly FerramentaDePlataforma[
                   "Até 5 imagens que vão JUNTO com o texto, por endereço https público (JPG ou PNG, até 5 MB, conferidos pelo conteúdo). " +
                     "É a lista INTEIRA: a que não vier sai da resposta. Ausente: ficam as que estão. [] tira todas.",
                 ),
+              grupo: NOME.nullable()
+                .optional()
+                .describe("O nome do grupo da resposta. O grupo que não existe é criado no fim da lista. null tira a resposta do grupo. Ausente: fica onde está."),
             })
             .strict(),
         )
         .min(1)
-        .max(TETO_DE_RESPOSTAS),
+        .max(TETO_DE_RESPOSTAS)
+        .optional()
+        .describe("As respostas a garantir. Pode faltar quando a chamada só arruma os grupos."),
+      grupos: z
+        .array(
+          z
+            .object({
+              nome: NOME.describe("O nome do grupo (ou o id). Não existe: é criado no fim da lista."),
+              novo_nome: NOME.optional().describe("Renomeia o grupo `nome` para este. Repetir é seguro: na segunda vez o grupo já tem o nome novo."),
+            })
+            .strict(),
+        )
+        .min(1)
+        .max(TETO_DE_GRUPOS)
+        .optional()
+        .describe("Os grupos a garantir, na ordem em que devem aparecer quando `na_ordem` é true."),
+      na_ordem: z
+        .boolean()
+        .optional()
+        .describe("true põe os grupos na ordem de `grupos`: os da lista primeiro, os outros depois, na ordem em que estavam. Padrão: a ordem não muda."),
+      apagar_grupos: z
+        .array(NOME)
+        .min(1)
+        .max(TETO_DE_GRUPOS)
+        .optional()
+        .describe("Os grupos a apagar, pelo nome. Grupo que já não existe volta como `nao_existia`. Pede `confirmar_apagar_grupos: true`."),
+      confirmar_apagar_grupos: z
+        .boolean()
+        .optional()
+        .describe("true confirma que os grupos de `apagar_grupos` podem ser apagados (as respostas deles ficam, sem grupo). Sem isto, a recusa diz quantas respostas cada um tem."),
     },
     exemplo: {
       organization_id: ORG_DE_EXEMPLO,
@@ -116,12 +227,34 @@ export const FERRAMENTAS_DE_EQUIPE_E_MENSAGENS: readonly FerramentaDePlataforma[
     operacao: "implantar_configuracao",
     handler: async (ctx, args) => {
       const { c } = await alvo(ctx, args);
-      const respostas = await garantirRespostasProntas(c, args.respostas as RespostaPedida[]);
+      const pedidas = (args.respostas as RespostaPedida[] | undefined) ?? [];
+      const grupos = args.grupos as GrupoPedido[] | undefined;
+      const apagarGrupos = args.apagar_grupos as string[] | undefined;
+      if (pedidas.length === 0 && !grupos && !apagarGrupos) {
+        throw new Recusa("Nada a fazer: mande `respostas`, `grupos` ou `apagar_grupos`.");
+      }
+      if (args.na_ordem === true && !grupos) {
+        throw new Recusa("`na_ordem: true` põe os grupos na ordem de `grupos`: mande a lista `grupos` junto.");
+      }
+      const dasRespostas = pedidas.flatMap((r) => (typeof r.grupo === "string" ? [r.grupo] : []));
+      const arrumaGrupos = grupos !== undefined || apagarGrupos !== undefined || dasRespostas.length > 0;
+      const deGrupos = arrumaGrupos
+        ? await garantirGruposDeRespostas(c, {
+            grupos,
+            na_ordem: args.na_ordem === true,
+            apagar_grupos: apagarGrupos,
+            confirmar_apagar_grupos: args.confirmar_apagar_grupos === true,
+            das_respostas: dasRespostas,
+          })
+        : null;
+      const respostas = pedidas.length > 0 ? await garantirRespostasProntas(c, pedidas, deGrupos?.idDoGrupo) : [];
       return {
         criadas: respostas.filter((r) => r.desfecho === "criou").length,
         atualizadas: respostas.filter((r) => r.desfecho === "atualizou").length,
         ja_estavam: respostas.filter((r) => r.desfecho === "ja_estava").length,
         respostas,
+        ...(deGrupos && deGrupos.grupos.length > 0 ? { grupos: deGrupos.grupos } : {}),
+        ...(deGrupos && deGrupos.apagados.length > 0 ? { grupos_apagados: deGrupos.apagados } : {}),
       };
     },
   },

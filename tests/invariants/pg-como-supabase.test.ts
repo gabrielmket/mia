@@ -360,6 +360,23 @@ describe("o adaptador FILTRA POR CONJUNTO — `in`", () => {
   });
 });
 
+describe("o adaptador FILTRA POR PADRÃO — `like`", () => {
+  // Nasceu pela conferência da migração em volume (MIA-495): `plataforma_ver_importacao`
+  // conta o que veio de importação por `.like("source", "importacao:%")`. Um
+  // `like` que não filtrasse devolveria os quatro funis e contaria tudo como importado.
+  it("`like` traz só o que casa com o padrão, com `%` e com `*`", async () => {
+    for (const padrao of ["%ul%", "*ul*"]) {
+      const { data } = await db.from("crm_pipelines").select("name").eq("organization_id", ORG).like("name", padrao);
+      expect((data as Array<{ name: string }>).map((x) => x.name), padrao).toEqual(["Zulu"]);
+    }
+  });
+
+  it("`like` sem curinga é igualdade, e diferencia maiúsculas como o PostgREST", async () => {
+    const { data } = await db.from("crm_pipelines").select("name").eq("organization_id", ORG).like("name", "alfa");
+    expect(data).toEqual([]);
+  });
+});
+
 describe("o que NÃO está implementado estoura", () => {
   it("método ausente lança em vez de devolver vazio — vazio silencioso é teste verde medindo nada", () => {
     expect(() => db.from("crm_pipelines").delete()).toThrow(/não está implementado/);
