@@ -484,10 +484,13 @@ const AUTHENTICATED_PERMITIDO: readonly Excecao[] = [
       "cor.",
   },
   // ── FORK MIA: agenda do Outlook (migrations 9011 e 9014) ──────────────────
+  // Sem chamador desde a MIA-483 (a base do Outlook é a do upstream): as rotas
+  // saíram, as funções continuam no banco com a permissão para a sessão, e a
+  // declaração fica até alguém, com o ok do Gabriel, revogar ou remover.
   {
     fn: "fn_mia_agenda_selecao(uuid,jsonb,uuid[],uuid[],text,uuid)",
     razao:
-      "PATCH app/api/v1/agenda-mia/microsoft/calendarios/route.ts chama createClient " +
+      "Sem chamador desde a MIA-483; até lá o PATCH de app/api/v1/agenda-mia/microsoft/calendarios/route.ts chamava com createClient " +
       "da sessão. É a irmã de fn_google_selection para a escolha com os dois " +
       "provedores: auth.uid() exige agent, suporte de escrita e agendas do " +
       "próprio dono, com as revisões das duas listas conferidas. Definer porque " +
@@ -498,7 +501,7 @@ const AUTHENTICATED_PERMITIDO: readonly Excecao[] = [
   {
     fn: "fn_mia_agenda_microsoft_resolver(uuid,uuid,text,text,text,text)",
     razao:
-      "POST app/api/v1/agenda/agendamentos/[id]/microsoft/resolver/route.ts usa " +
+      "Sem chamador desde a MIA-483; até lá o POST de app/api/v1/agenda/agendamentos/[id]/microsoft/resolver/route.ts usava " +
       "createClient da sessão. É a irmã de fn_google_resolve: auth.uid() exige " +
       "agent, suporte de escrita e ser o DONO do compromisso, além das revisões " +
       "e do etag conferidos. Só registra a decisão do conflito no vínculo com o " +

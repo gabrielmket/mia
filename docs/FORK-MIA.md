@@ -83,7 +83,7 @@ mede todo dia útil e mantém **uma** issue atualizada com o veredito.
 
 Ele **não funde nada** — a fusão é decisão de gente.
 
-**Workflows só do fork** (a fusão nunca os apaga, e o upstream não os tem): `sincronizar-upstream.yml`, `acolhida.yml`, `relogio.yml`, `vigia-de-colisao.yml` e `ensaio-de-banco.yml`. Este último é o ensaio de banco do PR: sobe um Postgres descartável com o schema da versão que está no ar (a etiqueta do `docker-compose.easypanel.yml` da base), carrega as demonstrações, aplica a versão do PR duas vezes e reprova erro, perda de dado, coluna sumida ou objeto nosso que diminui. As conferências moram em `scripts/ensaio-de-banco.sh`, que também roda na máquina.
+**Workflows só do fork** (a fusão nunca os apaga, e o upstream não os tem): `sincronizar-upstream.yml`, `acolhida.yml`, `relogio.yml`, `vigia-de-colisao.yml`, `ensaio-de-banco.yml`, `relogio-adiantado.yml` e `canario-do-qr.yml`. O `canario-do-qr.yml` roda todo dia às 07h de Brasília (e à mão, com uma imagem para ensaiar uma tag nova): sobe só o WAHA da imagem que o `e2e.yml` usa e da que a `docker-compose.easypanel.yml` traz como padrão, lidas dos dois arquivos, cria uma sessão e espera o QR. Vermelho abre ou atualiza a issue "Canário do QR: o WhatsApp recusou a imagem", verde depois de vermelho fecha; o QR e o log do WAHA não saem do runner (MIA-496). Ele testa o padrão do arquivo, não o `WAHA_IMAGE` que o EasyPanel possa sobrescrever. O `relogio-adiantado.yml` roda toda segunda (e à mão) a suíte sem banco com o `Date` 14 dias à frente e abre ou atualiza a issue "Relógio adiantado: teste que vence" com o arquivo e o caso, para a próxima data fixa de fixture vencer como aviso e não como `main` vermelha (MIA-462). O `ensaio-de-banco.yml` é o ensaio de banco do PR: sobe um Postgres descartável com o schema da versão que está no ar (a etiqueta do `docker-compose.easypanel.yml` da base), carrega as demonstrações, aplica a versão do PR duas vezes e reprova erro, perda de dado, coluna sumida ou objeto nosso que diminui. As conferências moram em `scripts/ensaio-de-banco.sh`, que também roda na máquina.
 
 ### 5. Armadilha conhecida vira teste
 
@@ -164,14 +164,14 @@ o que está em aberto.
 - **Código ainda conflita.** A regra 1 resolve o schema; o código da MIA ainda mora
   dentro de arquivos do upstream em vários lugares (navegação, canais, agenda). Mover
   para módulos próprios é trabalho contínuo, feito a cada vez que se mexe num desses arquivos.
-- **Funcionalidade duplicada sem decisão.** O disparo em massa (Broadcast, .58) e as
-  pessoas do negócio (.87) já têm decisão, registrada no catálogo (seções 4 e 5). Seguem
-  abertas três, levadas ao Gabriel na MIA-402 (a proposta peça por peça é a MIA-401):
-  - **Agenda do Outlook:** a nossa e a do upstream (v1.129) convivem; catálogo, seção 1, e
-    [`agenda-microsoft.md`](fork/agenda-microsoft.md), seção 10.
+- **Funcionalidade duplicada sem decisão.** O disparo em massa (Broadcast, .58), as
+  pessoas do negócio (.87), o aviso no WhatsApp (MIA-480: o aviso de caso é do upstream,
+  o nosso é só o "Aviso no grupo") e a agenda do Outlook (MIA-483: a base é a do upstream,
+  e o nosso é só o Teams, desligado até a publicação dele, o PR #5426, entrar) já têm
+  decisão, registrada no catálogo (seções 4, 5, 34 e 1). Segue aberta uma, levada ao
+  Gabriel na MIA-402 (a proposta peça por peça é a MIA-401):
   - **Cadastro incorporado da Meta:** o do upstream e a conexão pela janela da coexistência;
     catálogo, seção 23.
-  - **Aviso no WhatsApp:** o aviso de caso do upstream e o nosso aviso no grupo; MIA-401.
 - **Recorrência do negócio.** A fusão da .100 juntou os dois usos de
   `crm_leads.recurring_months` (catálogo, seção 20, "Riscos"). Converter os negócios antigos
   com duração e sem mensalidade, ou trocar o CHECK do fork, é decisão do dono.

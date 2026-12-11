@@ -27,6 +27,7 @@
  * defeito de white-label que este épico inteiro existe para fechar.
  */
 
+import { versaoDoSimbolo } from "./desenho";
 import { baseDoStorage, urlPublicaDoLogo } from "./logo";
 
 /**
@@ -44,8 +45,16 @@ export function letraDoIcone(nome: string): string | null {
   return null;
 }
 
-/** A rota que desenha o ícone (cor + inicial) — o padrão sem arquivo subido. */
-export const ICONE_DESENHADO = "/icon";
+/**
+ * A rota que desenha o ícone (cor + inicial) — o padrão sem arquivo subido.
+ *
+ * FORK MIA (MIA-437): com a versão do desenho na URL. O navegador guarda o
+ * favicon por URL, e por dias; sem o `?v=`, quem viu o "D" do upstream
+ * continuaria com ele depois da troca pelo símbolo da MIA. A versão sai da
+ * geometria (`versaoDoSimbolo`), então muda sozinha na próxima troca de arte.
+ * A rota é a mesma (`app/icon.tsx`) e o caminho público continua `/icon`.
+ */
+export const ICONE_DESENHADO = `/icon?v=${versaoDoSimbolo()}`;
 
 /**
  * Para onde o `<link rel="icon">` aponta.

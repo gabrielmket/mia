@@ -8,6 +8,8 @@
  */
 import { z } from "zod";
 
+import { formaDoCnpj } from "@/lib/empresas/formato";
+
 /**
  * Só dígitos, e sem conferir o dígito verificador.
  *
@@ -31,7 +33,10 @@ export const empresaCreateSchema = z.object({
     .string()
     .trim()
     .max(30)
-    .transform(apenasDigitos)
+    // Maiúsculas, sem máscara, letra e dígito mantidos: o alfanumérico da
+    // Receita (desde julho de 2026) passa, na forma de `fn_mia_cnpj_normalizado`
+    // (9184). Continua sem conferir o DV, pela razão de `apenasDigitos` (MIA-710).
+    .transform(formaDoCnpj)
     .refine((v) => v === "" || v.length === 14, "CNPJ tem 14 dígitos.")
     .optional(),
   site: textoCurto.optional(),

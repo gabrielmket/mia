@@ -6,8 +6,8 @@
  * Quando o WhatsApp de um cliente caía, só o grupo INTERNO ficava sabendo, pelo
  * report da plataforma (`report-da-plataforma.ts`). O cliente não sabia que a IA
  * tinha parado de responder e descobria quando um consumidor reclamava. Aqui o
- * número de avisos manda UM recado no grupo daquele cliente (o mesmo destino do
- * aviso da passagem, `destinoDoAviso`) com o passo a passo para reconectar pelo
+ * número de avisos manda UM recado no grupo daquele cliente (`destinoDoAviso`,
+ * o grupo de avisos escolhido no painel do admin) com o passo a passo para reconectar pelo
  * QR, e um recado curto quando o número volta.
  *
  * ─── Quem chama ────────────────────────────────────────────────────────────

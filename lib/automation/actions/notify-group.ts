@@ -1,5 +1,6 @@
 /**
- * Ação `notify_group` — o aviso que vai para o TIME, não para o lead.
+ * Ação `notify_group` — o "Aviso no grupo": o aviso que vai para o TIME, num
+ * grupo do WhatsApp, e não para o lead.
  *
  * Toda ação de mensagem que existia aqui fala com o contato do evento: elas
  * atravessam consentimento, janela de 24h, limite diário e espaçamento, porque
@@ -20,30 +21,29 @@
  *    quando NÃO saiu, com o porquê. Antes, a única evidência era a linha da
  *    regra na aba Atividade, que quem cuida do cliente não abre.
  *
- * ─── Dois caminhos para o destino, e por que os dois existem ───────────────
+ * ─── Um caminho só para o destino (MIA-487) ────────────────────────────────
  *
- * PADRÃO (config sem canal/grupo): o número é o da PLATAFORMA e o grupo é o
- * que o operador escolheu para ESTE cliente no painel administrativo. É o
- * caminho que a implantação usa: quem monta a régua só liga a chave, sem
- * precisar saber que existe um `120363…@g.us` no mundo.
+ * O canal é da PRÓPRIA empresa (`channel_session_id`) e o grupo é o id escrito
+ * na regra (`chat_id`). Os dois são obrigatórios: o schema
+ * (`lib/schemas/webhooks.ts`) recusa a regra sem eles, e o executor recusa de
+ * novo com `canal_e_grupo_obrigatorios` a regra antiga que chegue sem os dois.
  *
- * EXPLÍCITO (config com `channel_session_id` + `chat_id`): o canal é da própria
- * organização e o id foi digitado. Continua valendo porque regras salvas antes
- * desta mudança têm os dois campos preenchidos — e porque um cliente com número
- * próprio no grupo dele é um caso legítimo, só não é mais o caminho comum.
- * Trocar o caminho explícito pelo padrão calado mudaria para onde vai um aviso
- * que já estava no ar, que é a categoria de mudança que ninguém percebe até
- * chegar no grupo errado.
+ * Antes da MIA-487 havia o modo PADRÃO (sem canal e sem grupo): o aviso saía pelo
+ * número da PLATAFORMA, no grupo escolhido para o cliente no painel do admin.
+ * Saiu na fronteira da MIA-480: o aviso de caso no WhatsApp é o do upstream
+ * (`lib/escalacao/`, `notify_team`), e o nosso ficou sendo só o "Aviso no
+ * grupo", que o upstream não tem de propósito (ele recusa destino livre na
+ * regra). O número da plataforma ficou para o que é nosso por dentro: o report
+ * interno e o aviso da queda. Nenhuma regra em produção usava o modo padrão.
+ *
+ * Por que não cair calado no número da plataforma quando faltar canal: mudaria
+ * o remetente de um aviso que o cliente montou, e é a categoria de mudança que
+ * ninguém percebe até chegar no grupo errado.
  */
 import { registerAction } from "@/lib/automation/actions";
 import type { ActionCtx, ActionResultDetail } from "@/lib/automation/types";
 import { renderTemplate } from "@/lib/automation/template";
-import { destinoDoAviso, pareceGrupo } from "@/lib/avisos/destino-do-aviso";
-import type {
-  ProblemaDoNumeroDaEmpresa,
-  SituacaoDaReserva,
-  ViaDoAviso,
-} from "@/lib/avisos/origem-do-aviso";
+import { pareceGrupo } from "@/lib/avisos/destino-do-aviso";
 import {
   fichaMaisRecente,
   negocioDoAviso,
@@ -59,22 +59,9 @@ import {
 
 const TIPO = "notify_group";
 
-/**
- * `via`/`desvio`/`reserva` só existem no caminho PADRÃO — é ali que a empresa
- * pode ter escolhido um número dela no lugar do da plataforma (FORK MIA .62,
- * `lib/avisos/origem-do-aviso.ts`). O caminho explícito escolhe o canal à mão.
- */
-type Destino =
-  | {
-      sessao: ChannelSessionRef;
-      chatId: string;
-      nomeDoGrupo?: string;
-      via?: ViaDoAviso;
-      desvio?: ProblemaDoNumeroDaEmpresa | null;
-    }
-  | { erro: string; reserva?: SituacaoDaReserva };
+type Destino = { sessao: ChannelSessionRef; chatId: string } | { erro: string };
 
-/** O caminho EXPLÍCITO: canal da própria org, id digitado pelo operador. */
+/** O destino: canal da própria org e id do grupo escrito na regra. */
 async function destinoConfigurado(
   ctx: ActionCtx,
   sessionId: string,
@@ -155,37 +142,21 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
   const estadoDaFicha = !pedeFicha ? "nao_pedida" : ficha ? "usada" : "ausente";
   const texto = renderTemplate(template, { ...ctx.context, nota: ficha ?? { headline: "", body: "" } });
 
-  const destino =
+  // Sem canal ou sem grupo, a ação não sai — e o motivo diz o que falta, na
+  // linha da regra e no histórico do negócio.
+  const destino: Destino =
     sessionId && chatIdConfig
       ? await destinoConfigurado(ctx, sessionId, chatIdConfig)
-      : await (async (): Promise<Destino> => {
-          const d = await destinoDoAviso(ctx.admin, ctx.organizationId);
-          // O motivo VIRA o erro da ação: é o que aparece na linha da régua
-          // quando alguém for entender por que o time não recebeu. "sem grupo
-          // neste cliente" manda a pessoa certa para a tela certa; um
-          // "missing_config" genérico manda todo mundo reler a regra.
-          return d.ok
-            ? { sessao: d.sessao, chatId: d.chatId, nomeDoGrupo: d.nomeDoGrupo, via: d.via, desvio: d.desvio }
-            : { erro: d.motivo, reserva: d.reserva };
-        })();
+      : { erro: "canal_e_grupo_obrigatorios" };
 
   if ("erro" in destino) {
     return comHistorico(
       ctx,
-      {
-        type: TIPO,
-        status: "failed",
-        error: destino.erro,
-        ...(destino.reserva ? { detail: { reserva: destino.reserva } } : {}),
-      },
-      { grupo: null, texto, ok: false, erro: destino.erro, ficha: estadoDaFicha, reserva: destino.reserva ?? null },
+      { type: TIPO, status: "failed", error: destino.erro },
+      { grupo: null, texto, ok: false, erro: destino.erro, ficha: estadoDaFicha },
     );
   }
-  const grupo = destino.nomeDoGrupo ?? destino.chatId;
-  // O desvio para a reserva vai para a linha da regra E para o histórico — o
-  // aviso saiu, mas por outro número, e quem cuida do cliente precisa saber que
-  // o número da empresa caiu.
-  const rota = destino.via ? { via: destino.via, desvio: destino.desvio ?? null } : {};
+  const grupo = destino.chatId;
 
   try {
     const { externalId } = await getAdapter(destino.sessao.provider).send({
@@ -197,15 +168,15 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
     });
     return comHistorico(
       ctx,
-      { type: TIPO, status: "success", detail: { chat_id: destino.chatId, external_id: externalId, ...rota } },
-      { grupo, texto, ok: true, externalId, ficha: estadoDaFicha, ...rota },
+      { type: TIPO, status: "success", detail: { chat_id: destino.chatId, external_id: externalId } },
+      { grupo, texto, ok: true, externalId, ficha: estadoDaFicha },
     );
   } catch (err) {
     const erro = err instanceof Error ? err.message : String(err);
     return comHistorico(
       ctx,
-      { type: TIPO, status: "failed", error: erro, ...(destino.via ? { detail: rota } : {}) },
-      { grupo, texto, ok: false, erro: "envio_falhou", ficha: estadoDaFicha, ...rota },
+      { type: TIPO, status: "failed", error: erro },
+      { grupo, texto, ok: false, erro: "envio_falhou", ficha: estadoDaFicha },
     );
   }
 }

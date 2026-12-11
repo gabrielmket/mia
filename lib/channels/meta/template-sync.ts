@@ -13,6 +13,7 @@
  * `fetch`, lê o que existe, escreve. Toda a decisão perigosa (o que desabilitar) mora
  * no lado puro, que é testável contra a fixture real; a casca não decide nada.
  */
+import { lerTodasAsPaginas } from "@/lib/leitura/todas-as-paginas";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { hashContract } from "./contract-hash";
@@ -226,6 +227,12 @@ export interface SyncInput {
   graphVersion: string;
 }
 
+/**
+ * FORK MIA (MIA-385): 20 páginas de 1000. A Meta deixa até 6 mil modelos por
+ * conta verificada, e cada idioma é uma linha: 20 mil antes de sair cortada.
+ */
+const PAGINAS_DO_ESPELHO = 20;
+
 const FIELDS =
   "id,name,language,status,category,parameter_format,rejected_reason,quality_score,components";
 
@@ -271,14 +278,26 @@ export async function syncTemplates(input: SyncInput): Promise<SyncCounts> {
   const rows = (await fetchAllTemplates(input)) as MetaTemplateRow[];
   const db = createAdminClient();
 
-  const { data: existing, error: readError } = await db
-    .from("meta_templates")
-    .select("name, language, status, contract_hash")
-    .eq("organization_id", input.organizationId)
-    .eq("waba_id", input.wabaId);
-  if (readError) throw new Error(`syncTemplates: leitura do espelho falhou — ${readError.message}`);
+  // FORK MIA (MIA-385) — o espelho INTEIRO, página a página, na ordem de `id`.
+  // Antes era uma leitura só, sem `range`: o PostgREST corta em 1000 linhas sem
+  // avisar, e o espelho só cresce (o que sai da Meta fica como DISABLED). O
+  // modelo depois da linha 1000 que sumiu da Meta nunca era marcado DISABLED, e
+  // o que já existia contava como criado. Leitura cortada lança, como o erro.
+  const espelho = await lerTodasAsPaginas<LocalTemplate>(
+    (de, ate, pedirContagem) =>
+      db
+        .from("meta_templates")
+        .select("name, language, status, contract_hash", pedirContagem ? { count: "exact" } : undefined)
+        .eq("organization_id", input.organizationId)
+        .eq("waba_id", input.wabaId)
+        .order("id", { ascending: true })
+        .range(de, ate),
+    { paginasMaximas: PAGINAS_DO_ESPELHO },
+  );
+  if (espelho.erro) throw new Error(`syncTemplates: leitura do espelho falhou — ${espelho.erro}`);
+  if (espelho.truncado) throw new Error("syncTemplates: leitura do espelho cortada no teto de páginas");
 
-  const plano = planSync(rows, (existing ?? []) as LocalTemplate[]);
+  const plano = planSync(rows, espelho.linhas);
   const now = new Date().toISOString();
 
   if (rows.length > 0) {

@@ -5,7 +5,8 @@
  *  1. os PRAZOS: derrubar a conexão do diagnóstico 7 dias depois do relatório;
  *     apagar as conversas 30 dias depois; no mensal, abrir o mês novo no dia 1
  *     e apagar as mensagens do mês que fez 30 dias de relatório;
- *  2. quem está CONECTANDO: o aparelho pareou? Confere que é o número
+ *  2. quem está CONECTANDO com o link vivo (até 15 min depois de vencer,
+ *     `corteDoConectando`): o aparelho pareou? Confere que é o número
  *     cadastrado (o termo é daquele número) e começa a leitura;
  *  3. quem está LENDO: uma rodada de leitura (`leitura.ts`);
  *  4. quem está ANALISANDO: uma rodada de análise (`analise.ts`).
@@ -47,7 +48,7 @@ import { COLUNAS_DO_RAIO_X, desconectarAgora, type LinhaDoRaioX } from "./banco"
 import { entregarRelatorioDoCadastro, fecharSemHistorico, type DependenciasDaEntrega } from "./entrega";
 import { estadoInicial, lerEstado, rodadaDeLeitura } from "./leitura";
 import { lerEstadoDaConta, rodadaDeLeituraDaConta } from "./leitura-da-conta";
-import { relatorioMensalDevido, venceu } from "./prazos";
+import { corteDoConectando, relatorioMensalDevido, venceu } from "./prazos";
 
 export type EfeitoDoCiclo =
   | { acao: "raio_x.conectado"; raioXId: string }
@@ -211,14 +212,31 @@ export async function rodarOCiclo(dep: Dependencias): Promise<ResumoDoCiclo> {
   }
 
   // ── 2 a 4. os que estão andando ───────────────────────────────────────────
-  const andando = await linhas(
+  // FORK MIA (D11, MIA-746): duas leituras. O "conectando" só entra com o link
+  // vivo (até `MARGEM_DO_PAREAMENTO_MS` depois de vencer). O abandonado nunca é
+  // gravado, tinha sempre o `updated_at` mais antigo e, com 20 deles, nenhum
+  // "lendo" ou "analisando" entrava na lista. O filtro do link é SÓ do
+  // "conectando": ao conectar, o ciclo grava `conexao_expira_em: agora`, e o
+  // "lendo" e o "analisando" seguem andando com o link no passado. Um link novo
+  // ("Gerar outro") grava 48 h à frente e traz o abandonado de volta.
+  const lendoOuAnalisando = await linhas(
     dep.admin
       .from("mia_raio_x")
       .select(COLUNAS_DO_RAIO_X)
-      .in("situacao", ["conectando", "lendo", "analisando"])
+      .in("situacao", ["lendo", "analisando"])
       .order("updated_at", { ascending: true })
       .limit(20),
   );
+  const conectando = await linhas(
+    dep.admin
+      .from("mia_raio_x")
+      .select(COLUNAS_DO_RAIO_X)
+      .eq("situacao", "conectando")
+      .gt("conexao_expira_em", corteDoConectando(new Date(agora())))
+      .order("updated_at", { ascending: true })
+      .limit(20),
+  );
+  const andando = [...lendoOuAnalisando, ...conectando].sort((a, b) => Date.parse(a.updated_at) - Date.parse(b.updated_at));
   const modelo = dep.modelo !== undefined ? dep.modelo : modeloDaAnalise();
   const chamar = dep.chamar !== undefined ? dep.chamar : modelo ? chamadaDaPlataforma(modelo) : null;
   const transcritor = dep.transcritor !== undefined ? dep.transcritor : transcritorDaPlataforma();

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ICONE_DESENHADO } from "@/lib/branding/icone";
+
 import { emitNotification } from "./emit";
 import { NOTIFY_KINDS } from "./kinds";
 
@@ -71,6 +73,36 @@ describe("emitNotification", () => {
     expect(opts.silent).toBe(false);
     expect(opts.data.href).toContain("/app/inbox?id=conv-1");
     expect(opts).not.toHaveProperty("badge");
+  });
+
+  /**
+   * FORK MIA (MIA-445): sem foto, o aviso leva o ícone da marca pelo MESMO
+   * endereço com versão da aba. `/icon` cru ficava no cache do navegador com
+   * o "D" do upstream, e o aviso o mostrava depois da troca pelo símbolo da MIA.
+   */
+  it("sem foto, usa o ícone da aba com versão, nunca o /icon cru", () => {
+    const opcoes: Array<{ icon?: string }> = [];
+    function Ctor(
+      this: { onclick: unknown; close: () => void },
+      _title: string,
+      opts: { icon?: string },
+    ) {
+      this.onclick = null;
+      this.close = vi.fn();
+      opcoes.push(opts);
+    }
+    Ctor.permission = "granted";
+    vi.stubGlobal("Notification", Ctor);
+    window.localStorage.setItem("alerts.enabled", "1");
+
+    emitNotification({ kind: "message_inbound", title: "Maria", body: "oi", tag: "conv-1" });
+
+    expect(opcoes).toHaveLength(1);
+    const icone = new URL(opcoes[0]?.icon ?? "");
+    expect(icone.origin).toBe(window.location.origin);
+    expect(icone.pathname).toBe("/icon");
+    expect(icone.searchParams.get("v"), "o aviso voltou a pedir /icon sem versão").toBeTruthy();
+    expect(`${icone.pathname}${icone.search}`).toBe(ICONE_DESENHADO);
   });
 
   /**

@@ -1,8 +1,6 @@
 import { googleRpc } from "./google/sync-store";
 import { consultarServico, lerServico, type DisponibilidadeDoServico } from "./servicos/consulta";
 import { lerCorposDoLembrete, lerDegrausSemLink } from "./lembretes";
-// FORK MIA (9011): a ocupação do Outlook entra na mesma coleta (docs/fork/agenda-microsoft.md).
-import { coberturaMicrosoftParcial, conexoesMicrosoftDoDono, ocupacaoMicrosoftDoDono } from "@/lib/agenda-mia/ocupacao";
 import { RECUSA_DE_TIPO_EXTERNO } from "./autoridade";
 import { agendaAuthority, AMIGO_CONTEXT_REQUIRED, providerContext } from "@/lib/amigo/agenda";
 /**
@@ -428,15 +426,10 @@ export async function horariosLivresDaOrg(
   // Por RPC, e não direto em `calendar_connections`: a RLS da tabela esconde a
   // conexão de um Atendente, e "nunca foi lida" passava a ser "não tem Google"
   // conforme quem perguntava (ver o cabeçalho, issue #879).
-  const { data: conexoesDoGoogle } = await supabase.rpc("fn_agenda_conexoes_google_do_dono", {
+  const { data: conexoesRaw } = await supabase.rpc("fn_agenda_conexoes_google_do_dono", {
     p_org: organizationId,
     p_owner: donoId,
   });
-  // FORK MIA (9011): as contas do Outlook contam para "agenda que nunca foi lida".
-  const conexoesRaw = [
-    ...((conexoesDoGoogle ?? []) as Array<{ status: string; last_sync_at: string | null }>),
-    ...(await conexoesMicrosoftDoDono(supabase, { p_org: organizationId, p_owner: donoId })),
-  ];
 
   const excecoes: ExcecaoDeData[] = (excecoesRaw ?? []).map((linha) => ({
     // ⚠️ `exception_date` é `date` no Postgres e chega como "YYYY-MM-DD" pelo
@@ -482,16 +475,6 @@ export async function horariosLivresDaOrg(
         p_end: params.ate.toISOString(),
       }));
     } catch { /* leitura incerta não afirma cobertura */ }
-    // FORK MIA (9011): o aviso de cobertura parcial vale também para o Outlook,
-    // no mesmo recorte de agora em diante (.82, upstream v1.84).
-    if (!googleCoberturaParcial) {
-      googleCoberturaParcial = await coberturaMicrosoftParcial(supabase, {
-        p_org: organizationId,
-        p_owner: donoId,
-        p_start: new Date(inicioDaCobertura).toISOString(),
-        p_end: params.ate.toISOString(),
-      });
-    }
   }
   return {
     ok: true,
@@ -574,8 +557,7 @@ export async function coletaOQueOcupa(
   const [
     { data: agendaRaw, error: erroAg },
     { data: adicionalRaw, error: erroAdicional },
-    { data: externosDoGoogle, error: erroExt },
-    doOutlook,
+    { data: externosRaw, error: erroExt },
   ] = await Promise.all([
     agendamentos,
     comoAdicional,
@@ -593,20 +575,11 @@ export async function coletaOQueOcupa(
       p_de: params.de.toISOString(),
       p_ate: params.ate.toISOString(),
     }),
-    // FORK MIA (9011): a ocupação do Outlook, com as mesmas colunas.
-    ocupacaoMicrosoftDoDono(supabase, {
-      p_org: organizationId,
-      p_owner: params.donoId,
-      p_de: params.de.toISOString(),
-      p_ate: params.ate.toISOString(),
-    }),
   ]);
 
-  // Falha em qualquer uma das leituras recusa: sem saber o que ocupa, nada é livre.
-  // FORK MIA (9011): a quarta é a do Outlook.
-  const erro = erroAg ?? erroAdicional ?? erroExt ?? doOutlook.error;
+  // Falha em qualquer uma das três leituras recusa: sem saber o que ocupa, nada é livre.
+  const erro = erroAg ?? erroAdicional ?? erroExt;
   if (erro) return { ok: false, erro: erro.message };
-  const externosRaw = [...((externosDoGoogle ?? []) as LinhaDaOcupacaoDoGoogle[]), ...doOutlook.linhas];
 
   // O embed de uma FK chega como objeto; `flatMap` aceita também a forma de lista.
   const deAdicional = (

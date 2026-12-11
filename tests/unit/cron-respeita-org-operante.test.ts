@@ -87,14 +87,6 @@ const SEM_FILTRO: Record<string, string> = {
   // (`obrigacoes-avisos`) e, desde a .89, o motor do disparo de e-mail
   // (`email-marketing`, que filtra pelo status embutido e por `ehOperante` em
   // lib/email-marketing/motor.ts) USAM a régua e não estão aqui.
-  "agenda-outlook-mia-assinaturas":
-    "FORK MIA: renova a assinatura de avisos do Outlook, o par do agenda-google-refresh; deliberadamente não gatilhada (spec §4)",
-  "agenda-outlook-mia-push":
-    "FORK MIA: publica compromisso no Outlook, o par do agenda-google-push; deliberadamente não gatilhada (spec §4)",
-  "agenda-outlook-mia-refresh":
-    "FORK MIA: renova o token do Outlook, o par do agenda-google-refresh; deliberadamente não gatilhado (spec §4)",
-  "agenda-outlook-mia-sync":
-    "FORK MIA: sincronia com o Outlook, o par do agenda-google-sync; deliberadamente não gatilhada (spec §4)",
   coexistencia:
     "FORK MIA: fecha o pedido da sincronização do app (contatos e histórico da própria empresa, prazo de 24 h da Meta); nada sai para cliente",
   "cotacao-do-dolar": "FORK MIA: a cotação do dia é da instalação inteira; não pertence a organização nenhuma",
