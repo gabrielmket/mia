@@ -8,7 +8,8 @@
  * `location_details = 'Microsoft Teams'` (é o que a tela dele e o `onde` da IA
  * mostram: "Link de vídeo · Microsoft Teams") e uma linha em
  * `mia_agenda_tipos_com_teams`, que é o que faz a publicação no Outlook pedir a
- * reunião e gravar o link em `meeting_url`.
+ * reunião e gravar o link em `meeting_url`. Desde a MIA-483 a publicação é a do
+ * upstream e ainda não chegou: o portão `TEAMS_NOS_TIPOS_LIGADO` fica desligado.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -103,56 +104,42 @@ export async function registrarEntregaDoTeamsPelaIa(opcoes: {
   }
 }
 
+/**
+ * O portão do Teams na tela de tipos. DESLIGADO desde a MIA-483.
+ *
+ * Até a MIA-483 ele ligava quando a instalação tinha o NOSSO app da Microsoft
+ * cadastrado, porque era a nossa publicação no Outlook que pedia a reunião. A
+ * nossa conexão e a nossa publicação saíram (a base do Outlook é a do upstream,
+ * e a publicação vem pelo PR #5426 dele). Sem quem publique, um tipo Teams
+ * nunca ganharia link; por isso a opção não aparece. Liga de novo no PR que faz
+ * o Teams estender a publicação do upstream (docs/fork/agenda-microsoft.md, 11).
+ */
+export const TEAMS_NOS_TIPOS_LIGADO = false;
+
 export interface TeamsNaTelaDeTipos {
   disponivel: boolean;
   tiposComTeams: string[];
+  /**
+   * Quem publica num Outlook com Teams. Vazio enquanto não houver publicação:
+   * o destino passa a ser o do upstream quando o #5426 entrar.
+   */
   pessoasComDestinoNoOutlook: string[];
-  /** Nomes dos tipos Teams em que quem está vendo é quem atende. */
-  tiposTeamsDaPessoa: string[];
 }
 
 /**
- * O que a tela de tipos e "Suas agendas" precisam saber do Teams. Só ids e nomes
- * de tipo (nada de agenda de ninguém), lidos pelo servidor porque a regra
- * "quem tem destino no Outlook" atravessa as pessoas da empresa.
+ * O que a tela de tipos precisa saber do Teams: só ids de tipo (nada de agenda
+ * de ninguém). Com o portão desligado, a opção some do "Onde acontece", e o
+ * tipo que já era Teams continua com o rótulo e o aviso.
  */
-export async function teamsNaTelaDeTipos(opcoes: {
-  organizationId: string;
-  userId: string;
-  microsoftConfigurada: boolean;
-}): Promise<TeamsNaTelaDeTipos> {
+export async function teamsNaTelaDeTipos(opcoes: { organizationId: string }): Promise<TeamsNaTelaDeTipos> {
   const vazio: TeamsNaTelaDeTipos = {
-    disponivel: opcoes.microsoftConfigurada,
+    disponivel: TEAMS_NOS_TIPOS_LIGADO,
     tiposComTeams: [],
     pessoasComDestinoNoOutlook: [],
-    tiposTeamsDaPessoa: [],
   };
   try {
-    const admin = createAdminClient();
-    const ids = [...(await tiposComTeams(admin, opcoes.organizationId))];
-    const { data: destinos } = await admin
-      .from("mia_agenda_microsoft_calendarios")
-      .select("conexao_id, mia_agenda_microsoft_conexoes!inner(user_id, status)")
-      .eq("organization_id", opcoes.organizationId)
-      .eq("destino", true);
-    const pessoas = ((destinos ?? []) as unknown as Array<{
-      mia_agenda_microsoft_conexoes: { user_id: string; status: string } | Array<{ user_id: string; status: string }>;
-    }>)
-      .flatMap((d) => (Array.isArray(d.mia_agenda_microsoft_conexoes) ? d.mia_agenda_microsoft_conexoes : [d.mia_agenda_microsoft_conexoes]))
-      .filter((c) => c.status === "healthy")
-      .map((c) => c.user_id);
-    let nomes: string[] = [];
-    if (ids.length > 0) {
-      const { data: tipos } = await admin
-        .from("calendar_event_types")
-        .select("name")
-        .eq("organization_id", opcoes.organizationId)
-        .eq("default_owner_user_id", opcoes.userId)
-        .eq("is_active", true)
-        .in("id", ids);
-      nomes = ((tipos ?? []) as Array<{ name: string }>).map((t) => t.name);
-    }
-    return { ...vazio, tiposComTeams: ids, pessoasComDestinoNoOutlook: [...new Set(pessoas)], tiposTeamsDaPessoa: nomes };
+    const ids = [...(await tiposComTeams(createAdminClient(), opcoes.organizationId))];
+    return { ...vazio, tiposComTeams: ids };
   } catch {
     return vazio;
   }

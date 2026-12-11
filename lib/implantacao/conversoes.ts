@@ -33,7 +33,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { audit } from "@/lib/audit";
 import { lerEstadoDaConexao, MOTIVO_LEGIVEL } from "@/lib/conversoes/estado-da-conexao";
-import { gravarRegrasDeConversaoGoogle, type RegraGoogleParaGravar } from "@/lib/conversoes/gravar-regras-google";
+import { chaveDaRegraGoogle, gravarRegrasDeConversaoGoogle, type RegraGoogleParaGravar } from "@/lib/conversoes/gravar-regras-google";
 import { gravarRegrasDeConversaoMeta, type RegraMetaParaGravar } from "@/lib/conversoes/gravar-regras-meta";
 import { situacaoDaLinha } from "@/lib/conversoes/historico";
 import {
@@ -205,7 +205,9 @@ export async function verConversoes(c: Implantacao, demonstracao: boolean): Prom
   if (recusas.error) throw new Error(`não consegui ler as recusas: ${recusas.error.message}`);
 
   const metaPorEtapa = new Map(regrasMeta.map((r) => [r.stageId, r]));
-  const googlePorEtapa = new Map(regrasGoogle.map((r) => [r.stageId, r]));
+  // Desde a v1.129 (#5286) a etapa pode ter uma regra por conta de destino; o
+  // MCP mostra e mexe na da conta padrão (destino nulo). Ver `regraGlobalDoGoogle`.
+  const googlePorEtapa = new Map(regrasGoogle.filter(regraGlobalDoGoogle).map((r) => [r.stageId, r]));
   const rotuloNoGoogle = new Map(regrasGoogle.map((r) => [r.eventName, r.label]));
 
   return {
@@ -481,16 +483,31 @@ export interface PedidoDeRegrasDoGoogle {
   }>;
 }
 
-/** A lista INTEIRA que a gravação do Google pede, a partir do que já existe. */
+/**
+ * A regra da conta PADRÃO da etapa (destino nulo). Desde a v1.129 (#5286,
+ * migration 9509) a etapa pode ter também regras com conta de destino
+ * explícita, criadas pela tela; o MCP não as cria nem as muda, mas as leva
+ * inteiras na lista (senão a gravação as desligaria por sumirem).
+ */
+function regraGlobalDoGoogle(r: RegraDeConversaoGoogle): boolean {
+  return (r.googleCustomerId ?? null) === null;
+}
+
+/** A chave da regra da conta padrão de uma etapa, na lista inteira. */
+const chaveGlobalDoGoogle = (stageId: string) => chaveDaRegraGoogle({ stage_id: stageId, google_customer_id: null });
+
+/** A lista INTEIRA que a gravação do Google pede, a partir do que já existe (etapa + destino). */
 function listaInteiraDoGoogle(existentes: readonly RegraDeConversaoGoogle[]): Map<string, RegraGoogleParaGravar> {
   return new Map(
     existentes.map((r) => [
-      r.stageId,
+      chaveDaRegraGoogle({ stage_id: r.stageId, google_customer_id: r.googleCustomerId ?? null }),
       {
         stage_id: r.stageId,
         enabled: r.enabled,
         label: r.label,
         google_action_id: r.googleActionId,
+        google_customer_id: r.googleCustomerId ?? null,
+        google_login_customer_id: r.googleLoginCustomerId ?? null,
         category: r.category,
         included_in_conversions: r.includedInConversions,
         channel: r.channel,
@@ -527,7 +544,7 @@ export async function garantirConversoesDoGoogle(c: Implantacao, pedido: PedidoD
   const funil = await funilDaRegua(c, pedido.funil);
   const existentes = await listarRegrasGoogle(c.admin, c.orgId);
   const lista = listaInteiraDoGoogle(existentes);
-  const antesPorEtapa = new Map(existentes.map((r) => [r.stageId, r]));
+  const antesPorEtapa = new Map(existentes.filter(regraGlobalDoGoogle).map((r) => [r.stageId, r]));
 
   const desfechos: Array<{ etapa: string; desfecho: Desfecho; ligada: boolean }> = [];
   const citadas = new Set<string>();
@@ -559,7 +576,7 @@ export async function garantirConversoesDoGoogle(c: Implantacao, pedido: PedidoD
       );
     }
     desfechos.push({ etapa: etapa.nome, desfecho: igual ? "ja_estava" : antes ? "atualizou" : "criou", ligada: nova.enabled });
-    lista.set(etapa.id, nova);
+    lista.set(chaveGlobalDoGoogle(etapa.id), { ...nova, google_customer_id: null, google_login_customer_id: null });
   }
 
   // O que já existia e mudou passa pela gravação compartilhada com a tela. A
@@ -588,15 +605,21 @@ async function criarRegrasDesligadasDoGoogle(
   lista: Map<string, RegraGoogleParaGravar>,
   existentes: readonly RegraDeConversaoGoogle[],
 ): Promise<void> {
-  const jaExistiam = new Set(existentes.map((r) => r.stageId));
+  const jaExistiam = new Set(
+    existentes.map((r) => chaveDaRegraGoogle({ stage_id: r.stageId, google_customer_id: r.googleCustomerId ?? null })),
+  );
+  // O nome do evento é o da etapa, o mesmo de qualquer outra regra dela (v1.129).
+  const eventoDaEtapaExistente = new Map(existentes.map((r) => [r.stageId, r.eventName]));
   const linhas = [...lista.values()]
-    .filter((r) => !r.enabled && !jaExistiam.has(r.stage_id))
+    .filter((r) => !r.enabled && !jaExistiam.has(chaveDaRegraGoogle(r)))
     .map((r) => ({
       organization_id: c.orgId,
       stage_id: r.stage_id,
-      event_name: eventoDaEtapa(r.stage_id),
+      event_name: eventoDaEtapaExistente.get(r.stage_id) ?? eventoDaEtapa(r.stage_id),
       label: r.label,
       google_action_id: r.google_action_id,
+      google_customer_id: r.google_customer_id ?? null,
+      google_login_customer_id: r.google_login_customer_id ?? null,
       category: r.category,
       included_in_conversions: r.included_in_conversions,
       channel: r.channel,
@@ -606,7 +629,7 @@ async function criarRegrasDesligadasDoGoogle(
   if (linhas.length === 0) return;
   const { error } = await c.admin
     .from("google_ads_conversion_rules")
-    .upsert(linhas, { onConflict: "organization_id,stage_id" });
+    .upsert(linhas, { onConflict: "organization_id,stage_id,google_customer_id" });
   if (error) throw new Error(`não consegui gravar as regras do Google: ${error.message}`);
   void audit({
     action: "google_ads_conversion_rules.updated",
@@ -688,7 +711,7 @@ export async function ligarConversoes(c: Implantacao, pedido: PedidoDeLigarConve
   }
 
   const existentes = await listarRegrasGoogle(c.admin, c.orgId);
-  const porEtapa = new Map(existentes.map((r) => [r.stageId, r]));
+  const porEtapa = new Map(existentes.filter(regraGlobalDoGoogle).map((r) => [r.stageId, r]));
   const etapas = alvos ?? funil.etapas.filter((e) => porEtapa.has(e.id));
   const semRegra = etapas.filter((e) => !porEtapa.has(e.id));
   if (semRegra.length > 0 || etapas.length === 0) {
@@ -708,7 +731,7 @@ export async function ligarConversoes(c: Implantacao, pedido: PedidoDeLigarConve
           "Informe os dois em plataforma_garantir_conversoes_do_google e ligue depois. Nada mudou.",
       );
     }
-    lista.set(e.id, { ...(lista.get(e.id) as RegraGoogleParaGravar), enabled: pedido.ligada });
+    lista.set(chaveGlobalDoGoogle(e.id), { ...(lista.get(chaveGlobalDoGoogle(e.id)) as RegraGoogleParaGravar), enabled: pedido.ligada });
     return { etapa: e.nome, nome: r.label, ligada: pedido.ligada, desfecho: (r.enabled === pedido.ligada ? "ja_estava" : "atualizou") as Desfecho };
   });
   if (desfechos.some((d) => d.desfecho !== "ja_estava")) await gravarGoogle(c, lista);

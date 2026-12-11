@@ -453,20 +453,17 @@ export const AUDIT_ACTIONS = [
   "leads_da_meta.pagina_assumida",
   "leads_da_meta.pagina_solta",
   // FORK MIA (9011-9013) — a agenda do Outlook / Microsoft 365
-  // (docs/fork/agenda-microsoft.md): conectar, desconectar, a escolha das
-  // agendas, as rotinas e as decisões de conflito.
-  "agenda.microsoft.conexao_iniciada",
-  "agenda.microsoft.conexao_falhou",
-  "agenda.microsoft.conexao_concluida",
-  "agenda.microsoft.conexao_desconectada",
+  // (docs/fork/agenda-microsoft.md). Desde a MIA-483 a base do Outlook é a do
+  // upstream, que declara na lista dele os nomes da conexão e o
+  // `platform_microsoft_oauth.updated`. Os seis abaixo eram só nossos e ficaram
+  // SEM QUEM OS GRAVE (a nossa conexão, as rotinas e a publicação saíram), mas
+  // continuam declarados porque o nome pode estar no histórico do `audit_log`.
   "agenda.microsoft.catalogo_atualizado",
   "agenda.microsoft.renovacao_executada",
-  "agenda.microsoft.sync_executado",
   "agenda.microsoft.publicacao_executada",
   "agenda.microsoft.assinaturas_executadas",
   "agenda.microsoft.decisao_registrada",
   "agenda.selecao_atualizada",
-  "platform_microsoft_oauth.updated",
   // FORK MIA (.62) — por qual número sai o aviso de grupo de cada empresa (o da
   // plataforma ou um dela, com ou sem reserva): quem trocou, e para qual.
   "platform.origem_do_aviso_alterada",
@@ -867,6 +864,7 @@ export const AUDIT_ACTIONS = [
   // handler o consumiria; evento sem consumer é o anti-pattern nº 3).
   "platform.internal_destinations_updated",
   "platform_google_oauth.updated",
+  "platform_microsoft_oauth.updated",
   "platform_smtp_settings.updated",
   // A credencial do APP da Meta da INSTALAÇÃO (migration 0257): o App Secret que
   // assina a entrega do webhook e o verify token que responde ao handshake.
@@ -1029,6 +1027,10 @@ export const AUDIT_ACTIONS = [
   "agenda.google.conexao_falhou",
   "agenda.google.conexao_concluida",
   "agenda.google.conexao_desconectada",
+  "agenda.microsoft.conexao_iniciada",
+  "agenda.microsoft.conexao_falhou",
+  "agenda.microsoft.conexao_concluida",
+  "agenda.microsoft.conexao_desconectada",
   // Tipos de agendamento: mudar duração, categoria ou responsável muda o que a
   // IA oferece ao cliente, então é mutação de configuração e audita.
   "agenda.tipo_criado",
@@ -1120,6 +1122,8 @@ export const AUDIT_ACTIONS = [
   // `nossos_ignorados` de propósito: é o número que prova o anti-eco
   // funcionando — sem ele, esses eventos teriam virado compromisso fantasma.
   "agenda.google.sync_executado",
+  "agenda.microsoft.sync_executado",
+  "agenda.microsoft.selecao_atualizada",
   "agenda.google_selection_updated",
   "agenda.google_catalog_updated",
   "agenda.meet_action_requested",

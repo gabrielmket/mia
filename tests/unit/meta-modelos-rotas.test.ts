@@ -285,6 +285,16 @@ describe("criar", () => {
     expect(h.criarTemplate).not.toHaveBeenCalled();
   });
 
+  // D22: o banco que não responde é erro de banco, e não "Nenhum canal oficial conectado.".
+  it("a leitura do canal falha dá 500 db_error, não fala com a Meta e não audita", async () => {
+    h.credenciaisDaOrg.mockRejectedValueOnce(new Error("não consegui ler o canal oficial da organização: caiu"));
+    const r = await criar(pedido("POST", CRIACAO));
+    expect(r.status).toBe(500);
+    expect((await corpoDe(r)).error?.code).toBe("db_error");
+    expect(h.criarTemplate).not.toHaveBeenCalled();
+    expect(h.audit).not.toHaveBeenCalled();
+  });
+
   it("header_midia chega a criarTemplate como headerMidia, junto das credenciais", async () => {
     const header_midia = { formato: "IMAGE", handle: "handle-ficticio" };
     await criar(pedido("POST", { ...CRIACAO, header_midia }));
@@ -385,6 +395,15 @@ describe("editar", () => {
     expect(h.editarTemplate).not.toHaveBeenCalled();
   });
 
+  it("a leitura do canal falha dá 500 db_error, não fala com a Meta e não audita", async () => {
+    h.credenciaisDaOrg.mockRejectedValueOnce(new Error("não consegui ler o canal oficial da organização: caiu"));
+    const r = await editar(pedido("PATCH", EDICAO), comId(MODELO_ALFA));
+    expect(r.status).toBe(500);
+    expect((await corpoDe(r)).error?.code).toBe("db_error");
+    expect(h.editarTemplate).not.toHaveBeenCalled();
+    expect(h.audit).not.toHaveBeenCalled();
+  });
+
   it("editarTemplate recebe o meta_template_id, nunca o nosso id", async () => {
     await editar(pedido("PATCH", EDICAO), comId(MODELO_ALFA));
     const arg = h.editarTemplate.mock.calls[0]![0] as Record<string, unknown>;
@@ -460,6 +479,16 @@ describe("excluir", () => {
     expect(r.status).toBe(400);
     expect(h.excluirTemplate).not.toHaveBeenCalled();
     expect(h.apagadas).toEqual([]);
+  });
+
+  it("a leitura do canal falha dá 500 db_error, nada é apagado e nada é auditado", async () => {
+    h.credenciaisDaOrg.mockRejectedValueOnce(new Error("não consegui ler o canal oficial da organização: caiu"));
+    const r = await excluir(pedido("DELETE"), comId(MODELO_ALFA));
+    expect(r.status).toBe(500);
+    expect((await corpoDe(r)).error?.code).toBe("db_error");
+    expect(h.excluirTemplate).not.toHaveBeenCalled();
+    expect(h.apagadas).toEqual([]);
+    expect(h.audit).not.toHaveBeenCalled();
   });
 
   it("excluirTemplate recebe o wabaId e o nome", async () => {

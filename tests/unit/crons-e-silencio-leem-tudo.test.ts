@@ -7,9 +7,6 @@
  *
  *   · `lib/followup/silence-sweep.ts`, `followup_flow_pointers`: o fluxo de
  *     silêncio depois da linha 1000 nunca era varrido;
- *   · `agenda-microsoft-sync`, `mia_agenda_microsoft_conexoes`: a conta do
- *     Outlook depois da linha 1000 nunca tinha o catálogo relido nem as agendas
- *     lidas;
  *   · `contact-proposals-watcher`, `contact_field_proposals` e
  *     `lead_field_proposals`: a empresa com as propostas vencidas depois da
  *     linha 1000 nunca entrava na lista, e nada dela vencia;
@@ -17,6 +14,9 @@
  *     linha 1000 nunca era ingerida;
  *   · `recurring-entries`, `recurring_entries`: o molde depois da linha 1000
  *     nunca gerava a conta do mês.
+ *
+ * A sexta era a da nossa `agenda-outlook-mia-sync`, que saiu na MIA-483 (a
+ * leitura do Outlook passou a ser só a do upstream, `agenda-microsoft-sync`).
  *
  * Cada caso "lê tudo" abaixo foi escrito para REPROVAR com a leitura antiga
  * (conferido no PR) e passar com a nova, que lê página a página por
@@ -43,7 +43,6 @@ import {
 
 const h = vi.hoisted(() => ({
   admin: null as unknown,
-  catalogo: vi.fn(),
   venceDado: vi.fn(),
   venceCampo: vi.fn(),
   ingerir: vi.fn(),
@@ -55,14 +54,6 @@ vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
-vi.mock("@/lib/agenda/microsoft/calendar-executor", () => ({
-  atualizarCatalogoMicrosoft: (...a: unknown[]) => h.catalogo(...a),
-  lerCalendarioMicrosoft: vi.fn(async () => "ok"),
-}));
-vi.mock("@/lib/agenda/microsoft/sync-executor", () => ({
-  compromissoDoEventoMicrosoft: vi.fn(async () => null),
-  reconciliarCompromissoMicrosoft: vi.fn(async () => "ok"),
-}));
 vi.mock("@/lib/contacts/proposta-de-dado", () => ({
   vencePropostasDeDado: (...a: unknown[]) => h.venceDado(...a),
 }));
@@ -73,7 +64,6 @@ vi.mock("@/lib/ai/rag/ingest/conversations", () => ({
   ingestConversationsBatch: (...a: unknown[]) => h.ingerir(...a),
 }));
 
-import { GET as agendaMicrosoft } from "@/app/api/v1/cron/agenda-microsoft-sync/route";
 import { GET as propostasVencidas } from "@/app/api/v1/cron/contact-proposals-watcher/route";
 import { GET as conversasNaBase } from "@/app/api/v1/cron/kb-conversations-batch/route";
 import { GET as lancamentosRecorrentes } from "@/app/api/v1/cron/recurring-entries/route";
@@ -111,7 +101,6 @@ const erroNaSegundaPagina = (alvo: string): OpcoesDoDuble => {
 const pedir = (rota: string) => new NextRequest(`http://localhost/api/v1/cron/${rota}`);
 
 beforeEach(() => {
-  h.catalogo.mockReset().mockResolvedValue(undefined);
   h.venceDado.mockReset().mockResolvedValue({ vencidas: 1, itensDeCaixa: 0 });
   h.venceCampo.mockReset().mockResolvedValue({ vencidas: 1 });
   h.ingerir.mockReset().mockResolvedValue({ processed: 1, flaggedReview: 0, skipped: 0 });
@@ -168,76 +157,6 @@ describe("sweep de silêncio lê os fluxos ativos inteiros (MIA-383)", () => {
     await expect(createSupabaseSilenceSweepDb(b.cliente as never).loadActiveSilencePointers()).rejects.toThrow(
       /connection reset/,
     );
-  });
-});
-
-// ---------------------------------------------------------------------------
-// agenda-microsoft-sync
-// ---------------------------------------------------------------------------
-
-describe("agenda-microsoft-sync lê as conexões do Outlook inteiras (MIA-383)", () => {
-  const USUARIO_ALFA = "ffffffff-0000-4000-b000-000000000001";
-
-  /**
-   * A Beta tem 1.200 conexões saudáveis de quem já saiu da empresa (sem vínculo
-   * em `user_organizations`, a conta não é lida); a Alfa tem UMA, de um membro,
-   * e ela é a última gravada: fora da primeira página.
-   */
-  const banco = (opcoes: OpcoesDoDuble = {}, daBeta = DA_BETA) => {
-    const b = postgrestComTeto(
-      {
-        mia_agenda_microsoft_conexoes: [
-          ...Array.from({ length: daBeta }, (_, i) => ({
-            id: idDaBeta(i),
-            organization_id: ACADEMIA_BETA,
-            user_id: `bbbbbbbb-0000-4000-b000-${pad(i)}`,
-            status: "healthy",
-            catalogo_tentar_apos: null,
-          })),
-          {
-            id: idDaAlfa(1),
-            organization_id: ACADEMIA_ALFA,
-            user_id: USUARIO_ALFA,
-            status: "healthy",
-            catalogo_tentar_apos: null,
-          },
-        ],
-        user_organizations: [{ organization_id: ACADEMIA_ALFA, user_id: USUARIO_ALFA, revoked_at: null }],
-        mia_agenda_microsoft_calendarios: [],
-      },
-      opcoes,
-    );
-    h.admin = b.cliente;
-    return b;
-  };
-
-  it("a conta da Alfa, depois da linha 1000, tem o catálogo relido", async () => {
-    const b = banco();
-
-    const res = await agendaMicrosoft(pedir("agenda-microsoft-sync"));
-
-    expect(res.status).toBe(200);
-    expect(h.catalogo).toHaveBeenCalledTimes(1);
-    expect(h.catalogo.mock.calls[0]?.slice(1)).toEqual([ACADEMIA_ALFA, idDaAlfa(1)]);
-    leuPaginado(b, "mia_agenda_microsoft_conexoes");
-  });
-
-  it("leitura cortada (mais de 20 páginas) falha fechada: 500, nenhuma conta lida", async () => {
-    banco(CORTA_EM_10, 300);
-
-    const res = await agendaMicrosoft(pedir("agenda-microsoft-sync"));
-
-    expect(res.status).toBe(500);
-    expect(h.catalogo).not.toHaveBeenCalled();
-  });
-
-  it("página ilegível no meio falha fechada: 500, nenhuma conta lida", async () => {
-    banco(erroNaSegundaPagina("mia_agenda_microsoft_conexoes"));
-
-    const res = await agendaMicrosoft(pedir("agenda-microsoft-sync"));
-
-    expect(res.status).toBe(500);
-    expect(h.catalogo).not.toHaveBeenCalled();
   });
 });
 

@@ -141,6 +141,15 @@ A 9183 (MIA-649, dívida 33) pôs `idx_mia_api_tokens_hash_todos` (inteiro, em `
 de API de `lib/mcp/auth.ts`, que não filtra `revoked_at` para poder dizer "revogado" e por isso não usa o parcial
 `idx_api_tokens_hash` do upstream: se o upstream passar a filtrar `revoked_at is null` ou criar um índice inteiro em
 `token_hash`, o invariante dela fica vermelho e o nosso pode sair (com o ok do Gabriel, regra 2).
+A 9185 (MIA-822, dívida 36) pôs `idx_mia_messages_entradas_do_numero` (`channel_session_id, direction, created_at desc`,
+sem `where`, para servir também ao plano genérico) sob as três leituras das réguas da entrada do número por QR, `completarComAEntrada` (`lib/channels/entrada-atrasada.ts`)
+e `medirSilencio` (`lib/channels/entrada-calada.ts`): se uma delas deixar de filtrar o número e a entrada ou de ordenar por
+`created_at` decrescente, o invariante dela fica vermelho e o índice tem de acompanhar.
+A 9186 (MIA-832, dívida 12) pôs `idx_mia_webhook_events_log_received_at` (`received_at`, sem `where`) sob o `DELETE` da poda
+das linhas velhas do arquivo de webhooks (`podarArquivoDeWebhooks`, `lib/channels/retencao-do-arquivo.ts`): serve ao plano sob
+medida e ao `auto`; com o genérico forçado o planejador segue descendo a chave primária na ordem de `id`, o que só muda no código
+da poda (do upstream). O esvaziamento do corpo continua no parcial `webhook_events_log_a_esvaziar_idx` (0163), e o invariante
+cobra que siga nele. Se o upstream mudar o filtro ou a ordem do `DELETE`, o invariante fica vermelho e o índice tem de acompanhar.
 
 ```bash
 git diff --stat upstream/main vB -- supabase/baseline.sql supabase/migrations   # vazio se vB é o upstream puro
@@ -151,6 +160,8 @@ npx vitest run tests/unit/schema-mia-antes-do-upstream.test.ts   # o trecho da 9
 pnpm test:db tests/invariants/piso-ocioso-usa-os-indices.test.ts   # o portão do piso ocioso usa os índices da 9177
 pnpm test:db tests/invariants/sinais-do-cartao-usa-o-indice.test.ts   # os sinais do cartão: mesmas linhas da 9046 e o índice da 9179
 pnpm test:db tests/invariants/busca-do-token-de-api-usa-o-indice.test.ts   # a busca do token de API usa o índice da 9183
+pnpm test:db tests/invariants/entradas-do-numero-usam-o-indice.test.ts   # as réguas da entrada do número usam o índice da 9185
+pnpm test:db tests/invariants/poda-do-arquivo-usa-o-indice.test.ts   # a poda do arquivo de webhooks usa o índice da 9186
 ```
 
 ### R4. LGPD: anonimização e exportação cobrem as tabelas nossas
@@ -367,8 +378,9 @@ qualquer outra) e as outras fontes seguem; no lembrete a rodada sai 500 e ningu�
 `tests/unit/crons-de-catalogo-e-lembrete-leem-tudo.test.ts`.
 
 As últimas seis (MIA-383, 28/11/2026), de 0 a 68 linhas na produção, todas da instalação inteira:
-o sweep de silêncio lê os fluxos ativos em `followup_flow_pointers`; `agenda-microsoft-sync` lê as
-conexões saudáveis do Outlook em `mia_agenda_microsoft_conexoes`; `contact-proposals-watcher` lê as
+o sweep de silêncio lê os fluxos ativos em `followup_flow_pointers`; a nossa rotina do Outlook lia as
+conexões saudáveis em `mia_agenda_microsoft_conexoes` (saiu na MIA-483: a leitura do Outlook é só a
+do `agenda-microsoft-sync` do upstream, sobre `calendar_connections`); `contact-proposals-watcher` lê as
 propostas vencidas das duas filas (`contact_field_proposals` e `lead_field_proposals`) para montar a
 lista de empresas; `kb-conversations-batch` lê os agentes ativos em `ai_agents`; `recurring-entries`
 lê os moldes ativos em `recurring_entries`. Todos paginam por `id`, menos os agentes, que paginam por
@@ -487,9 +499,9 @@ Com a .121, que trouxe a agenda do Google e do Outlook, a coexistência e a roda
 o escopo, são 34 chamadas, 8 nossas: o motor do e-mail reserva o lote por `fn_mia_email_reivindicar`,
 que corta em 500 (`teto natural`), e cobra por `fn_mia_email_cobrar` (`escalar`); a supressão devolve
 o endereço por `fn_mia_email_voltar_a_receber` (`escalar`); o relatório da plataforma lê
-`fn_mia_estado_do_backup` (`uma linha`); o `rpcMicrosoft` da agenda do Outlook alcança 6 funções, 5
-`escalar` e a fila do cron `fn_mia_agenda_microsoft_a_publicar`, que corta em 200 (`teto natural`);
-e a coexistência chama `emit_event` e `fn_mia_coexistencia_recontar` na varredura e 4 funções
+`fn_mia_estado_do_backup` (`uma linha`); o `rpcMicrosoft` da nossa agenda do Outlook alcançava 6
+funções (saiu na MIA-483 com a nossa publicação; fica a entrada da `fn_microsoft_calendar_save` do
+upstream, `escalar`); e a coexistência chama `emit_event` e `fn_mia_coexistencia_recontar` na varredura e 4 funções
 `escalar` pelo `rpc` local da gravação do lote. As 26 do upstream entraram com a classe, entre elas
 o `googleRpc`, que alcança 20 funções, todas `escalar`. Nenhuma devolvia conjunto que cresce, nenhuma
 é defeito, e nenhum código mudou.
@@ -516,32 +528,46 @@ e os riscos conhecidos. Os testes citados existem em `tests/unit` ou `tests/inva
 invariantes precisam do Postgres de teste (`-c vitest.db.config.ts`).
 
 ### 1. Agenda com o Microsoft 365 · [`agenda-microsoft.md`](agenda-microsoft.md)
-**O que faz.** A pessoa conecta o Outlook, a MIA lê o que está ocupado (a IA marca sem
-conflito), publica o compromisso no Outlook e cria a reunião no Teams. **Migrations** 9011 (conexão e
-ocupação), 9014 (publicação), 9015 (Teams), 9016 (demonstração sem Outlook), 9044. **Mora em**
-`lib/agenda/microsoft/`, `lib/agenda-mia/`, `components/agenda/microsoft/`, rotas
-`app/api/v1/agenda/microsoft/`.
+**O que faz.** Desde a MIA-483 a base do Outlook é a do **upstream** (#1754, 9511): a pessoa conecta
+o Outlook pelo caminho dele (`calendar_connections` com `provider = microsoft_calendar`, app da
+instalação em `/admin/microsoft`, cron `agenda-microsoft-sync`), e o motor dele soma o ocupado na
+grade e na IA. A publicação no Outlook virá dele, pelo PR #5426. O que é **nosso** é o Microsoft
+Teams como local de atendimento, **desligado** (portão `TEAMS_NOS_TIPOS_LIGADO = false`) até
+estender a publicação dele. **Migrations** 9011 (conexão e ocupação), 9014 (publicação), 9015
+(Teams), 9016 (demonstração sem Outlook), 9044: as tabelas e funções ficam no banco; as da 9011 e da
+9014 sem uso. **Mora em** `lib/agenda-mia/{tipos-com-teams,opcao-do-teams,compromisso-no-outlook}.ts`,
+`lib/agenda-mia/microsoft/teams.ts` (só a validação do link),
+`components/agenda/microsoft/{AvisoDoTeamsNoTipo,TeamsDoCompromisso,BlocosDoOutlook}.tsx`. A rota
+`POST /api/v1/agenda/agendamentos/[id]/microsoft/resolver` ficou só como recusa fixa, porque está no
+contrato congelado dos módulos.
 
-**Pontos de encaixe no upstream** (a lista fechada está na seção 3.4 do documento):
-`lib/agenda/consulta.ts` e `lib/agenda/ocupacao-externa.ts` (somam a ocupação da Microsoft; se o
-upstream reescrever, a IA volta a marcar em cima do Outlook), `app/app/agenda/page.tsx`,
-`app/app/settings/tenant/agenda/_client.tsx`, `app/api/v1/agenda/tipos/route.ts` (apelido
-`microsoft_teams`), `app/api/v1/agenda/agendamentos/_handler.ts` e `[id]/route.ts`,
+**Saiu na MIA-483** (seção 11 do documento): a nossa conexão (`app/api/v1/agenda-mia/microsoft/`,
+`/admin/microsoft-365`, `mia_microsoft_oauth_da_plataforma` no código, `MICROSOFT_CALENDAR_*`), as
+rotinas `agenda-outlook-mia-*`, as notificações da Graph, a nossa ocupação em `lib/agenda/consulta.ts`
+e `lib/agenda/ocupacao-externa.ts` (voltaram ao byte do upstream), a nossa publicação e os cartões.
+
+**Pontos de encaixe no upstream** (só os do Teams): `app/app/settings/tenant/agenda/{page,_client}.tsx`,
+`app/api/v1/agenda/tipos/route.ts` (apelido `microsoft_teams`),
+`app/api/v1/agenda/agendamentos/_handler.ts` e `[id]/route.ts`,
 `components/agenda/DetalheDoCompromisso.tsx`, `lib/agent-engine/agent/meet-delivery.ts`,
 `lib/agenda/texto-do-compromisso.ts`, `lib/mcp/tools/agendamento.ts`,
 `lib/agent-engine/agent/compromissos-do-contato.ts`.
 
-**Protege.** `tests/unit/agenda-microsoft.test.ts` (e as irmãs `agenda-microsoft-*.test.ts`), `agenda-do-atendente-ve-a-ocupacao-do-dono.test.ts`, `agenda-nenhuma-tabela-sem-rls.test.ts`, `agenda-lgpd-alcanca.test.ts`; invariante `tests/invariants/agenda-nasce-com-o-que-marcar.test.ts`.
+**Protege.** `tests/unit/agenda-outlook-uma-base.test.ts` (a segunda base não volta; o portão do Teams
+desligado), `tests/unit/agenda-microsoft-traducoes.test.ts` (o link do Teams), `tests/invariants/agenda-microsoft-mia.test.ts` e as irmãs `agenda-microsoft-*.test.ts` (as tabelas e funções que ficaram), `tests/invariants/empresa-de-demonstracao-nao-envia.test.ts` (com o caso `provider = microsoft_calendar`); a `agenda-microsoft-leitura.test.ts` e a `tests/invariants/agenda-microsoft.test.ts` são do upstream.
 
 **Conferir depois da fusão.**
-1. `git grep -n "FORK MIA" -- lib/agenda/consulta.ts lib/agenda/ocupacao-externa.ts app/api/v1/agenda/tipos/route.ts` (os encaixes 1, 2 e 5 vivos).
-2. `git grep -n "agenda-mia/ocupacao" -- lib/agenda` (a chamada que soma a Outlook à ocupação).
-3. `npx vitest run tests/unit/agenda-microsoft.test.ts tests/unit/agenda-do-atendente-ve-a-ocupacao-do-dono.test.ts`.
-4. Na demonstração, a conta Microsoft só existe desconectada (R1): `git grep -n "travaDaDemonstracao" -- app/api/v1/agenda/microsoft/connect/route.ts`.
+1. `npx vitest run tests/unit/agenda-outlook-uma-base.test.ts tests/unit/agenda-microsoft-traducoes.test.ts`.
+2. `git diff <tag do upstream> -- lib/agenda/consulta.ts lib/agenda/ocupacao-externa.ts` vazio (nada nosso voltou ao motor dele).
+3. Se a fusão trouxer o #5426: abrir a tarefa da extensão do Teams (seção 11 do documento) e listar
+   ao Gabriel a escolha do destino que aparece na tela dele.
+4. Na demonstração, `trg_mia_demonstracao_sem_agenda_externa` segue em `calendar_connections`:
+   `git grep -n "trg_mia_demonstracao_sem_agenda_externa" -- supabase/migrations-mia`.
 
-**Riscos.** Falta o teste com conta real do Azure (seção 8 do documento). Com destino no Outlook, a
-reserva do Google grava "Escolha uma agenda de destino" em `google_sync_error` a cada 15 min
-(efeito conhecido, seção 3.5).
+**Riscos.** Até o #5426 entrar, ninguém publica no Outlook nem cria Teams (hoje ninguém usa: 0
+conexões, 0 compromissos publicados, 0 tipos com Teams). Os gatilhos nossos em tabela do upstream
+fazem uma consulta vazia por escrita (dívida técnica, remover só com o ok do Gabriel). Falta o teste
+com conta real, depois do cadastro do app.
 
 ### 2. Área de cobrança e o lado da Time · [`area-de-cobranca.md`](area-de-cobranca.md)
 **O que faz.** A empresa vê as cobranças com nota e recibo, paga, troca o cartão e pede a correção de
@@ -1320,8 +1346,12 @@ em `mia_batimentos_de_cron`, e a `/api/v1/health` responde `vigia_dos_canais: { 
 (MIA-152). Desde a MIA-648 a sonda também acusa o número por QR "conectado" que recebe tudo atrasado (3 ou mais
 entradas em 48 h, todas com mais de 30 min entre `sent_at` e `created_at`) com o motivo `numero_nao_recebe_mensagens`
 do canal oficial, e o `session.status` ignora evento mais velho que o último aplicado e só carimba
-`last_status_change_at` quando o status muda. **Migrations** 9168, 9182. **Mora em** `lib/cron/batimento.ts`,
-`lib/channels/entrada-atrasada.ts` e `lib/waha/ordem-do-status.ts`.
+`last_status_change_at` quando o status muda. Desde a MIA-814 (desenho MIA-804) acusa também, com o mesmo motivo,
+o número por QR `WORKING` que PAROU de receber: calado, em horas úteis (seg. a sáb., 8h às 20h, fuso da empresa),
+por 2 × o p90 das lacunas dele nos 14 dias antes da última entrada (piso 10 h, teto 24 h; com menos de 10 lacunas
+não acusa), contando da última entrada ou da volta da última queda de verdade, nunca do `last_status_change_at`.
+**Migrations** 9168, 9182. **Mora em** `lib/cron/batimento.ts`, `lib/channels/entrada-atrasada.ts`,
+`lib/channels/entrada-calada.ts` e `lib/waha/ordem-do-status.ts`.
 
 **Pontos de encaixe da MIA-648** (todos `FORK MIA (MIA-648)`): do upstream, `app/api/v1/cron/channel-health/route.ts`
 (`completarComAEntrada` em volta do `checkHealth`), `lib/channels/health.ts` (uma marca, no import: as chamadas
@@ -1330,7 +1360,9 @@ do canal oficial, e o `session.status` ignora evento mais velho que o último ap
 marca, no import: em `handleSessionStatus`, o parâmetro `horaDoEvento`, `COLUNAS_DA_ORDEM_DO_STATUS` no select e as
 chamadas `eventoDeStatusVelhoIgnorado`, `camposDoStatus`, `soSeAHoraNaoForMaisVelha`, `gravouNaOrdem`,
 `motivoGravado` e `defeitosQueOStatusNaoMede`, MIA-686), `components/connections/DefeitoDoNumero.tsx` e `ConnectionsClient.tsx` (a frase do número por QR). Ao
-fundir a v1.136 do upstream (#5522, o mesmo carimbo só na mudança), fica uma versão só do carimbo.
+fundir a v1.136 do upstream (#5522, o mesmo carimbo só na mudança), fica uma versão só do carimbo. A MIA-814 não abre ponto novo:
+na mesma chamada da rota, `completarComAEntrada` recebe `medirSilencio` (injetado, porque `entrada-atrasada.ts` vai
+ao navegador junto com `health.ts` e a régua do silêncio lê `quedasDosEventos`, de módulo de servidor).
 
 **Pontos de encaixe** (todos `FORK MIA (MIA-154)`): do upstream, `app/api/v1/cron/channel-health/route.ts` (o
 `registrarBatimento` antes do `return` final, e os dois passos em `PASSOS_DEPOIS_DO_PORTAO`),
@@ -1600,7 +1632,7 @@ o `.d.ts` global).
 
 | # | função | documento | migrations | testes principais |
 |---|---|---|---|---|
-| 1 | Agenda Microsoft 365 | `agenda-microsoft.md` | 9011, 9014, 9015, 9016, 9044 | `agenda-microsoft.test.ts`, `agenda-do-atendente-ve-a-ocupacao-do-dono.test.ts` |
+| 1 | Agenda Microsoft 365 (base do upstream; nosso é o Teams, desligado) | `agenda-microsoft.md` | 9011, 9014, 9015, 9016, 9044 | `agenda-outlook-uma-base.test.ts`, `agenda-microsoft-mia.test.ts` |
 | 2 | Área de cobrança | `area-de-cobranca.md` | 9125, 9126 | `area-de-cobranca-servico.test.ts`, `bootstrap-reaplica-no-deadlock.test.ts`, `bootstrap-confere-regras.test.ts` |
 | 3 | Assistente da MIA | `assistente.md` | 9050-9052, 9080-9082, 9090, 9091, 9100, 9101 | `assistente-faz-com-aprovacao.test.ts`, `assistente-ajuda-cobre-todas-as-telas.test.ts` |
 | 4 | Broadcast unificado | `broadcast-unificado.md` | nenhuma | `broadcast-unificado.test.ts`, `navegacao-completude.test.ts` |
@@ -1626,7 +1658,7 @@ o `.d.ts` global).
 | 24 | Consumo de IA por mês e por agente | `consumo-de-ia.md` | 9165 (o preço da Meta com vigência), 9173 (só o servidor grava o custo), 9175 (a sessão não lê custo, tokens, provedor nem modelo); lê a 0241 | `consumo-de-ia-por-mes-e-por-agente.test.ts`, `consumo-de-ia-telas-este-mes-e-mes-passado.test.tsx`, `orcamento-uma-regua-de-gasto.test.ts`, `consumo-de-ia-as-duas-telas-dao-o-mesmo-numero.test.ts`, `preco-da-meta-com-vigencia.test.ts`, `custo-de-ia-fora-da-escrita-da-sessao.test.ts`, `tests/invariants/custo-de-ia-a-sessao-nao-grava.test.ts`, `colunas-de-custo-fora-da-sessao.test.ts`, `tests/invariants/custo-de-ia-a-sessao-nao-le.test.ts` |
 | 25 | O fuso da organização nos relatórios | `fuso-da-organizacao.md` | 9166 | `fuso-dos-relatorios-uma-regra.test.ts`, `tests/invariants/fuso-invalido-nos-relatorios.test.ts` |
 | 26 | O realtime do sistema com a semente desligada | `realtime-do-sistema.md` | nenhuma | nenhum (conferência pela leitura do tenant) |
-| 27 | O batimento do vigia dos canais | `vigia-dos-canais.md` | 9168, 9182 | `vigia-dos-canais-bate-o-ponto.test.ts`, `health-diz-se-o-vigia-dos-canais-passou.test.ts`, `tests/invariants/batimento-dos-crons.test.ts`, `numero-por-qr-que-nao-recebe-a-tempo.test.ts`, `status-da-sessao-na-ordem.test.ts`, `tests/invariants/hora-do-status-aplicado.test.ts` |
+| 27 | O batimento do vigia dos canais | `vigia-dos-canais.md` | 9168, 9182 | `vigia-dos-canais-bate-o-ponto.test.ts`, `health-diz-se-o-vigia-dos-canais-passou.test.ts`, `tests/invariants/batimento-dos-crons.test.ts`, `numero-por-qr-que-nao-recebe-a-tempo.test.ts`, `numero-por-qr-calado-fora-do-normal.test.ts`, `status-da-sessao-na-ordem.test.ts`, `tests/invariants/hora-do-status-aplicado.test.ts` |
 | 28 | A IA de toda empresa segue a da plataforma | `ia-da-plataforma.md` | 9172 | `tests/invariants/ia-segue-a-plataforma.test.ts`, `modo-suporte-escolhe-a-ia.test.ts`, `health-diz-se-ha-empresa-sem-ia.test.ts`, `mcp-de-implantacao-ia-das-empresas.test.ts`, `ia-so-no-admin.test.ts`, `as-empresas-com-chave-propria-seguem-respondendo.test.ts`, `mcp-do-crm-sem-modelo-ao-cliente.test.ts`, `prospeccao-sem-modelo-ao-cliente.test.ts`, `agente-publicado-segue-a-plataforma.test.ts` (unidade e invariante), `prova-de-saldo-so-quem-configura-a-chave.test.tsx`, `ia-da-plataforma-fora-da-resposta-ao-cliente.test.ts` (falha se `EstadoDaChave` ou `RetratoDaInstalacao` ganhar campo sem linha em `DESTINO_*`) |
 | 29 | Aviso da queda do número | `aviso-da-queda.md` | nenhuma | `aviso-da-queda.test.ts`, `mcp-de-implantacao-aviso-da-queda.test.ts`, `health-diz-se-o-numero-de-avisos-esta-conectado.test.ts` |
 | 30 | O observador de risco lê a lista de empresas inteira | `observador-de-risco.md` | nenhuma | `risco-lista-de-empresas-le-todas-as-paginas.test.ts` |

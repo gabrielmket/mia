@@ -77,6 +77,30 @@ export async function GET(_req: NextRequest): Promise<Response> {
   );
 }
 
+/**
+ * FORK MIA (D25, MIA-845): a leitura que falhou responde 500 e não cria nada.
+ *
+ * Sem isto, o banco que falha virava veredicto no rascunho: o saldo não lido vinha
+ * zero e a resposta dizia `saldo_insuficiente` (a pessoa ia comprar um crédito que
+ * não falta); o preço combinado não lido caía no do plano ou em "sem preço"; o
+ * modelo não lido virava "não aprovado". A frase é a de hoje.
+ */
+function leituraFalhou(
+  requestId: string,
+  leitura: "saldo" | "preco" | "modelo",
+  error: { message?: string; code?: string } | string,
+): Response {
+  logger.error("[broadcast] leitura falhou ao criar", {
+    request_id: requestId,
+    leitura,
+    error:
+      typeof error === "string"
+        ? error.slice(0, 300)
+        : `${error.code ?? "sem_codigo"}: ${(error.message ?? "").slice(0, 300)}`,
+  });
+  return fail("db_error", "Falha ao criar a campanha.", 500, { requestId });
+}
+
 export async function POST(req: NextRequest): Promise<Response> {
   const bloqueioDeSuporte = await requireSupportWrite();
   if (bloqueioDeSuporte) return bloqueioDeSuporte;
@@ -108,13 +132,15 @@ export async function POST(req: NextRequest): Promise<Response> {
   const dados = parsed.data;
 
   // ---- o template precisa estar APROVADO -----------------------------------
-  const { data: template } = await db
+  const { data: template, error: erroDoModelo } = await db
     .from("meta_templates")
     .select("status")
     .eq("organization_id", authz.org.orgId)
     .eq("name", dados.template_name)
     .eq("language", dados.template_language)
     .maybeSingle();
+  // FORK MIA (D25, MIA-845): o modelo não lido não é "modelo não aprovado".
+  if (erroDoModelo) return leituraFalhou(requestId, "modelo", erroDoModelo);
 
   // ---- a lista -------------------------------------------------------------
   const lista = await quemEntraNaLista(db, authz.org.orgId, {
@@ -146,7 +172,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   // ---- cabe no saldo? ------------------------------------------------------
   // FORK MIA: o saldo sai do extrato INTEIRO (`lerSaldoDaCarteira`, paginado).
   // O `.limit(100_000)` que estava aqui trazia no máximo 1000 linhas.
-  const [saldoLido, { data: preco }] = await Promise.all([
+  const [saldoLido, { data: preco, error: erroDoPreco }] = await Promise.all([
     lerSaldoDaCarteira(db, authz.org.orgId),
     db
       .from("tenant_broadcast_pricing")
@@ -154,6 +180,11 @@ export async function POST(req: NextRequest): Promise<Response> {
       .eq("organization_id", authz.org.orgId)
       .maybeSingle(),
   ]);
+  // FORK MIA (D25, MIA-845): antes do veredicto e do `insert`. O saldo não lido vem zero, e
+  // no lugar do 500 o rascunho diria "saldo insuficiente": a pessoa compraria um crédito que
+  // não falta. `saldoLido.truncado` segue como está, só com o log da carteira.
+  if (saldoLido.erro) return leituraFalhou(requestId, "saldo", saldoLido.erro);
+  if (erroDoPreco) return leituraFalhou(requestId, "preco", erroDoPreco);
   const saldo = saldoLido.saldo_cents;
   // FORK MIA (.90): sem preço combinado com a empresa, vale o do plano dela
   // (lib/planos-mia/preco-por-mensagem.ts). Sem nenhum dos dois, recusa, como sempre.

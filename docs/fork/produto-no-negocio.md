@@ -120,6 +120,13 @@ Com "Pedir o <produto> ao marcar como ganho" ligado, a janela só confirma com p
 REST, o mover em lote). A IA e as automações fecham por `encerraDemanda` direto e **não** passam
 por esta regra.
 
+Desde a fusão v1.129, a janela também leva as duas regras da pergunta do motivo que o upstream
+fez no menu do card (#5181, `WinLeadDialog`, e o conserto #5340): a recusa `won_reason_invalid`
+do `/win` aparece dentro da janela (nunca como toast genérico) e o funil é relido; a escolha que
+saiu da lista não fica marcada nem é reenviada, e com o motivo obrigatório o Confirmar volta a
+pedir uma escolha. Isso vale para o menu do card; o arrasto e o cartão aberto (`/move`) seguem
+com a recusa no toast de sempre.
+
 ### 3.2 A palavra
 
 `vocabulary.produto` do funil ("Tratamento", "Produto", "Serviço"). Em branco, vale o padrão do
@@ -208,6 +215,8 @@ negócio, a razão é esta.
   funis; as contagens dos outros testes do MCP vão a 117.
 - `tests/invariants/produto-no-negocio.test.ts` e a tabela em `rls-tabelas-da-mia.test.ts` e
   `rls-completude-varredura.test.ts`.
+- `tests/unit/ganho-do-card-pede-o-motivo.test.tsx` (do upstream, #5181 e #5340, ajustado na fusão
+  v1.129): os mesmos seis casos, medidos na `JanelaDoGanho` que o menu do card abre.
 - `tests/e2e/itens-do-negocio.spec.ts` (parte 3 do e2e), pela tela e conferindo no banco:
   em Editar negócio, a busca no catálogo, a quantidade, o desconto e a soma que vira o valor;
   o preço congelado quando o catálogo muda; o valor digitado à mão que para de somar; tirar
@@ -224,7 +233,11 @@ Todos com o comentário `FORK MIA (.109)`:
   recorrente conforme a opção, o aviso do recorrente, e a gravação dos itens antes do PATCH;
 - `components/kanban/NewLeadDialog.tsx`: o par do recorrente conforme a opção;
 - `components/kanban/KanbanCard.tsx`: a linha do item e o recorrente conforme a opção;
-- `components/kanban/KanbanCardActions.tsx`: "Marcar como ganho" abre a janela;
+- `components/kanban/KanbanCardActions.tsx`: "Marcar como ganho" abre a janela, e a recusa do
+  motivo volta para ela (fusão v1.129). O `WinLeadDialog` do upstream (#5181) segue montado no
+  arquivo, mas **sem quem o abra**: nenhum item do menu, nem o `KanbanBoard`, nem a página do
+  negócio o chamam. É peça solta de propósito, para o arquivo seguir perto do dele; as regras
+  dela moram na `JanelaDoGanho`;
 - `components/kanban/KanbanBoard.tsx`: a janela no arrasto até a etapa de ganho e o funil no
   contexto do cartão;
 - `hooks/kanban/useUpdateLead.ts`: o motivo do ganho no `useWinLead`;

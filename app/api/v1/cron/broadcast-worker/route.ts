@@ -22,6 +22,7 @@ import type { NextRequest } from "next/server";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { autorizaCron } from "@/lib/auth/cron-auth";
+import { refazerEstornosPendentes } from "@/lib/broadcast/estorno-pendente";
 import { rodarCampanha, type CampanhaEmCurso } from "@/lib/broadcast/motor";
 import { credenciaisDaOrg } from "@/lib/channels/meta/credenciais-da-org";
 import { qualidadeDoNumero } from "@/lib/channels/meta/qualidade-do-numero";
@@ -47,6 +48,24 @@ async function handler(req: NextRequest): Promise<Response> {
 
   const admin = createAdminClient();
   const agora = new Date().toISOString();
+
+  // O estorno que ficou para trás (D24): toda linha `falhou` com preço passa de
+  // novo pela devolução. Vem antes de escolher a campanha porque o
+  // `nada_na_fila` sai cedo, e é o caso de quase todo minuto. Nunca muda a
+  // resposta nem o código da rota: é dinheiro de campanha que já acabou, e não
+  // segura a que está rodando. Vale para toda empresa, inclusive a que não está
+  // operante: devolver crédito não manda nada a ninguém.
+  try {
+    const estornos = await refazerEstornosPendentes(admin);
+    if (estornos.examinadas > 0) {
+      logger.info("[broadcast-worker] estornos pendentes", { ...estornos, request_id: requestId });
+    }
+  } catch (e) {
+    logger.error("[broadcast-worker] a varredura de estornos pendentes falhou", {
+      error: e instanceof Error ? e.message : String(e),
+      request_id: requestId,
+    });
+  }
 
   // `enviando` primeiro, depois `agendada` cuja hora chegou: quem já começou
   // termina antes de outra começar e disputar o mesmo saldo.
@@ -83,7 +102,23 @@ async function handler(req: NextRequest): Promise<Response> {
     return ok({ rodou: false, motivo: MOTIVO_MODULO_FORA_DO_PLANO }, { requestId });
   }
 
-  const creds = await credenciaisDaOrg(alvo.organization_id);
+  // A leitura do canal que falha é erro de banco, e a campanha fica onde está:
+  // pausar com `sem_canal` pararia o disparo do cliente até alguém retomar na
+  // tela, por uma falha de um segundo. O cron volta em um minuto, e o `curl -f`
+  // deixa a falha no log do agendador (D22).
+  let creds: Awaited<ReturnType<typeof credenciaisDaOrg>>;
+  try {
+    creds = await credenciaisDaOrg(alvo.organization_id);
+  } catch (e) {
+    const mensagem = e instanceof Error ? e.message : String(e);
+    logger.warn("[broadcast-worker] não consegui ler o canal", {
+      broadcast_id: alvo.id,
+      organization_id: alvo.organization_id,
+      error: mensagem,
+      request_id: requestId,
+    });
+    return fail("db_error", mensagem, 500, { requestId });
+  }
   if (!creds) {
     // Sem canal a campanha não anda, e deixá-la em `enviando` faria o cron
     // tentar para sempre. Pausar com o motivo é o que põe isso na tela.

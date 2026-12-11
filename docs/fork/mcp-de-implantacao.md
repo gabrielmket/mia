@@ -261,9 +261,9 @@ os dois sem conflito.
 | ferramenta | o que devolve | reexecução |
 |---|---|---|
 | `plataforma_listar_clientes` | as organizações da instalação, com busca por nome; desde a .96, `situacao_do_pagamento: "aguardando_primeiro_pagamento"` traz só quem espera o primeiro pagamento, com a forma escolhida, a situação e desde quando | leitura |
-| `plataforma_ver_cliente` | o retrato de um cliente: módulos, números, saldo e, em `configuracao`, a limpeza automática de mídia, o freio do passo "a IA decide", o bloqueio de afirmação clínica e quantos planos de tarefa existem; desde a .96, em `pagamento_inicial`, o passo "Pagamento" do início; desde a 1.118 (MIA-79), em `modulos_opcionais`, cada módulo opcional que se decide por empresa, com o estado escolhido (`herda`, `ligado`, `desligado`), se vale agora (`efetivo`) e se a instalação o tem desligado (`bloqueado_pela_instalacao`); desde a MIA-48, em `aviso_da_queda`, a chave do aviso da queda do número e os últimos avisos de queda e de volta | leitura |
+| `plataforma_ver_cliente` | o retrato de um cliente: módulos, números, saldo e, em `configuracao`, a limpeza automática de mídia, o freio do passo "a IA decide", o bloqueio de afirmação clínica e quantos planos de tarefa existem; desde a .96, em `pagamento_inicial`, o passo "Pagamento" do início; desde a 1.118 (MIA-79), em `modulos_opcionais`, cada módulo opcional que se decide por empresa, com o estado escolhido (`herda`, `ligado`, `desligado`), se vale agora (`efetivo`) e se a instalação o tem desligado (`bloqueado_pela_instalacao`); desde a MIA-48, em `aviso_da_queda`, a chave do aviso da queda do número e os últimos avisos de queda e de volta. Desde a MIA-839, cada número de `canais` traz `defeito`: `null`, ou o que o vigia marcou no número conectado (`{ tipo: "nao_recebe" }` ou `{ tipo: "envio_restrito", codigo }`, por `defeitoDoNumero`), sem o `status_reason` cru; `canais: null` = a leitura falhou | leitura |
 | `plataforma_listar_modulos` | os módulos que se vendem separado | leitura |
-| `plataforma_ver_saude` | o estado da instalação, e se a chave que cifra o CPF dos contatos está semeada (só sim ou não; o valor nunca sai). Desde a MIA-546, `incidentes_abertos`: os incidentes sem baixa de Admin › Incidentes (até 50, dos mais novos: id, empresa, tipo, gravidade, situação e quando abriu; sem o `payload`; `null` = a leitura falhou). A baixa é com `plataforma_resolver_incidente`. Desde a MIA-699, `fila_morta`: a fila morta de Admin › Fila morta, pela mesma leitura da tela (`lerFilaMorta`: `dead`, fora da demonstração), com `total`, `truncado` e até 20 grupos pela causa, dos maiores (assinatura, quantidade, tipos, ids das empresas, o mais antigo e o mais recente; sem id de job, sem o erro inteiro e sem o `payload`; `null` = a leitura falhou). Devolver à fila é na tela. E `numeros_sem_ia`: os números em que a IA não responde a ninguém (conectados, sem arquivar, em `pre_go_live` sem nenhum número nem identidade social de teste, de empresa operante e fora da demonstração; até 50, com `canal_id`, `organization_id`, `nome` e `testadores: 0`; sem a lista de testadores; `null` = a leitura falhou). O `nome` pode ser o número do canal quando ele não tem apelido, a mesma régua de `canais_fora_do_ar`. Abrir a IA do número ou cadastrar testador é na tela do canal | leitura |
+| `plataforma_ver_saude` | o estado da instalação, e se a chave que cifra o CPF dos contatos está semeada (só sim ou não; o valor nunca sai). Desde a MIA-546, `incidentes_abertos`: os incidentes sem baixa de Admin › Incidentes (até 50, dos mais novos: id, empresa, tipo, gravidade, situação e quando abriu; sem o `payload`; `null` = a leitura falhou). A baixa é com `plataforma_resolver_incidente`. Desde a MIA-699, `fila_morta`: a fila morta de Admin › Fila morta, pela mesma leitura da tela (`lerFilaMorta`: `dead`, fora da demonstração), com `total`, `truncado` e até 20 grupos pela causa, dos maiores (assinatura, quantidade, tipos, ids das empresas, o mais antigo e o mais recente; sem id de job, sem o erro inteiro e sem o `payload`; `null` = a leitura falhou). Devolver à fila é na tela. E `numeros_sem_ia`: os números em que a IA não responde a ninguém (conectados, sem arquivar, em `pre_go_live` sem nenhum número nem identidade social de teste, de empresa operante e fora da demonstração; até 50, com `canal_id`, `organization_id`, `nome` e `testadores: 0`; sem a lista de testadores; `null` = a leitura falhou). O `nome` pode ser o número do canal quando ele não tem apelido, a mesma régua de `canais_fora_do_ar`. Abrir a IA do número ou cadastrar testador é na tela do canal. Desde a MIA-839, `numeros_com_defeito`: os números conectados (`WORKING`, sem arquivar) que o vigia marcou com defeito em `status_reason`, julgados por `defeitoDoNumero` (toda empresa, como `canais_fora_do_ar`; até 50, com `canal_id`, `organization_id`, `nome`, `defeito` (`nao_recebe` ou `envio_restrito`), `codigo` só no envio restrito e `e_o_numero_de_avisos`; sem telefone e sem o `status_reason` cru; `null` = a leitura falhou). O que fazer é na tela de Conexões. E `canais_fora_do_ar` sai sempre na mesma ordem (empresa e id), com `null` quando a leitura falha | leitura |
 | `plataforma_ver_consumo_de_ia` | o consumo de IA de um cliente num mês do calendário em Brasília ou nos últimos N dias de Brasília (`dias`, a mesma janela das telas; MIA-44 e MIA-78, [`consumo-de-ia.md`](consumo-de-ia.md)): o total, cada agente, a linha "Sistema" (chamadas sem agente) e a quebra por finalidade, cada uma com chamadas, tokens de entrada e saída, quantos vieram do cache, o custo em centavos de dólar (a régua do teto) e em reais (cotação de cada dia). Desde a MIA-99, `mensagens_cobradas`: as mensagens que a Meta cobrou no período, cada uma ao preço que valia no instante dela (o mês fechado não muda com o reajuste; [`consumo-de-ia.md`](consumo-de-ia.md), seção 9). Os mesmos números da aba Uso do cliente. Desde a MIA-136, a soma dos agentes com o Sistema, e a das finalidades, fecha com o total em R$ e em US$ (o total manda; [`consumo-de-ia.md`](consumo-de-ia.md), seção 10). Desde a MIA-309, `teto_de_ia`: o teto mensal da empresa em `ai_budgets` (o freio de emergência, diferente do teto do plano), com `teto_usd_cents` (0 = sem teto), `modo` (`off`, `avisar`, `bloquear`), `limiar_pct`, `parada_vale_desde` e `gravado: false` para quem nunca teve teto; `null` = a leitura falhou. Muda com `plataforma_definir_teto_de_ia` | leitura |
 | `plataforma_ver_ranking_de_consumo_de_ia` | o consumo de IA da PLATAFORMA no mesmo período (`mes` em Brasília ou `dias`; MIA-136, [`consumo-de-ia.md`](consumo-de-ia.md), seção 10): as empresas em ordem de custo, sem as de demonstração, a visão da tela geral de uso (`/admin/usage`) no mesmo período e na mesma ordem por custo (o desempate é por chamadas de IA e nome; na tela geral, por mensagens), cada uma lida por `lerConsumoDoPeriodo` (a conta da aba Uso). Cada empresa com posição, chamadas, tokens, cache, US$, R$ e chamadas sem preço; o `total` da plataforma, com o qual a soma das empresas fecha; `limite` corta a lista, não o total | leitura |
 | `plataforma_ver_ia_das_empresas` | a IA de CADA empresa da instalação (MIA-218, [`ia-da-plataforma.md`](ia-da-plataforma.md)): se segue a IA da plataforma (`origem: "plataforma"`, o par de Admin › Modelo de IA) ou tem escolha própria (`"propria"`), o par em vigor (`provedor`, `provedor_nome`, `modelo`) e de onde sai a chave: `propria` (cadastrada e validada), `instalacao` (a da plataforma) ou `null` (nenhuma: a empresa não responde com IA). `contagem` traz quantas OPERANTES seguem, quantas têm escolha própria e quantas estão sem chave, os mesmos números do cartão do admin, da `/health` e do relatório interno (a suspensa aparece com `operante: false` e não conta). Filtros: `so_sem_chave` e `organization_id`; as sem chave vêm primeiro. A chave em si nunca sai. Desde a MIA-309, por empresa, `agentes_publicados` e `agentes_fora_do_par` (os que respondem num par diferente do em vigor, já com a regra do turno: quem segue a plataforma responde no par dela mesmo com a versão gravada noutro modelo), e `agentes` com a soma das operantes e `fora_do_par_de_quem_segue`, que TEM DE DAR ZERO ([`ia-da-plataforma.md`](ia-da-plataforma.md), seção 3). Não há ferramenta de troca: trocar o modelo é no painel, por uma pessoa, com MFA | leitura |
@@ -1165,6 +1165,50 @@ Nada a configurar pela implantação: a origem da conexão oficial (9328) é gra
 cadastro. O teto de respostas da IA por conversa (#4590) era variável de ambiente do worker
 (`TETO_DE_RESPOSTAS_POR_CONVERSA`); desde a 1.119 é também por empresa, e desde a MIA-602 a
 implantação o grava com `plataforma_configurar_respostas_da_ia`.
+
+### O que chegou do upstream 1.128 e 1.129 (fusão de 28/11, MIA-391)
+
+A fusão entra sem ferramenta nova. Uma gravação espelhada mudou de regra: as regras de conversão
+do Google por etapa (`lib/conversoes/gravar-regras-google.ts`, usada pela tela e por
+`plataforma_garantir_conversoes_do_google` e `plataforma_ligar_conversoes`) passaram a ter uma regra
+por conta de destino (#5286, migration 9509, chave etapa + `google_customer_id`). O MCP continua
+mexendo só na regra da conta PADRÃO de cada etapa (destino nulo) e leva as de destino explícito
+inteiras na lista, para a gravação não desligá-las. O `dispatch_mode` de
+`crm_send_whatsapp_message`, o `channel_session_id` no envio por telefone e as pré-condições de
+`crm_close_conversation` são do MCP da EMPRESA e vêm prontos do upstream.
+
+| novidade do upstream | versão | como o MCP alcança | operação |
+|---|---|---|---|
+| Meta de vendas por funil | 1.128 | nada a configurar na implantação: meta é do dia a dia do gestor | |
+| Busca por palavra em Follow-ups e Funis; até 4 etiquetas na lista do Inbox | 1.128, 1.129 | nada a configurar: tela | |
+| Poda diária das chaves de idempotência (9506) | 1.128 | nada a configurar: rotina `data-retention` | |
+| Teto do visitante anônimo na passagem para humano (9505) | 1.128 | nada a configurar: regra do turno | |
+| "Atribuir dono" leva a conversa sem dono da passagem (#5328) | 1.129 | nada a configurar: regra de automação que já existe | |
+| Webhook de saída com o bloco `attribution` | 1.129 | nada a configurar: o webhook leva sozinho | |
+| Aviso de IA sem saldo (#5312) | 1.128 | nada a configurar: aviso na tela | |
+| Módulos conectados: áreas de tarefas e financeiro (9508) | 1.128 | nada a configurar: vocabulário, sem tela | |
+
+Falta no MCP (cada item com o motivo):
+
+- **a agenda do Outlook do upstream** (#1754, 9511, `/admin/microsoft`, `platform_microsoft_oauth`):
+  é o app da Microsoft da instalação, credencial, e fica fora do MCP pela regra da seção 3. Desde a
+  MIA-483 ela é a base do Outlook, e a nossa conexão (`/admin/microsoft-365`) não existe mais
+  (`docs/fork/agenda-microsoft.md`, seção 11). A conexão é o login de cada pessoa, também fora. A
+  implantação de um cliente não cadastra o app;
+- **as mensagens institucionais** (`dispatch_mode: institutional`, escopo `messages:institutional`,
+  #5284 e #5362): só um token com o escopo novo envia. O MCP de plataforma não cria token de API de
+  empresa com esse escopo e não deve: é acesso. Quando a implantação passar a entregar integração
+  que manda aviso operacional, o escopo entra no roteiro de criação do token, à mão;
+- **o destino Google por regra** (9509, `google_customer_id` e `google_login_customer_id` por
+  regra): `plataforma_garantir_conversoes_do_google` grava só a regra da conta padrão. Campo novo numa
+  ferramenta que já existe (o destino de cada regra), para a próxima tarefa do MCP;
+- **o setor de entrada por número** (9513, fila de entrada do canal, só com o módulo Setores): a
+  implantação que usa Setores escolheria a fila de cada número. Hoje o MCP não configura Setores;
+  entra junto quando Setores entrar;
+- **a opção de não pausar a IA antes da primeira resposta** (#5198, prospecção, desligada por
+  padrão): configuração da prospecção, que o MCP ainda não monta;
+- **quem conduz a consulta** (#5341, tela e API de agendamentos): registro de cada consulta, não
+  configuração da implantação; entra no MCP da empresa se o agente passar a escolher.
 
 ### O que chegou do upstream 1.127 (fusão de 27/11, MIA-339)
 

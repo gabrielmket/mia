@@ -32,6 +32,11 @@ const h = vi.hoisted(() => ({
 vi.mock("@/lib/auth/cron-auth", () => ({ autorizaCron: () => true }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => h.banco }));
 vi.mock("@/lib/channels/meta/credenciais-da-org", () => ({ credenciaisDaOrg: h.credenciais }));
+// A varredura de estornos pendentes (D24) roda antes de escolher a campanha e
+// tem os testes dela; aqui só importa o que a rota faz com a campanha.
+vi.mock("@/lib/broadcast/estorno-pendente", () => ({
+  refazerEstornosPendentes: async () => ({ examinadas: 0, estornadas: 0, sem_debito: 0, falhas: 0 }),
+}));
 vi.mock("@/lib/demonstracao/trava", () => ({ travaDaDemonstracao: async () => ({ travado: false }) }));
 vi.mock("@/lib/email/ses", () => ({
   configuracaoDaAmazon: () => ({ configurado: false }),
@@ -152,6 +157,22 @@ describe("o worker do Broadcast", () => {
     const corpo = (await (await chamar()).json()) as { data: { motivo: string } };
     expect(corpo.data.motivo).toBe("sem_canal");
     expect(h.credenciais).toHaveBeenCalledWith(ORG);
+    const pausa = b.cadeias.find((c) => c.tabela === "broadcasts" && operacaoLivre(c) === "update");
+    expect(argumentosLivres(pausa!, "update")?.[0]).toMatchObject({ status: "pausada", motivo_da_parada: "sem_canal" });
+  });
+
+  // D22: a leitura que falha é erro de banco. Pausar com `sem_canal` pararia o
+  // disparo do cliente até alguém retomar na tela, por uma falha de um segundo.
+  it("⭐ a leitura do canal falha: 500 db_error, a campanha fica onde está e o motor não roda", async () => {
+    h.credenciais.mockRejectedValueOnce(new Error("não consegui ler o canal oficial da organização: caiu"));
+    const b = banco();
+    h.banco = b.cliente;
+    const resp = await chamar();
+    expect(resp.status).toBe(500);
+    const corpo = (await resp.json()) as { error: { code: string } };
+    expect(corpo.error.code).toBe("db_error");
+    expect(b.cadeias.filter((c) => c.tabela === "broadcasts" && operacaoLivre(c) !== "select")).toEqual([]);
+    expect(b.cadeias.map((c) => c.tabela)).not.toContain("broadcast_recipients");
   });
 });
 

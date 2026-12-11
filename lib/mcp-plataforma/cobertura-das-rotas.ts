@@ -338,6 +338,9 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "trocar o e-mail de login de alguém ficou fora do MCP por decisão na fusão da .76 (docs/fork/mcp-de-implantacao.md, seção 3, 'O que chegou do upstream 1.85')",
   },
+  // A nossa conexão do Outlook (`agenda-mia/microsoft/*` e `agenda/microsoft/notificacoes`)
+  // saiu na MIA-483: a base do Outlook é a do upstream. `agenda/microsoft/calendarios`
+  // e `agenda/microsoft/desconectar` (abaixo) são da agenda dele.
   // MIA-607: as rotas da Agenda, que estavam em AINDA_SEM_CLASSE desde 01/12.
   "agenda/agendamentos": { classe: "dia_a_dia", motivo: "marcar, remarcar e cancelar um horário" },
   "agenda/agendamentos/[id]/google/meet/deliver": { classe: "dia_a_dia", motivo: "a sincronia de UM compromisso com a agenda do Google ou do Outlook da pessoa responsável (decidir o conflito, tentar de novo, entregar o link da reunião): operação sobre um horário marcado, decidida por quem o atende" },
@@ -378,16 +381,7 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "credencial",
     motivo: "os calendários da conta Microsoft de cada pessoa: a conta é dela, e o login também",
   },
-  "agenda/microsoft/calendarios/atualizar": {
-    classe: "credencial",
-    motivo: "relê os calendários da conta Microsoft conectada pela própria pessoa",
-  },
   "agenda/microsoft/desconectar": { classe: "credencial", motivo: "desconecta a conta Microsoft da pessoa" },
-  "agenda/microsoft/notificacoes": {
-    classe: "credencial",
-    motivo:
-      "a entrada das notificações da Microsoft (Graph) da conta conectada, provada pelo segredo de cada assinatura: parte da conexão, não é função do sistema",
-  },
   "agenda/servicos": {
     classe: "fica_na_tela",
     motivo:
