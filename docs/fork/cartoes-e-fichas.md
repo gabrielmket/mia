@@ -33,6 +33,23 @@ a ser o de antes. A objeção e o remetente da última mensagem são "a linha ma
 por contato"; o PostgREST não tem `distinct on`, então a migration **9012**
 (`fn_mia_sinais_do_cartao`, `security invoker`) responde as duas numa leitura.
 
+**Desempenho dos sinais (9179, MIA-461).** A função era a segunda leitura mais lenta
+da abertura do quadro (245 ms de média na produção). A regra de leitura de `messages`
+custa caro por linha, e o `distinct on` a avaliava em toda saída dos 100 contatos do
+lote, depois de um `BitmapAnd` que lia o índice da empresa inteira a cada contato. A
+9179 busca o último retrato e a última saída de cada contato com `lateral ... limit 1`
+sobre o índice nosso `idx_mia_messages_ultima_saida` (saída, não falhou, não é
+reação; por empresa, contato e `sent_at desc`): a leitura para na primeira saída que
+a regra deixa ver. Banco descartável com dado fictício (5 mil contatos, 98 mil
+mensagens, lotes de 100, como `authenticated`): de 1,5 s e 13,7 mil blocos para
+14 a 20 ms e 1,3 mil blocos. A 9517 do upstream (v1.130) sozinha não muda isso, porque
+não toca `messages_select`. As duas peças só funcionam juntas, e a cerca
+`tests/invariants/sinais-do-cartao-usa-o-indice.test.ts` cobra a equivalência com o
+corpo da 9046 (dono, admin e atendente) e o plano. **Na fusão:** se o upstream mudar
+`messages_select` ou criar índice em `messages` que cubra `(organization_id,
+contact_id, sent_at)` para as saídas, rode essa cerca; se ele passar a ter o mesmo
+índice, o nosso vira duplicado e pode sair (com o ok do Gabriel).
+
 ### O quadro
 
 - **Filtros** Canal, Faixa e Ordem como listas suspensas, na mesma barra dos

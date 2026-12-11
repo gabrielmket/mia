@@ -38,7 +38,13 @@ export async function POST(_req: NextRequest, ctx: Ctx): Promise<Response> {
   const { id } = await ctx.params;
 
   const supabase = await createClient();
-  const empresa = await lerEmpresa(supabase, authz.org.orgId, id);
+  // Leitura que falhou é erro, e a Receita nem é consultada (MIA-796, D18).
+  let empresa: Awaited<ReturnType<typeof lerEmpresa>>;
+  try {
+    empresa = await lerEmpresa(supabase, authz.org.orgId, id);
+  } catch (e) {
+    return fail("db_error", e instanceof Error ? e.message : String(e), 500, { requestId });
+  }
   if (!empresa) return fail("not_found", "Empresa não encontrada.", 404, { requestId });
   if (!empresa.cnpj) {
     return fail("validation_failed", "Sem CNPJ, não há o que consultar. Informe o CNPJ na ficha.", 422, { requestId });
@@ -62,5 +68,6 @@ export async function POST(_req: NextRequest, ctx: Ctx): Promise<Response> {
     resourceId: id,
   });
 
-  return ok(await lerEmpresa(supabase, authz.org.orgId, id), { requestId });
+  // Já gravou: a releitura que falha responde sem a empresa, não erro (D18).
+  return ok(await lerEmpresa(supabase, authz.org.orgId, id).catch(() => null), { requestId });
 }

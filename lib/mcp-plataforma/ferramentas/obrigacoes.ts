@@ -8,7 +8,8 @@
  *   plataforma_ver_obrigacoes               leitura
  *   plataforma_garantir_tipos_de_obrigacao  `implantar_configuracao`: o catálogo
  *                                           do funil é montagem, não fala com
- *                                           ninguém de fora
+ *                                           ninguém de fora (desde a MIA-539
+ *                                           também tira tipo, arquivando)
  *   plataforma_garantir_obrigacoes          `importar_base`: grava itens ligados
  *                                           às empresas, aos contatos e aos
  *                                           negócios do cliente, em lote
@@ -121,11 +122,14 @@ export const FERRAMENTAS_DE_OBRIGACOES: readonly FerramentaDePlataforma[] = [
       "quem entrega e a quem costuma se ligar; no item, tudo pode ser mudado. " +
       "`modelo_do_segmento` instala de uma vez os tipos que o produto traz para o segmento (" +
       SEGMENTOS_DE_OBRIGACAO.join(", ") +
-      "; a lista de cada um está em plataforma_listar_modelos, seção obrigacoes). `tipos` acrescenta ou ajusta um a um. Podem vir os dois. " +
+      "; a lista de cada um está em plataforma_listar_modelos, seção obrigacoes). `tipos` acrescenta ou ajusta um a um. " +
+      "`tirar` tira tipos do catálogo do funil, pelo nome ou pelo id: o tipo é ARQUIVADO, some da lista de escolha, e os itens que já nasceram dele " +
+      "continuam como estão (cada item guarda as próprias regras); o mesmo nome pode voltar depois com `tipos`. Tirar de novo um tipo já tirado responde `ja_estava`. " +
+      "Podem vir juntos, menos o mesmo tipo em `tipos` e em `tirar`, ou tirar um tipo do modelo aplicado na mesma chamada. " +
       "GARANTIR quer dizer: pode ser chamada de novo sem duplicar. A chave é o NOME do tipo dentro do funil. Tipo novo entra; o que já existe é " +
       "atualizado só quando veio em `tipos` com algo diferente; aplicar o modelo de novo não desfaz ajuste feito num tipo. Tipos que o pedido não cita ficam. " +
       `Até ${TETO_DE_TIPOS_POR_FUNIL} tipos por funil. Sem \`funil\`, os tipos valem para todos os funis do cliente. ` +
-      "O QUE NÃO FAZ: não cria item nenhum (isso é plataforma_garantir_obrigacoes), não tira tipo do catálogo (é pela tela: Configurações, Etapas do funil), " +
+      "O QUE NÃO FAZ: não cria item nenhum (isso é plataforma_garantir_obrigacoes), não apaga tipo nem item, " +
       "não muda os itens que já existem (cada item guarda as próprias regras) e não cria automação de aviso (plataforma_garantir_automacao).",
     inputSchema: {
       organization_id: ORGANIZACAO,
@@ -160,6 +164,15 @@ export const FERRAMENTAS_DE_OBRIGACOES: readonly FerramentaDePlataforma[] = [
         .max(TETO_DE_TIPOS_POR_FUNIL)
         .optional()
         .describe("Os tipos a acrescentar ou ajustar, um a um."),
+      // FORK MIA (MIA-539): o DELETE /api/v1/obrigacoes/tipos/[id], pelo mesmo `arquivarTipo`.
+      tirar: z
+        .array(z.string().trim().min(1).max(120))
+        .min(1)
+        .max(TETO_DE_TIPOS_POR_FUNIL)
+        .optional()
+        .describe(
+          "Nomes (ou ids) de tipos a TIRAR do catálogo deste funil (sem `funil`, dos tipos de todos os funis). O tipo é arquivado; os itens ficam como estão.",
+        ),
     },
     exemplo: {
       organization_id: ORG_DE_EXEMPLO,

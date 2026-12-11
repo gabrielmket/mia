@@ -232,6 +232,11 @@ export async function criarRelatorio(db: SupabaseClient, quem: QuemAge, novo: No
     })
     .select(COLUNAS_DO_RELATORIO)
     .single();
+  // O original da cópia foi apagado no meio-tempo (ou é de outra empresa): a FK
+  // composta (empresa, copiado_de) da 9040 recusa com 23503. Era 500.
+  if (error?.code === "23503" && error.message.includes("copiado_de")) {
+    throw new RelatorioRecusado("nao_encontrado", "Relatório não encontrado.");
+  }
   if (error || !data) recusaDoBanco(error ?? { message: "sem linha" }, "não gravei o relatório");
   const r = paraRelatorio(data as unknown as LinhaDoRelatorio);
   await audit({

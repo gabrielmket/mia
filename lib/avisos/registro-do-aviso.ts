@@ -127,6 +127,8 @@ const MOTIVO_EM_PORTUGUES: Record<string, string> = {
   canal_nao_encontrado: "o número configurado na regra não existe mais",
   canal_sem_grupo: "o número configurado na regra não entrega em grupo",
   missing_config: "a regra está sem o texto do aviso",
+  // MIA-487 — o "Aviso no grupo" exige o número da própria empresa e o grupo.
+  canal_e_grupo_obrigatorios: "a regra está sem o número da empresa ou sem o id do grupo",
   // FORK MIA (.62) — o número que a EMPRESA escolheu para os avisos
   // (`lib/avisos/origem-do-aviso.ts`).
   numero_da_empresa_sumiu: "o número desta empresa escolhido para os avisos não existe mais",

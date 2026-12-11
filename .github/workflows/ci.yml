@@ -785,6 +785,10 @@ jobs:
     # caminho e 6 arquivos somam 24% do tempo; o sequenciador da suíte
     # (vitest.fatias.ts) passou a cortar por tempo medido, e a simulação
     # sobre os tempos do log dá ~13 min de vitest em cada uma das quatro.
+    # FORK MIA (MIA-399): MEDIDO em 29/11/2026 (36 jobs verdes de 5 rodadas): as
+    # quatro levavam 12 a 19 min de job, 17 a 36 s de schema e o resto de vitest
+    # em série. Agora cada fatia roda 3 arquivos ao mesmo tempo, cada um no seu
+    # Postgres (`TEST_DB_TRABALHADORES` no passo do test:db); o teto fica 60.
     # RUNNERS PRÓPRIOS (VPS `deskcomm-vps`, aprovados pelo dono em 12/11/2026).
     # Por quê: a fila do Actions (teto de jobs simultâneos) segura esta matriz,
     # que é a perna mais longa do CI. Dois runners numa VPS dedicada
@@ -869,6 +873,16 @@ jobs:
         # consultas/hora por IP — o executor próprio é um IP só.
         env:
           GH_TOKEN: ${{ github.token }}
+          # FORK MIA (MIA-399): 3 Postgres por fatia e 3 arquivos ao mesmo tempo,
+          # um por container (scripts/test-db.sh, cabeçalho de TRABALHADORES).
+          # MEDIDO em 29/11/2026 (36 jobs verdes, tabela na MIA-399 e em
+          # docs/fork/fatias-dos-invariantes.md): subir o Postgres e aplicar os
+          # dois baselines leva 17 a 36 s, o vitest 647 a 1032 s, em série. O
+          # hospedado tem 4 vCPU; 3 deixa uma livre para o Docker e o runner.
+          # No runner próprio fica 1: os dois runners dividem a mesma VPS e
+          # ninguém mediu 6 Postgres nela. Mais fatias não foi o caminho porque
+          # cada uma é um job a mais na fila do Actions.
+          TEST_DB_TRABALHADORES: ${{ runner.environment == 'self-hosted' && '1' || '3' }}
         # FORK MIA: a conferência do kit (scripts/conferir-isolamento-do-kit.sh)
         # procura "a última release publicada" no `origin`, e o `origin` aqui é o
         # fork: sem release nenhuma e sem as tags do upstream, ela sai com FATAL
