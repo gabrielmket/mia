@@ -14,6 +14,8 @@ import {
 import { shapeToZodObject } from "@/lib/ai/runtime/tools";
 import { allTools } from "@/lib/mcp/tools";
 
+import { comOFork, PESO_DO_FORK } from "./peso-das-ferramentas-mia"; // FORK MIA (MIA-400)
+
 /**
  * CERCA DE PESO POR FERRAMENTA.
  *
@@ -41,19 +43,13 @@ const AMIGO = "módulo amigo, fora do catálogo de quem não instalou";
 /** Editar os assistentes de IA pelo ChatGPT: só admin, nunca montadas no turno do agente. */
 const EDITAR_ASSISTENTES = "editar assistentes (só admin, por aplicativo conectado); nunca montada no turno do agente";
 
-const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
+const TETO_DO_UPSTREAM: Readonly<Record<string, { tokens: number; motivo: string }>> = { // FORK MIA (MIA-400): renomeado, ver o TETO abaixo
   "crm_list_event_types": { tokens: 204, motivo: BASE },
   "crm_find_free_slots": { tokens: 859, motivo: BASE },
   "crm_list_appointments": { tokens: 1478, motivo: BASE },
   "crm_search_contacts": { tokens: 135, motivo: BASE },
   "crm_get_contact": { tokens: 188, motivo: BASE },
-  // FORK MIA: o e-mail que o cliente informa grava direto na ficha (`gravado: true`).
-  "crm_propose_contact_field": { tokens: 471, motivo: "FORK MIA: +33 do e-mail gravado direto no cadastro (`gravado: true`), que a IA precisa saber para não dizer que alguém vai conferir" },
-  // FORK MIA: ferramentas só do fork (B2B, passagem ao comercial, obrigações, documentos).
-  "crm_registrar_empresa_do_contato": { tokens: 312, motivo: "FORK MIA: a empresa do contato (CRM B2B)" },
-  "crm_passar_para_o_comercial": { tokens: 682, motivo: "FORK MIA: a passagem do lead qualificado ao comercial, com o resumo da qualificação" },
-  "crm_listar_obrigacoes_pendentes": { tokens: 280, motivo: "FORK MIA: as obrigações pendentes do contato" },
-  "crm_propor_recebimento_de_documento": { tokens: 580, motivo: "FORK MIA: o documento recebido do contato vira proposta para a equipe conferir" },
+  "crm_propose_contact_field": { tokens: 438, motivo: BASE },
   // #4517 — a ficha editável e os quatro comandos de conversa, medidos na
   // criação (2026-11-12) e remedidos neste head em 2026-11-18. Os quatro comandos
   // são pequenos de propósito: um input só (o id da conversa, mais a revisão
@@ -113,7 +109,7 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
   "crm_list_ai_agents": { tokens: 115, motivo: EDITAR_ASSISTENTES },
   "crm_get_ai_agent_version": { tokens: 294, motivo: EDITAR_ASSISTENTES },
   "crm_get_ai_agent_turn": { tokens: 265, motivo: EDITAR_ASSISTENTES },
-  "crm_save_ai_agent_draft": { tokens: 940, motivo: "editar assistentes: +478 com `configuracoes` (voz, ferramentas, passar para pessoa, dividir, imagens); nunca montada no turno do agente. FORK MIA: -75 sem `provedor` e `modelo` (a IA é da plataforma, MIA-115)" },
+  "crm_save_ai_agent_draft": { tokens: 1019, motivo: "editar assistentes: +478 com `configuracoes` (modelo, voz, ferramentas, passar para pessoa, dividir, imagens), +4 com o provedor aimlapi no enum; nunca montada no turno do agente" },
   "crm_test_ai_agent_version": { tokens: 406, motivo: EDITAR_ASSISTENTES },
   "crm_publish_ai_agent_version": { tokens: 264, motivo: EDITAR_ASSISTENTES },
   "crm_rollback_ai_agent": { tokens: 235, motivo: EDITAR_ASSISTENTES },
@@ -145,8 +141,8 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
   "crm_list_available_attendants": { tokens: 179, motivo: BASE },
   "crm_list_human_cases": { tokens: 149, motivo: BASE },
   "crm_get_human_case": { tokens: 208, motivo: BASE },
-  "crm_find_and_book_appointment": { tokens: 1170, motivo: "FORK MIA: +15 do e-mail que o CLIENTE informa para o convite (vai para a ficha e para o Google), por cima dos 1155 do upstream (+127 da sala, #5225)" },
-  "crm_book_appointment": { tokens: 1456, motivo: "FORK MIA: +126 do resumo da qualificação na anotação (o vendedor recebe o que a IA apurou) e do e-mail do cliente para o convite, por cima dos 1330 do upstream (+127 da sala, #5225)" },
+  "crm_find_and_book_appointment": { tokens: 1155, motivo: BASE },
+  "crm_book_appointment": { tokens: 1330, motivo: BASE },
   "crm_reschedule_appointment": { tokens: 610, motivo: "DES-1952: ganhou `idempotency_key` opcional (+38) — repetir a remarcação com a mesma chave não remarca de novo, no local e no Amigo (pedido do DeskVoice, R7). Base: 572" },
   "crm_cancel_appointment": { tokens: 275, motivo: BASE },
   "crm_confirm_appointment": { tokens: 318, motivo: BASE },
@@ -262,24 +258,14 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
 // +672 com os documentos do negócio (#4544): 259 de `crm_list_lead_attachments`
 // e 413 de `crm_get_lead_attachment`. MEDIDO no merge com a main: 40209 = 39537 + 672
 // (2026-11-17, main de `0652fa6866`).
-// +317 com `crm_count_leads` (upstream v1.117).
+// +55 na descrição de `crm_list_pipelines`, que passou a dizer que a lista traz
+// os CAMPOS do funil (#4667) — é o delta medido naquela entrada (63 → 118).
 // +149 no `crm_update_lead` (#4666), que passou a dizer que `tags` substitui a
 // lista inteira e ganhou `tags_adicionar`/`tags_remover`. MEDIDO no merge com a
 // main pós-#4886 e #4684: 40675 (2026-11-18).
 // +2556 com as três ferramentas de tarefa (#4838): 736 de `crm_create_task`, 901 de
 // `crm_list_tasks` e 919 de `crm_update_task`. MEDIDO no merge com a main de 19/11
 // (que já tinha 40730): 43286 (2026-11-19), não somado à mão.
-// FORK MIA: + 2027 das quatro ferramentas do fork (+1854) e das descrições que o
-// fork estende (+173), a diferença medida na fusão da v1.107 (32639 contra 30612
-// do upstream). Na fusão da v1.116 a conta dava 42236 = 40209 + 2027; MEDIDO
-// na CI do PR #97 e no contêiner: 42237 (1 token de junção entre os dois lados).
-// Na fusão da v1.117: 42554 = 42237 + 317 (`crm_count_leads`).
-// Na fusão da v1.118: 42703 = 42554 + 149 (`crm_update_lead`, #4666).
-// +55 na descrição de `crm_list_pipelines`, que passou a dizer que a lista traz
-// os CAMPOS do funil (#4667), delta medido naquela entrada (63 → 118). O upstream
-// mediu 40730 = 40675 + 55 (2026-11-18, main de `9da6943cc2`).
-// Na fusão da v1.119: 42758 = 42703 + 55 (`crm_list_pipelines`, #4667).
-// Na fusão da v1.120: 45314 = 43286 + 2028 (a diferença do fork, 42758 - 40730).
 // +2594 com as 7 ferramentas de editar os assistentes de IA (#4805; só admin, pelo
 // ChatGPT; nenhuma vai para o turno do agente): 2116 das ferramentas e 478 de
 // `configuracoes` no rascunho. MEDIDO no merge com a main de 20/11 (`4c7f1f2fd9`):
@@ -289,10 +275,6 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
 // +1.612 com as cinco ferramentas de #4517 (627 + 243 + 244 + 256 + 242), MEDIDO
 // neste head em 2026-11-18 contra a main de então. MEDIDO de novo no merge com a
 // main de 2026-11-22 (`b6c92fba97`, que já tinha 45919): 47531 = 45919 + 1612.
-// FORK MIA, na fusão da v1.124: 49559 = 47531 + 2028 (a mesma diferença do fork
-// medida na fusão da v1.121, 45314 - 43286, por cima das cinco de #4517).
-// FORK MIA, MIA-115: -75 em `crm_save_ai_agent_draft`, que no fork não oferece
-// `provedor` nem `modelo` (1015 → 940). Na versão .116: 49484 = 49559 - 75.
 // +31 do `por_etapa` em `crm_count_leads` (#4996). MEDIDO no rebase sobre a main de
 // 2026-11-23 (`da918574d`, que tinha 47531): 47562 = 47531 + 31, não somado à mão.
 // +117 de `crm_count_conversations` (#4996, item 2). MEDIDO neste head sobre a main de
@@ -301,12 +283,8 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
 // +254 da sala em `crm_book_appointment` e `crm_find_and_book_appointment` (#5225, @paulolimajr77).
 // MEDIDO no merge com a main de 2026-11-24 (`a33492d523`, que tinha 47687): 47941 = 47687 + 254,
 // não somado à mão.
-// FORK MIA, na fusão da v1.125: 49515 = 49484 + 31 (o `por_etapa` acima, por cima do teto do fork).
-// FORK MIA, na fusão da v1.126: 49894 = 49515 + 379 (117 + 8 + 254 acima). Os +4 do provedor
-// aimlapi no enum de `crm_save_ai_agent_draft` não entram: no fork ela não oferece provedor (MIA-115).
-// FORK MIA, na fusão da v1.127: 49935 = 49894 + 41 (o `phone_whatsapp` em
-// `crm_start_conversation_and_send`, DES-1950; o upstream mediu 47986 = 47945 + 41).
-// Do upstream, v1.128 e v1.129 (de 47986 a 48530, +544):
+// +41 do `phone_whatsapp` em `crm_start_conversation_and_send` (DES-1950). MEDIDO neste
+// head sobre a main de 2026-11-26 (`b2b5d4c0d`, que tinha 47945): 47986 = 47945 + 41.
 // +38 do `idempotency_key` em `crm_reschedule_appointment` (DES-1952, #5300). MEDIDO no merge
 // com a main de 2026-11-27 (`f28f722ae5`, que tinha 47986): 48024 = 47986 + 38, não somado à mão.
 // +47 do `dispatch_mode` opcional em `crm_send_whatsapp_message` (#5284, mensagens
@@ -314,10 +292,13 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
 // +459 em `crm_close_conversation` com as pré-condições de encerramento seguro condicional
 // (#5311, @fcostamil-hub). MEDIDO no merge com a main de 2026-11-27 (`795f5f2379`, que tinha
 // 48071): 48530 = 48071 + 459, não somado à mão.
-// FORK MIA, na fusão da v1.128 e v1.129: 50479 = 49935 + 544.
-const TETO_TOTAL = 50479;
+const TETO_TOTAL = 48530;
 
 const VARIANTE = "schedule_followup (com negócio)";
+
+// FORK MIA (MIA-400): o teto da MIA é o do upstream (a tabela e o total acima, como ele escreve)
+// somado ao mapa do fork em `peso-das-ferramentas-mia.ts`. Nenhuma conta à mão aqui.
+const TETO = comOFork(TETO_DO_UPSTREAM);
 
 const FERRAMENTAS: ReadonlyArray<{
   chave: string;
@@ -393,6 +374,6 @@ describe("o peso de cada ferramenta tem teto", () => {
   it("a soma cabe em TETO_TOTAL", async () => {
     const medidas = await medir();
     const total = [...medidas.values()].reduce((a, b) => a + b, 0);
-    expect(total, tabelaSugerida(medidas)).toBeLessThanOrEqual(TETO_TOTAL);
+    expect(total, tabelaSugerida(medidas)).toBeLessThanOrEqual(TETO_TOTAL + PESO_DO_FORK); // FORK MIA (MIA-400)
   });
 });

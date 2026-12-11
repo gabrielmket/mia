@@ -303,6 +303,20 @@ Duas leituras que o upstream muda sem aviso e desligam função nossa: a lista d
 de e-mail ou o link do raio-X) e os textos-contrato (etiqueta `Formulario_Meta`, chave `MetaEtapa:<uuid>`,
 a marca `demonstracao`), lidos por código nosso. Confira com `git grep -n "Formulario_Meta" -- lib`.
 
+**Os tetos de peso das ferramentas** (MIA-400). `tests/unit/peso-das-ferramentas.test.ts` é do upstream e
+fica com os números dele (a tabela, agora `TETO_DO_UPSTREAM`, e o `TETO_TOTAL`). O que o fork soma mora
+em `tests/unit/peso-das-ferramentas-mia.ts` (`ACRESCIMOS_DO_FORK`): as quatro ferramentas só nossas, as
+descrições que estendemos e o que tiramos de `crm_save_ai_agent_draft` (MIA-115), uma entrada por ferramenta,
+com o motivo. O teste soma os dois. Sobram 4 linhas `FORK MIA (MIA-400)` no arquivo do upstream: o import,
+o nome `TETO_DO_UPSTREAM`, o `const TETO = comOFork(...)` e o `+ PESO_DO_FORK` na soma. Conflito na fusão:
+fique com o lado do upstream e recoloque as 4, **sem refazer conta**. Ferramenta nova do fork, ou descrição
+nossa que mudou de peso: a entrada vai no mapa, nunca no arquivo do upstream.
+
+```bash
+git grep -c "FORK MIA (MIA-400)" -- tests/unit/peso-das-ferramentas.test.ts   # 4
+npx vitest run tests/unit/peso-das-ferramentas.test.ts
+```
+
 ### R10. Worker e cron não leem sem teto
 
 O PostgREST devolve no máximo 1000 linhas por pedido (`supabase/config.toml`, `max_rows`) e não
@@ -1533,11 +1547,13 @@ sequenciador), `vitest.fatias.pesos.json` e `scripts/peso-dos-invariantes.mjs`. 
 `invariants-majors` do `.github/workflows/ci.yml` (`fatia: [1, 2, 3, 4]` e `--shard=${{ matrix.fatia }}/4`).
 
 **Protege.** `fatia-por-peso.test.ts` (todo arquivo roda uma vez, com qualquer número de fatias; a config
-usa o sequenciador; a ordem continua sorteada) e `invariants-majors-em-fatias.test.ts`.
+usa o sequenciador; a ordem continua sorteada), `invariants-majors-em-fatias.test.ts` e, desde a MIA-399,
+`test-db-um-banco-por-trabalhador.test.ts` (cada trabalhador do vitest com o seu Postgres: o container e a
+porta trocam juntos, o script sobe e prepara todos, e a config só liga o paralelo com eles de pé).
 
 **Conferir.**
 1. `git grep -n "sequencer: SequenciadorDosInvariantes" vitest.db.config.ts` (**sem ela o corte volta ao hash, sem teste de banco nenhum reprovar**).
-2. `npx vitest run tests/unit/fatia-por-peso.test.ts tests/unit/invariants-majors-em-fatias.test.ts`.
+2. `npx vitest run tests/unit/fatia-por-peso.test.ts tests/unit/invariants-majors-em-fatias.test.ts tests/unit/test-db-um-banco-por-trabalhador.test.ts`.
 
 **Riscos.** Tabela de pesos velha desequilibra as fatias, mas não deixa arquivo de fora; refazer com o
 script (seção 3 do documento).
@@ -1663,7 +1679,7 @@ o `.d.ts` global).
 | 29 | Aviso da queda do número | `aviso-da-queda.md` | nenhuma | `aviso-da-queda.test.ts`, `mcp-de-implantacao-aviso-da-queda.test.ts`, `health-diz-se-o-numero-de-avisos-esta-conectado.test.ts` |
 | 30 | O observador de risco lê a lista de empresas inteira | `observador-de-risco.md` | nenhuma | `risco-lista-de-empresas-le-todas-as-paginas.test.ts` |
 | 31 | O agendador espalha as rotas no minuto | `agendador-espalhado.md` | nenhuma | `agendador-espalha-as-rotas.test.ts`, `tests/shell/scheduler-entrypoint.test.sh` |
-| 32 | As fatias dos invariantes na CI | `fatias-dos-invariantes.md` | nenhuma | `fatia-por-peso.test.ts`, `invariants-majors-em-fatias.test.ts` |
+| 32 | As fatias dos invariantes na CI | `fatias-dos-invariantes.md` | nenhuma | `fatia-por-peso.test.ts`, `invariants-majors-em-fatias.test.ts`, `test-db-um-banco-por-trabalhador.test.ts` |
 | 33 | A marca padrão desenha a MIA | `marca-padrao.md` | nenhuma | `marca-padrao-e-a-da-mia.test.ts`, `marca-do-produto.test.tsx`, `branding-icone-da-aba.test.ts` |
 | 34 | Aviso no grupo (fronteira com o aviso de caso do upstream) | `aviso-no-grupo.md` | nenhuma | `aviso-no-grupo-as-regras-de-hoje-seguem-iguais.test.ts`, `notify-group.test.ts`, `mcp-de-implantacao-aviso-no-grupo.test.ts` |
 | 35 | A CI do fork: typecheck dos tocados, testes afetados e fluxos desligados | `ci-do-fork.md` | nenhuma | `tests/shell/typecheck-tocados.test.sh`, `tests/shell/testes-afetados.test.sh` |
