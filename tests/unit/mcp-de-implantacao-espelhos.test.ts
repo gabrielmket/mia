@@ -91,7 +91,7 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // Relido na fusão da 1.121: a rota passou a aceitar token `dsk_` (`resolveAuthDual`, `config:read`/`config:write`, papel admin) e o audit leva `actorApiTokenId`. Nenhuma regra de negócio mudou; o espelho entra pela plataforma, com a autorização dele: nada a levar.
   { rota: "app/api/v1/ai/followup-flows/[id]/route.ts", espelho: "lib/implantacao/followup.ts", impressao: "5844c01e388aaf28" },
   // Relido na .84 (upstream 1.86, #3056 e #3048): a publicação confere os modelos de mensagem citados (carregaModelosCitados, modelo inexistente nesta conta é recusado) e devolve os AVISOS do gatilho de silêncio (avisosDoGatilho). O espelho (publicarFollowup) faz as duas coisas e devolve os avisos em `avisos`.
-  { rota: "app/api/v1/ai/followup-flows/[id]/publish/route.ts", espelho: "lib/implantacao/followup.ts", impressao: "c669f202a47bde3d" },
+  { rota: "app/api/v1/ai/followup-flows/[id]/publish/route.ts", espelho: "lib/implantacao/followup.ts", impressao: "ba07cd7b50222c51" },
   // Agente de IA.
   // Relido na .72 (upstream 1.70 #2028 e 1.73 #2296): token dsk_ e o corpo legado passa a criar mcp_agent com v1 rascunho pelo MESMO mcpAgentDraftRecords que o espelho já usa. A trava da IA continua na rota (lib/ai/trava-da-ia-na-rota.ts).
   // Relido na .76 (upstream 1.74 e 1.79): o código do erro de escopo (provedor desligado) e a coluna handoff_legal_enabled na leitura. O espelho já passava a versão inteira à conferência de escopo; a recusa passou a usar mensagemDoEscopo.
@@ -313,7 +313,7 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   { rota: "app/api/v1/campaigns/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "215664245df83b91" },
   // FORK MIA (MIA-547): a edição do rascunho. O espelho (editarRascunho) segue o PATCH SÓ em `draft` (o ritmo de campanha em andamento fica na tela): `editarCampanhaSchema`, a base legal com LIA, a mesma decisão de conteúdo e de velocidade, a versão do conteúdo e o comparar-e-trocar no estado.
   // Relido na fusão da 1.130 (#5386): o GET de campanha "ready" leva `modo_de_teste` (o aviso antes de "Iniciar envio" quando o número está em modo de teste). O PATCH não mudou, e o MCP só monta rascunho e não inicia envio: nada a levar.
-  { rota: "app/api/v1/campaigns/[id]/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "8e5f6e38f176fbb8" },
+  { rota: "app/api/v1/campaigns/[id]/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "95422e4499edfcf6" },
   // FORK MIA (MIA-547): a prévia. O espelho (previa) segue o POST: `previaSchema`, o modelo conferido que não derruba a prévia e `preverAudiencia`; a amostra de nomes fica de fora.
   { rota: "app/api/v1/campaigns/preview/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "68c04ad5782c12cf" },
   // FORK MIA (MIA-547): os textos salvos. O espelho (garantirTextosSalvos) segue o POST (`criarTemplateSchema`, 23505 nome repetido), o PATCH (`editarTemplateSchema`) e o DELETE.

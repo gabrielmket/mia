@@ -1174,7 +1174,7 @@ validam pelo schema do upstream. Fica de fora a tag de contato novo (abaixo).
 
 | novidade do upstream | versão | como o MCP alcança | operação |
 |---|---|---|---|
-| Espera do follow-up pela data de um campo do negócio (`wait.mode: until_lead_date`, ramo `sem_data`, #5407/#5346) | 1.131 | o montador de follow-up valida pelo `flowGraphSchema` do upstream: o modo novo passa sem mudança | `implantar_configuracao` |
+| Espera do follow-up pela data de um campo do negócio (`wait.mode: until_lead_date`, ramo `sem_data`, #5407/#5346) | 1.131 | o montador de follow-up valida pelo `flowGraphSchema` do upstream: o modo novo passa sem mudança. `plataforma_publicar_followup` confere, como a rota, que o campo é de data num funil da empresa (`camposDeData`); leitura dos funis que falha recusa a publicação (`tests/unit/mcp-de-implantacao-followup-espera-por-data.test.ts`) | `implantar_configuracao` |
 | Condição do follow-up pela nota do negócio (`ai_probability`, faixa, #5410) | 1.131 | idem | `implantar_configuracao` |
 | Regra «sem mensagem» em horas, de 12 a 72 (`trigger_config.horas`, #5402) | 1.131 | o montador de automações valida por `createAutomationRuleSchema` do upstream e grava `configuracao_do_gatilho` como veio | `implantar_configuracao` |
 | A IA reconhece atendimento automático do outro lado e silencia (#4590 item 2, #4714) | 1.131 | nada a configurar: regra do `before-send` (convive com a trava de robô, `docs/fork/trava-de-robo.md`) | |

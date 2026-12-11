@@ -327,14 +327,17 @@ describe("modo simples — erro em campo escondido", () => {
   it("mostra o motivo e a porta para o avançado em vez de só travar o Salvar", () => {
     // Sem `provedoresDaInstalacao`, a chave da instalação não serve: erro em
     // `credential_id`, campo que o modo simples não mostra.
-    editar(versaoSimples());
+    // FORK MIA (fusão 1.130 a 1.132): no fork a chave só é cobrada de quem
+    // escolhe IA (a plataforma, `podeEscolherIa`); do cliente, não, porque modelo
+    // e chave são da plataforma. O caso deste teste é o da plataforma.
+    editar(versaoSimples(), { podeEscolherIa: true });
     const aviso = screen.getByTestId("erro-em-campo-avancado");
     fireEvent.click(within(aviso).getByRole("button", { name: /abrir configurações avançadas/i }));
     expect(screen.getByText("Freios de segurança")).toBeInTheDocument();
   });
 
   it("o desvio para consertar o campo NÃO vira preferência do navegador", () => {
-    editar(versaoSimples());
+    editar(versaoSimples(), { podeEscolherIa: true }); // FORK MIA: ver o teste acima
     const aviso = screen.getByTestId("erro-em-campo-avancado");
     fireEvent.click(within(aviso).getByRole("button", { name: /abrir configurações avançadas/i }));
     expect(window.localStorage.getItem(PREFERENCIA)).toBeNull();
