@@ -345,7 +345,7 @@ Tudo mora em `lib/mcp-plataforma/importacao/`, um arquivo por assunto.
 
 | Arquivo | O que mudou |
 |---|---|
-| `app/api/v1/leads/_handler.ts` | `createLeadHandler` aceita `importacao_silenciosa` (interno): leva a história de origem para o insert e não emite `lead.created`. A regra mora em `lib/crm/leads-mia/importar.ts` (MIA-404); no handler ficam só as chamadas |
+| `app/api/v1/leads/_handler.ts` | `createLeadHandler` aceita `importacao_silenciosa` (interno): leva a história de origem para o insert, não emite `lead.created` e não consulta a origem do atendimento, que só iria nesse evento (MIA-509). A regra mora em `lib/crm/leads-mia/importar.ts` (MIA-404); no handler ficam só as chamadas |
 | `lib/audit/actions.ts` | A ação `plataforma.importacao` |
 | `lib/mcp-plataforma/servidor.ts` | Os argumentos passam por `argumentosParaAuditoria` antes da trilha |
 
@@ -406,6 +406,20 @@ rotas e reprova se o upstream mudar um deles.
 O download por endereço usa as duas guardas dos webhooks de saída
 (`assertSafeOutboundUrl` e `assertDestinoResolvidoSeguro`), só aceita `https`, e passa
 cada redirecionamento pelas mesmas guardas.
+
+### Idas ao banco na importação de negócios
+
+`plataforma_importar_negocios` lê de uma vez, no começo de cada chamada, o contato e o
+negócio do lote inteiro: uma leitura por tipo (telefones, números extras, e-mails, ids de
+origem) em vez de duas buscas por item, e a moeda do cliente uma vez por chamada (MIA-505,
+`BaseDoLote` em `lib/mcp-plataforma/importacao/negocios.ts`). Ela devolve a pergunta à
+busca por item quando a resposta dependeria do banco: o negócio que se repete no mesmo
+lote, o número que só existe como extra de uma ficha, mais candidatos do que a busca por
+item lê, o e-mail de duas fichas com o mesmo carimbo de criação e a leitura que falha. O
+negócio novo também não consulta a origem do atendimento (MIA-509): ela só iria no
+`lead.created`, que a importação não emite. A régua da equivalência é
+`tests/unit/mcp-de-migracao-negocios-lote.test.ts`; a das idas por item, no Postgres, é
+`tests/invariants/mcp-de-migracao-em-volume.test.ts`.
 
 ### Lacunas conhecidas
 
