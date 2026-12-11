@@ -36,11 +36,13 @@ const CAMPANHA: CampanhaEmCurso = {
 type Operacao =
   | "ler_extrato"
   | "debitar"
+  | "conferir_debito"
   | "ler_proximo"
   | "contar"
   | "reservar"
   | "completar"
-  | "marcar_falhou";
+  | "marcar_falhou"
+  | "anular_preco";
 
 interface Passos {
   tabela: string;
@@ -52,10 +54,14 @@ interface Passos {
 }
 
 function classificar(p: Passos): Operacao {
-  if (p.tabela === "tenant_wallet_ledger") return p.insert ? "debitar" : "ler_extrato";
+  if (p.tabela === "tenant_wallet_ledger") {
+    if (p.insert) return "debitar";
+    return "ref_id" in p.eqs ? "conferir_debito" : "ler_extrato";
+  }
   if (p.update) {
     if ("external_id" in p.update) return "completar";
     if (p.update.status === "falhou") return "marcar_falhou";
+    if ("preco_cents" in p.update) return "anular_preco";
     return "reservar";
   }
   return p.head ? "contar" : "ler_proximo";
@@ -70,6 +76,8 @@ function bancoQueFalha(
   fila: Linha[],
   opcoes: {
     falhar?: (op: Operacao, p: Passos) => boolean;
+    /** Grava de verdade e devolve erro mesmo assim (a resposta que se perde). */
+    gravarEFalhar?: (op: Operacao, p: Passos) => boolean;
     antes?: (op: Operacao, p: Passos, tabelas: Record<string, Linha[]>) => void;
   } = {},
 ) {
@@ -97,6 +105,14 @@ function bancoQueFalha(
             : async () => r;
         }
         const f = real[nome] as (...a: unknown[]) => unknown;
+        if (opcoes.gravarEFalhar?.(op, passos)) {
+          const r = { data: null, error: { message: `resposta perdida: ${op}` }, count: null };
+          const gravado =
+            nome === "then" ? new Promise((ok) => f.call(real, ok)) : (f.call(real) as Promise<unknown>);
+          return nome === "then"
+            ? (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => gravado.then(() => r).then(res, rej)
+            : async () => gravado.then(() => r);
+        }
         return f.bind(real);
       };
 
@@ -302,6 +318,82 @@ describe("nenhuma leitura que falha conclui, pausa ou reenvia", () => {
     expect(logger.error).toHaveBeenCalledWith(
       "[broadcast] não consegui marcar a recusa da Meta",
       expect.objectContaining({ broadcast_id: CAMPANHA.id, recipient_id: "destinatario-0" }),
+    );
+  });
+});
+
+describe("o débito que falha para a rodada (D24)", () => {
+  it("o débito falha: 3 na fila, 1 envio, a linha não cobrada, parou null e restam 2", async () => {
+    const { cliente, banco } = bancoQueFalha(naFila(3), { falhar: (op) => op === "debitar" });
+    const enviar = enviarQueConta();
+
+    const r = await rodarCampanha(cliente, CAMPANHA, { enviar, qualidade: async () => "GREEN" }, 50);
+
+    expect(enviar, "o motor seguiu mandando sem cobrar: a plataforma paga a Meta e o cliente não paga").toHaveBeenCalledTimes(1);
+    expect(r).toEqual({ enviadas: 1, falhas: 0, cobradoCents: 0, parou: null, restam: 2 });
+    const [primeira, ...resto] = banco.tabelas.broadcast_recipients!;
+    expect(primeira!.status, "a mensagem saiu: a linha continua enviada").toBe("enviada");
+    expect(primeira!.external_id).toBe("wamid.teste");
+    expect(primeira!.preco_cents ?? null, "o preço do 'completa' dizia 'cobrada' sem débito").toBeNull();
+    expect(resto.map((l) => l.status)).toEqual(["pendente", "pendente"]);
+    expect(debitos(banco)).toHaveLength(0);
+    expect(logger.error).toHaveBeenCalledWith(
+      "[broadcast] o débito falhou: a rodada para",
+      expect.objectContaining({ broadcast_id: CAMPANHA.id, recipient_id: "destinatario-0" }),
+    );
+  });
+
+  it("o débito falha e a anulação do preço também: a rodada para do mesmo jeito, e o caso vai ao log", async () => {
+    const { cliente, banco } = bancoQueFalha(naFila(2), {
+      falhar: (op) => op === "debitar" || op === "anular_preco",
+    });
+    const enviar = enviarQueConta();
+
+    const r = await rodarCampanha(cliente, CAMPANHA, { enviar, qualidade: async () => "GREEN" }, 50);
+
+    expect(enviar).toHaveBeenCalledTimes(1);
+    expect(r).toMatchObject({ enviadas: 1, parou: null, restam: 1 });
+    expect(banco.tabelas.broadcast_recipients![0]!.preco_cents).toBe(20);
+    expect(logger.error).toHaveBeenCalledWith(
+      "[broadcast] o débito falhou e não consegui anular o preço da linha",
+      expect.objectContaining({ recipient_id: "destinatario-0" }),
+    );
+  });
+
+  it("o débito grava, mas a resposta volta com erro: a carteira manda, a linha fica cobrada e a rodada segue", async () => {
+    const { cliente, banco } = bancoQueFalha(naFila(3), {
+      gravarEFalhar: (op) => op === "debitar",
+    });
+    const enviar = enviarQueConta();
+
+    const r = await rodarCampanha(cliente, CAMPANHA, { enviar, qualidade: async () => "GREEN" }, 50);
+
+    expect(enviar, "o erro da resposta parou a rodada com o débito na carteira").toHaveBeenCalledTimes(3);
+    expect(r).toEqual({ enviadas: 3, falhas: 0, cobradoCents: 60, parou: null, restam: 0 });
+    expect(debitos(banco)).toHaveLength(3);
+    for (const l of banco.tabelas.broadcast_recipients!) {
+      expect(l.preco_cents, "a linha ficou 'não cobrada' com o débito na carteira").toBe(20);
+    }
+    expect(logger.warn).toHaveBeenCalledWith(
+      "[broadcast] o débito voltou com erro, mas está na carteira: conta como cobrada",
+      expect.objectContaining({ recipient_id: "destinatario-0" }),
+    );
+  });
+
+  it("o débito falha e a conferência na carteira também: anula o preço e para, e as duas falhas vão ao log", async () => {
+    const { cliente, banco } = bancoQueFalha(naFila(2), {
+      falhar: (op) => op === "debitar" || op === "conferir_debito",
+    });
+    const enviar = enviarQueConta();
+
+    const r = await rodarCampanha(cliente, CAMPANHA, { enviar, qualidade: async () => "GREEN" }, 50);
+
+    expect(enviar).toHaveBeenCalledTimes(1);
+    expect(r).toEqual({ enviadas: 1, falhas: 0, cobradoCents: 0, parou: null, restam: 1 });
+    expect(banco.tabelas.broadcast_recipients![0]!.preco_cents ?? null).toBeNull();
+    expect(logger.error).toHaveBeenCalledWith(
+      "[broadcast] débito falhou",
+      expect.objectContaining({ recipient_id: "destinatario-0", erro_ao_conferir: "falha simulada: conferir_debito" }),
     );
   });
 });

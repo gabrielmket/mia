@@ -29,12 +29,15 @@ const h = vi.hoisted(() => ({
   banco: null as unknown,
   credenciais: vi.fn(),
   rodarCampanha: vi.fn(),
+  refazerEstornosPendentes: vi.fn(),
+  semCampanha: false,
 }));
 
 vi.mock("@/lib/auth/cron-auth", () => ({ autorizaCron: () => h.autorizado }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => h.banco }));
 vi.mock("@/lib/channels/meta/credenciais-da-org", () => ({ credenciaisDaOrg: h.credenciais }));
 vi.mock("@/lib/broadcast/motor", () => ({ rodarCampanha: h.rodarCampanha }));
+vi.mock("@/lib/broadcast/estorno-pendente", () => ({ refazerEstornosPendentes: h.refazerEstornosPendentes }));
 vi.mock("@/lib/planos-mia/modulos", () => ({
   moduloSaiuPeloPlano: vi.fn(async () => false),
   MOTIVO_MODULO_FORA_DO_PLANO: "modulo_nao_contratado",
@@ -47,6 +50,7 @@ let b: ReturnType<typeof bancoLivre>;
 
 function responder(c: CadeiaLivre) {
   if (c.tabela === "broadcasts" && operacaoLivre(c) === "select") {
+    if (h.semCampanha) return { data: [] };
     return {
       data: [
         {
@@ -84,6 +88,10 @@ beforeEach(() => {
   h.banco = b.cliente;
   h.credenciais.mockReset().mockResolvedValue(CREDS);
   h.rodarCampanha.mockReset();
+  h.semCampanha = false;
+  h.refazerEstornosPendentes
+    .mockReset()
+    .mockResolvedValue({ examinadas: 0, estornadas: 0, sem_debito: 0, falhas: 0 });
 });
 
 describe("a rota do broadcast-worker", () => {
@@ -143,5 +151,49 @@ describe("a rota do broadcast-worker", () => {
     expect(corpo.error.code).toBe("db_error");
     expect(escritasNaCampanha(), "pausar com sem_canal pararia o disparo até alguém retomar na tela").toEqual([]);
     expect(h.rodarCampanha).not.toHaveBeenCalled();
+  });
+});
+
+describe("a varredura dos estornos pendentes na rota (D24)", () => {
+  it("roda também quando não há campanha (nada_na_fila)", async () => {
+    h.semCampanha = true;
+    h.refazerEstornosPendentes.mockResolvedValueOnce({ examinadas: 2, estornadas: 1, sem_debito: 1, falhas: 0 });
+
+    const resp = await chamar();
+
+    expect(resp.status).toBe(200);
+    const corpo = (await resp.json()) as { data: Record<string, unknown> };
+    expect(corpo.data, "a varredura mudou a resposta da rota").toEqual({ rodou: false, motivo: "nada_na_fila" });
+    expect(h.refazerEstornosPendentes).toHaveBeenCalledTimes(1);
+    expect(h.refazerEstornosPendentes).toHaveBeenCalledWith(b.cliente);
+    expect(h.rodarCampanha).not.toHaveBeenCalled();
+  });
+
+  it("⭐ a varredura que lança não muda a resposta (200 nada_na_fila)", async () => {
+    h.semCampanha = true;
+    h.refazerEstornosPendentes.mockRejectedValueOnce(new Error("não consegui ler os estornos pendentes do disparo: caiu"));
+
+    const resp = await chamar();
+
+    expect(resp.status).toBe(200);
+    const corpo = (await resp.json()) as { data: Record<string, unknown> };
+    expect(corpo.data).toEqual({ rodou: false, motivo: "nada_na_fila" });
+  });
+
+  it("⭐ a varredura que lança não impede a rodada quando há campanha", async () => {
+    h.refazerEstornosPendentes.mockRejectedValueOnce(new Error("não consegui ler os estornos pendentes do disparo: caiu"));
+    rodada({ enviadas: 3, cobradoCents: 36, restam: 0 });
+
+    const resp = await chamar();
+
+    expect(resp.status).toBe(200);
+    expect(h.rodarCampanha).toHaveBeenCalledTimes(1);
+    expect(escritasNaCampanha().at(-1)).toMatchObject({ status: "concluida" });
+  });
+
+  it("sem o segredo do cron, a varredura não roda", async () => {
+    h.autorizado = false;
+    await chamar();
+    expect(h.refazerEstornosPendentes).not.toHaveBeenCalled();
   });
 });

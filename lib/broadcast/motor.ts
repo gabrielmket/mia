@@ -13,7 +13,8 @@ import { logger } from "@/lib/logger";
  *      estiver `pendente` (o `update` filtra pelo estado e devolve a linha)
  *   2. ENVIA (a Meta aceita e devolve um id)
  *   3. COMPLETA a linha com o id da Meta e o preço
- *   4. DEBITA a carteira, apontando para essa linha
+ *   4. DEBITA a carteira, apontando para essa linha. Se falhar, a linha volta
+ *      a "não cobrada" (`preco_cents` nulo) e a rodada para
  *
  * O porquê da reserva: a pessoa recebe a mensagem NO MÁXIMO uma vez. Antes, o
  * laço lia o próximo `pendente`, enviava e só depois marcava. Se a marca
@@ -123,8 +124,38 @@ async function saldoAtual(db: SupabaseClient, organizationId: string): Promise<S
 }
 
 /**
+ * O débito de UMA mensagem do disparo, lido na carteira pelo `ref_id`.
+ *
+ * Quem responde "foi cobrada?" é a carteira, não a linha nem a resposta do
+ * `insert` (D23). Uma consulta só para as duas perguntas: o motor, quando o
+ * débito volta com erro, e o `estornarSeCobrada`, antes de devolver.
+ */
+export async function lerDebitoDaMensagem(
+  db: SupabaseClient,
+  input: { organizationId: string; recipientId: string },
+): Promise<{ data: { id: string; amount_cents: number } | null; error: { message: string } | null }> {
+  const { data, error } = await db
+    .from("tenant_wallet_ledger")
+    .select("id, amount_cents")
+    .eq("organization_id", input.organizationId)
+    .eq("ref_kind", "broadcast_message")
+    .eq("ref_id", input.recipientId)
+    .eq("tipo", "debito")
+    .maybeSingle();
+  return {
+    data: (data as { id: string; amount_cents: number } | null) ?? null,
+    error: error ? { message: error.message } : null,
+  };
+}
+
+/**
  * Cobra UMA mensagem. Devolve `true` quando o débito ficou de pé (inclusive
  * quando já estava, pela retentativa).
+ *
+ * O `insert` que volta com erro não prova que o débito não gravou (a resposta
+ * pode se perder depois da escrita). Antes de dizer `false`, confere na
+ * carteira: se o débito está lá, a mensagem foi cobrada. Só é `false` quando a
+ * carteira diz que não tem, ou quando nem a conferência funcionou.
  */
 async function cobrar(
   db: SupabaseClient,
@@ -145,9 +176,21 @@ async function cobrar(
   if (!error) return true;
   if ((error as { code?: string }).code === JA_COBRADA) return true;
 
+  const { data: debito, error: erroAoConferir } = await lerDebitoDaMensagem(db, input);
+  if (debito) {
+    logger.warn("[broadcast] o débito voltou com erro, mas está na carteira: conta como cobrada", {
+      recipient_id: input.recipientId,
+      error: error.message,
+    });
+    return true;
+  }
+
   logger.error("[broadcast] débito falhou", {
     recipient_id: input.recipientId,
     error: error.message,
+    // Duas falhas seguidas (o débito e a conferência): se o débito gravou, a
+    // linha fica "não cobrada" com o débito na carteira. Dívida anotada.
+    erro_ao_conferir: erroAoConferir?.message ?? null,
   });
   return false;
 }
@@ -309,7 +352,40 @@ export async function rodarCampanha(
         precoCents: preco ?? 0,
         nome: `Disparo: ${campanha.template_name}`,
       });
-      if (ok && preco && preco > 0) {
+      if (!ok) {
+        /**
+         * O débito que falha PARA a rodada, e a linha passa a dizer a verdade.
+         *
+         * Chega aqui só quando a carteira não tem o débito (o `cobrar` confere
+         * antes de dizer `false`) ou quando nem a conferência funcionou.
+         *
+         * A mensagem saiu (a Meta aceitou), então conta como enviada. Mas se a
+         * escrita na carteira está falhando, seguir mandaria as outras 49 da
+         * rodada sem cobrança: a plataforma paga a Meta e o cliente não paga.
+         * E o preço gravado no "completa" diria "cobrada" a quem lê a linha;
+         * nulo é "não cobrada", que é o que ela é. Sai com `parou: null`: a
+         * rota não pausa, quem resta continua `pendente`, e o cron volta em um
+         * minuto (D24).
+         */
+        const { error: erroAoAnular } = await db
+          .from("broadcast_recipients")
+          .update({ preco_cents: null, atualizado_em: new Date().toISOString() })
+          .eq("id", alvo.id);
+        if (erroAoAnular) {
+          logger.error("[broadcast] o débito falhou e não consegui anular o preço da linha", {
+            broadcast_id: campanha.id,
+            recipient_id: alvo.id,
+            error: erroAoAnular.message,
+          });
+        }
+        enviadas += 1;
+        logger.error("[broadcast] o débito falhou: a rodada para", {
+          broadcast_id: campanha.id,
+          recipient_id: alvo.id,
+        });
+        break;
+      }
+      if (preco && preco > 0) {
         cobradoCents += preco;
         saldoCents -= preco;
       }
