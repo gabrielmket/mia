@@ -1166,6 +1166,49 @@ cadastro. O teto de respostas da IA por conversa (#4590) era variável de ambien
 (`TETO_DE_RESPOSTAS_POR_CONVERSA`); desde a 1.119 é também por empresa, e desde a MIA-602 a
 implantação o grava com `plataforma_configurar_respostas_da_ia`.
 
+### O que chegou do upstream 1.128 e 1.129 (fusão de 28/11, MIA-391)
+
+A fusão entra sem ferramenta nova. Uma gravação espelhada mudou de regra: as regras de conversão
+do Google por etapa (`lib/conversoes/gravar-regras-google.ts`, usada pela tela e por
+`plataforma_garantir_conversoes_do_google` e `plataforma_ligar_conversoes`) passaram a ter uma regra
+por conta de destino (#5286, migration 9509, chave etapa + `google_customer_id`). O MCP continua
+mexendo só na regra da conta PADRÃO de cada etapa (destino nulo) e leva as de destino explícito
+inteiras na lista, para a gravação não desligá-las. O `dispatch_mode` de
+`crm_send_whatsapp_message`, o `channel_session_id` no envio por telefone e as pré-condições de
+`crm_close_conversation` são do MCP da EMPRESA e vêm prontos do upstream.
+
+| novidade do upstream | versão | como o MCP alcança | operação |
+|---|---|---|---|
+| Meta de vendas por funil | 1.128 | nada a configurar na implantação: meta é do dia a dia do gestor | |
+| Busca por palavra em Follow-ups e Funis; até 4 etiquetas na lista do Inbox | 1.128, 1.129 | nada a configurar: tela | |
+| Poda diária das chaves de idempotência (9506) | 1.128 | nada a configurar: rotina `data-retention` | |
+| Teto do visitante anônimo na passagem para humano (9505) | 1.128 | nada a configurar: regra do turno | |
+| "Atribuir dono" leva a conversa sem dono da passagem (#5328) | 1.129 | nada a configurar: regra de automação que já existe | |
+| Webhook de saída com o bloco `attribution` | 1.129 | nada a configurar: o webhook leva sozinho | |
+| Aviso de IA sem saldo (#5312) | 1.128 | nada a configurar: aviso na tela | |
+| Módulos conectados: áreas de tarefas e financeiro (9508) | 1.128 | nada a configurar: vocabulário, sem tela | |
+
+Falta no MCP (cada item com o motivo):
+
+- **a agenda do Outlook do upstream** (#1754, 9511, `/admin/microsoft`, `platform_microsoft_oauth`):
+  é o app da Microsoft da instalação, credencial, e fica fora do MCP pela regra da seção 3. A NOSSA
+  agenda do Outlook (`/admin/microsoft-365`) segue como estava; as duas convivem
+  (`docs/fork/agenda-microsoft.md`, seção 10). A implantação de um cliente não cadastra a dele;
+- **as mensagens institucionais** (`dispatch_mode: institutional`, escopo `messages:institutional`,
+  #5284 e #5362): só um token com o escopo novo envia. O MCP de plataforma não cria token de API de
+  empresa com esse escopo e não deve: é acesso. Quando a implantação passar a entregar integração
+  que manda aviso operacional, o escopo entra no roteiro de criação do token, à mão;
+- **o destino Google por regra** (9509, `google_customer_id` e `google_login_customer_id` por
+  regra): `plataforma_garantir_conversoes_do_google` grava só a regra da conta padrão. Campo novo numa
+  ferramenta que já existe (o destino de cada regra), para a próxima tarefa do MCP;
+- **o setor de entrada por número** (9513, fila de entrada do canal, só com o módulo Setores): a
+  implantação que usa Setores escolheria a fila de cada número. Hoje o MCP não configura Setores;
+  entra junto quando Setores entrar;
+- **a opção de não pausar a IA antes da primeira resposta** (#5198, prospecção, desligada por
+  padrão): configuração da prospecção, que o MCP ainda não monta;
+- **quem conduz a consulta** (#5341, tela e API de agendamentos): registro de cada consulta, não
+  configuração da implantação; entra no MCP da empresa se o agente passar a escolher.
+
 ### O que chegou do upstream 1.127 (fusão de 27/11, MIA-339)
 
 A fusão entra sem ferramenta nova e sem campo novo no MCP de plataforma. Uma rota espelhada mudou:

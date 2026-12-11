@@ -4,7 +4,7 @@
  * O upstream v1.84 passou o cron da agenda do Google para 1 minuto e deu recuo
  * de 15 minutos à leitura do catálogo que falha (`catalog_retry_at`, 0668), com
  * a prova em `agenda-google-cota-por-hora.test.ts`. O cron do Outlook
- * (`agenda-microsoft-sync`) já rodava a cada minuto e tinha o mesmo buraco: só o
+ * (`agenda-outlook-mia-sync`) já rodava a cada minuto e tinha o mesmo buraco: só o
  * sucesso marca o catálogo como conferido, então a conta com defeito era tentada
  * a cada tick, e cinco contas assim tomavam as cinco vagas de catálogo de toda
  * rodada.
@@ -15,8 +15,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-import { GET } from "@/app/api/v1/cron/agenda-microsoft-sync/route";
-import { atualizarCatalogoMicrosoft } from "@/lib/agenda/microsoft/calendar-executor";
+import { GET } from "@/app/api/v1/cron/agenda-outlook-mia-sync/route";
+import { atualizarCatalogoMicrosoft } from "@/lib/agenda-mia/microsoft/calendar-executor";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 vi.mock("@/lib/env", () => ({ env: { INTERNAL_CRON_SECRET: "cron" } }));
@@ -24,11 +24,11 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/agenda/google/membros", () => ({
   apenasDeMembrosAtivos: vi.fn(async (_db, rows) => rows),
 }));
-vi.mock("@/lib/agenda/microsoft/calendar-executor", () => ({
+vi.mock("@/lib/agenda-mia/microsoft/calendar-executor", () => ({
   atualizarCatalogoMicrosoft: vi.fn(),
   lerCalendarioMicrosoft: vi.fn(async () => "complete"),
 }));
-vi.mock("@/lib/agenda/microsoft/sync-executor", () => ({
+vi.mock("@/lib/agenda-mia/microsoft/sync-executor", () => ({
   compromissoDoEventoMicrosoft: vi.fn(async () => null),
   reconciliarCompromissoMicrosoft: vi.fn(),
 }));

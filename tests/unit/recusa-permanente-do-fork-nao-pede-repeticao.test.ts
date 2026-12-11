@@ -112,7 +112,7 @@ describe("os chamadores leem o código novo E o antigo", () => {
   // O banco e a imagem não sobem no mesmo instante: a imagem nova pode falar
   // com um banco ainda sem a 9043 (40001) e vice-versa.
   const CHAMADORES = [
-    "app/api/v1/agenda/microsoft/calendarios/route.ts",
+    "app/api/v1/agenda-mia/microsoft/calendarios/route.ts",
     "app/api/v1/agenda/agendamentos/[id]/microsoft/resolver/route.ts",
     "lib/obrigacoes/operacoes.ts",
   ];

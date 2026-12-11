@@ -17,7 +17,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 
-import { receberNotificacoes } from "@/lib/agenda/microsoft/notificacoes";
+import { receberNotificacoes } from "@/lib/agenda-mia/microsoft/notificacoes";
 import { comIdDaRequisicao } from "@/lib/api/wrappers";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";

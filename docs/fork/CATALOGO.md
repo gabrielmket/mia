@@ -519,8 +519,14 @@ invariantes precisam do Postgres de teste (`-c vitest.db.config.ts`).
 **O que faz.** A pessoa conecta o Outlook, a MIA lê o que está ocupado (a IA marca sem
 conflito), publica o compromisso no Outlook e cria a reunião no Teams. **Migrations** 9011 (conexão e
 ocupação), 9014 (publicação), 9015 (Teams), 9016 (demonstração sem Outlook), 9044. **Mora em**
-`lib/agenda/microsoft/`, `lib/agenda-mia/`, `components/agenda/microsoft/`, rotas
-`app/api/v1/agenda/microsoft/`.
+`lib/agenda-mia/microsoft/` e `lib/agenda-mia/`, `components/agenda/microsoft/`, rotas
+`app/api/v1/agenda-mia/microsoft/` (e `app/api/v1/agenda/microsoft/notificacoes`, onde as assinaturas
+da Graph apontam), rotinas `agenda-outlook-mia-*`, tela `/admin/microsoft-365`.
+
+**Desde a v1.129 o upstream tem a agenda do Outlook DELE** (#1754, 9511, só a ocupação), em
+`lib/agenda/microsoft/`, `app/api/v1/agenda/microsoft/{connect,callback,calendarios,desconectar}`, cron
+`agenda-microsoft-sync` e `/admin/microsoft`. As duas convivem (seção 9 do documento): a dele só
+aparece com o app dela cadastrado na instalação, e não publica nada.
 
 **Pontos de encaixe no upstream** (a lista fechada está na seção 3.4 do documento):
 `lib/agenda/consulta.ts` e `lib/agenda/ocupacao-externa.ts` (somam a ocupação da Microsoft; se o
@@ -531,13 +537,14 @@ upstream reescrever, a IA volta a marcar em cima do Outlook), `app/app/agenda/pa
 `lib/agenda/texto-do-compromisso.ts`, `lib/mcp/tools/agendamento.ts`,
 `lib/agent-engine/agent/compromissos-do-contato.ts`.
 
-**Protege.** `tests/unit/agenda-microsoft.test.ts` (e as irmãs `agenda-microsoft-*.test.ts`), `agenda-do-atendente-ve-a-ocupacao-do-dono.test.ts`, `agenda-nenhuma-tabela-sem-rls.test.ts`, `agenda-lgpd-alcanca.test.ts`; invariante `tests/invariants/agenda-nasce-com-o-que-marcar.test.ts`.
+**Protege.** `tests/invariants/agenda-microsoft-mia.test.ts` (e as irmãs `agenda-microsoft-*.test.ts`; a `agenda-microsoft-leitura.test.ts` e a `tests/invariants/agenda-microsoft.test.ts` são do upstream), `agenda-do-atendente-ve-a-ocupacao-do-dono.test.ts`, `agenda-nenhuma-tabela-sem-rls.test.ts`, `agenda-lgpd-alcanca.test.ts`; invariante `tests/invariants/agenda-nasce-com-o-que-marcar.test.ts`.
 
 **Conferir depois da fusão.**
 1. `git grep -n "FORK MIA" -- lib/agenda/consulta.ts lib/agenda/ocupacao-externa.ts app/api/v1/agenda/tipos/route.ts` (os encaixes 1, 2 e 5 vivos).
 2. `git grep -n "agenda-mia/ocupacao" -- lib/agenda` (a chamada que soma a Outlook à ocupação).
-3. `npx vitest run tests/unit/agenda-microsoft.test.ts tests/unit/agenda-do-atendente-ve-a-ocupacao-do-dono.test.ts`.
-4. Na demonstração, a conta Microsoft só existe desconectada (R1): `git grep -n "travaDaDemonstracao" -- app/api/v1/agenda/microsoft/connect/route.ts`.
+3. `npx vitest run tests/unit/agenda-microsoft-traducoes.test.ts tests/unit/agenda-microsoft-catalogo-recua.test.ts tests/unit/agenda-do-atendente-ve-a-ocupacao-do-dono.test.ts`.
+4. Na demonstração, a conta Microsoft só existe desconectada (R1): `git grep -n "travaDaDemonstracao" -- app/api/v1/agenda-mia/microsoft/connect/route.ts`.
+5. Nada nosso voltou para a pasta dele: `git ls-files lib/agenda/microsoft app/api/v1/agenda/microsoft` lista só os arquivos do upstream e o nosso `notificacoes`.
 
 **Riscos.** Falta o teste com conta real do Azure (seção 8 do documento). Com destino no Outlook, a
 reserva do Google grava "Escolha uma agenda de destino" em `google_sync_error` a cada 15 min
@@ -1600,7 +1607,7 @@ o `.d.ts` global).
 
 | # | função | documento | migrations | testes principais |
 |---|---|---|---|---|
-| 1 | Agenda Microsoft 365 | `agenda-microsoft.md` | 9011, 9014, 9015, 9016, 9044 | `agenda-microsoft.test.ts`, `agenda-do-atendente-ve-a-ocupacao-do-dono.test.ts` |
+| 1 | Agenda Microsoft 365 | `agenda-microsoft.md` | 9011, 9014, 9015, 9016, 9044 | `agenda-microsoft-mia.test.ts`, `agenda-do-atendente-ve-a-ocupacao-do-dono.test.ts` |
 | 2 | Área de cobrança | `area-de-cobranca.md` | 9125, 9126 | `area-de-cobranca-servico.test.ts`, `bootstrap-reaplica-no-deadlock.test.ts`, `bootstrap-confere-regras.test.ts` |
 | 3 | Assistente da MIA | `assistente.md` | 9050-9052, 9080-9082, 9090, 9091, 9100, 9101 | `assistente-faz-com-aprovacao.test.ts`, `assistente-ajuda-cobre-todas-as-telas.test.ts` |
 | 4 | Broadcast unificado | `broadcast-unificado.md` | nenhuma | `broadcast-unificado.test.ts`, `navegacao-completude.test.ts` |

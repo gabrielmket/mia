@@ -147,7 +147,17 @@ const CONHECIDAS: readonly Conhecida[] = [
     motivo: "Os negócios ligados a UM compromisso.",
   },
   {
-    arquivo: "lib/agenda/microsoft/notificacoes.ts",
+    // FORK MIA (MIA-391): a agenda do Outlook do upstream (v1.128, #1754), no caminho dele.
+    arquivo: "lib/agenda/microsoft/sync.ts",
+    tabela: "calendar_connection_calendars",
+    quantas: 3,
+    classe: "teto natural",
+    motivo: "As agendas de UMA conexão do Outlook (`connection_id`): o catálogo de uma conta.",
+  },
+  {
+    // FORK MIA (MIA-391): a nossa agenda do Outlook mudou para `lib/agenda-mia/microsoft/`
+    // (modo conviver com a do upstream, que ficou em `lib/agenda/microsoft/`).
+    arquivo: "lib/agenda-mia/microsoft/notificacoes.ts",
     tabela: "mia_agenda_microsoft_calendarios",
     quantas: 2,
     classe: "teto natural",
@@ -613,8 +623,12 @@ function leiturasSemTeto(texto: string, arquivo: string): LeituraSemTeto[] {
  * FORK MIA (MIA-389) — e mais cinco, por arquivo e não por pasta: a varredura,
  * a leitura e a gravação dos lotes da coexistência, a rodada do histórico de
  * conversas e o aviso de falha dos leads da Meta.
+ *
+ * FORK MIA (MIA-391) — a pasta `lib/agenda/microsoft/` agora é a agenda do
+ * Outlook do upstream (só lê o ocupado); a nossa foi para `lib/agenda-mia/microsoft/`.
+ * As duas ficam no escopo.
  */
-const PASTAS_DE_SINCRONIZACAO = ["lib/agenda/google/", "lib/agenda/microsoft/"];
+const PASTAS_DE_SINCRONIZACAO = ["lib/agenda/google/", "lib/agenda/microsoft/", "lib/agenda-mia/microsoft/"];
 const ARQUIVOS_DE_SINCRONIZACAO = new Set([
   "lib/channels/aviso-do-agendador.ts",
   "lib/channels/historico/quedas.ts",
@@ -674,7 +688,9 @@ describe("worker e cron não leem sem teto (MIA-340)", () => {
     expect(relativos).toContain(`${CRON}/risk-watcher/route.ts`);
     // MIA-385: e as sincronizações fora de worker e cron.
     expect(relativos).toContain("lib/agenda/google/membros.ts");
-    expect(relativos).toContain("lib/agenda/microsoft/notificacoes.ts");
+    expect(relativos).toContain("lib/agenda-mia/microsoft/notificacoes.ts");
+    // MIA-391: e a agenda do Outlook do upstream, no caminho dele.
+    expect(relativos).toContain("lib/agenda/microsoft/sync.ts");
     for (const arquivo of ARQUIVOS_DE_SINCRONIZACAO) expect(relativos).toContain(arquivo);
     // MIA-394: e os públicos de campanha.
     for (const arquivo of ARQUIVOS_DE_PUBLICO) expect(relativos).toContain(arquivo);
@@ -976,7 +992,9 @@ const RPC_CONHECIDAS: readonly RpcConhecida[] = [
       "O `googleRpc` e o `rpcDoServico` por cima dele alcançam 20 funções da agenda do Google e dos serviços, e todas devolvem UM valor: `jsonb` (o compromisso, o calendário, o catálogo e as fontes a atualizar num `jsonb` só), `boolean` ou `void`.",
   },
   {
-    arquivo: "lib/agenda/microsoft/calendar-executor.ts",
+    // FORK MIA (MIA-391): a nossa agenda do Outlook mudou para `lib/agenda-mia/microsoft/`;
+    // `lib/agenda/microsoft/` ficou com a do upstream (entrada logo abaixo).
+    arquivo: "lib/agenda-mia/microsoft/calendar-executor.ts",
     funcao: "nome",
     quantas: 1,
     classe: "escalar",
@@ -990,6 +1008,15 @@ const RPC_CONHECIDAS: readonly RpcConhecida[] = [
         prova: "limit greatest(1, least(coalesce(p_limite, 50), 200))",
       },
     },
+  },
+  {
+    // FORK MIA (MIA-391): a agenda do Outlook do upstream (#1754, fatia 1, migration 9511).
+    arquivo: "lib/agenda/microsoft/sync.ts",
+    funcao: "fn_microsoft_calendar_save",
+    quantas: 1,
+    classe: "escalar",
+    motivo:
+      "Troca o espelho de ocupação de UMA agenda numa transação e devolve quantas linhas gravou (`returns integer`).",
   },
   {
     arquivo: "lib/cadencias/worker.ts",
@@ -1427,7 +1454,7 @@ describe("a função do banco (rpc) em worker e cron também tem teto (MIA-422)"
     // `rpcDoServico` recebe (com o ternário), e o `rpcMicrosoft` alcança o cron.
     const google = RPCS.find((r) => r.arquivo === "lib/agenda/google/sync-store.ts" && r.funcao === "name");
     expect(google?.possiveis).toEqual(expect.arrayContaining(["fn_google_calendar", "fn_appointment_change", "fn_calendar_service_book_group", "fn_calendar_service_book"]));
-    const microsoft = RPCS.find((r) => r.arquivo === "lib/agenda/microsoft/calendar-executor.ts" && r.funcao === "nome");
+    const microsoft = RPCS.find((r) => r.arquivo === "lib/agenda-mia/microsoft/calendar-executor.ts" && r.funcao === "nome");
     expect(microsoft?.possiveis).toContain("fn_mia_agenda_microsoft_a_publicar");
     const coexistencia = RPCS.find((r) => r.arquivo === "lib/channels/meta/coexistencia/gravar-lote.ts" && r.funcao === "nome");
     expect(coexistencia?.possiveis).toEqual(["emit_event", "fn_mia_coexistencia_recontar", "fn_upsert_wa_contact", "fn_upsert_wa_conversation_importada"]);

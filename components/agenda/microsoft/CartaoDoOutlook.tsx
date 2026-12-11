@@ -77,7 +77,7 @@ export function CartaoDoOutlook({ estado }: { estado: EstadoDoCartaoDoOutlook })
           </p>
         </div>
         <Button variant="outline" size="sm" asChild>
-          <a href="/api/v1/agenda/microsoft/connect">{t("Conectar de novo")}</a>
+          <a href="/api/v1/agenda-mia/microsoft/connect">{t("Conectar de novo")}</a>
         </Button>
       </div>
     );
@@ -116,7 +116,7 @@ export function CartaoDoOutlook({ estado }: { estado: EstadoDoCartaoDoOutlook })
           disabled={desconectando}
           onClick={() => {
             setDesconectando(true);
-            void fetch("/api/v1/agenda/microsoft/desconectar", { method: "DELETE" })
+            void fetch("/api/v1/agenda-mia/microsoft/desconectar", { method: "DELETE" })
               .then(async (r) => {
                 if (!r.ok) throw new Error(await r.text());
                 router.refresh();
@@ -138,7 +138,7 @@ export function CartaoDoOutlook({ estado }: { estado: EstadoDoCartaoDoOutlook })
         )}
       </p>
       <Button variant="outline" size="sm" data-testid="conectar-outlook" asChild>
-        <a href="/api/v1/agenda/microsoft/connect">
+        <a href="/api/v1/agenda-mia/microsoft/connect">
           <MicrosoftOutlookLogo size={16} weight="bold" aria-hidden />
           <span>{t("Conectar Outlook")}</span>
         </a>
@@ -276,7 +276,7 @@ export function AvisoDaConexaoOutlook({ linkDoTi }: { linkDoTi: string | null })
       </div>
       {conteudo.reconectar ? (
         <Button variant="outline" size="sm" asChild>
-          <a href="/api/v1/agenda/microsoft/connect">{t("Conectar de novo")}</a>
+          <a href="/api/v1/agenda-mia/microsoft/connect">{t("Conectar de novo")}</a>
         </Button>
       ) : null}
     </div>

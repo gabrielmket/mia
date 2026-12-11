@@ -21,8 +21,14 @@ import { audit } from "@/lib/audit";
 import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { gravarRegrasDeConversaoGoogle } from "@/lib/conversoes/gravar-regras-google";
+import { chaveDaRegraGoogle as chaveDaRegra, gravarRegrasDeConversaoGoogle } from "@/lib/conversoes/gravar-regras-google";
 import { VALORES_DE_CATEGORIA } from "@/lib/conversoes/regras-google";
+import { idDaContaGoogle } from "@/lib/plataformas-de-anuncio/google/metadados-da-campanha";
+
+const idOpcional = z
+  .union([idDaContaGoogle, z.literal("")])
+  .nullish()
+  .transform((v) => v || null);
 
 export type SalvarRegrasResult =
   | { ok: true }
@@ -45,19 +51,24 @@ const regraSchema = z
     enabled: z.boolean(),
     label: z.string().trim().max(100),
     google_action_id: z.string().trim().max(32).regex(/^\d*$/, "só dígitos"),
+    google_customer_id: idOpcional,
+    google_login_customer_id: idOpcional,
     category: z.enum(VALORES_DE_CATEGORIA),
     included_in_conversions: z.boolean(),
     channel: z.enum(["todos", "whatsapp", "outros"]),
   })
   .refine((r) => !r.enabled || (r.label.length > 0 && r.google_action_id.length > 0), {
     message: "Regra ligada precisa de nome e de ação de conversão.",
+  })
+  .refine((r) => r.google_customer_id !== null || r.google_login_customer_id === null, {
+    message: "A conta gerente só pode acompanhar um destino explícito.",
   });
 
 const entradaSchema = z
   .array(regraSchema)
   .max(200)
-  .refine((lista) => new Set(lista.map((r) => r.stage_id)).size === lista.length, {
-    message: "Etapa repetida.",
+  .refine((lista) => new Set(lista.map(chaveDaRegra)).size === lista.length, {
+    message: "Destino repetido para a mesma etapa.",
   });
 
 export type RegraDeConversaoInput = z.input<typeof regraSchema>;
@@ -84,7 +95,8 @@ export async function salvarRegrasDeConversaoGoogle(
 
   // FORK MIA: a conferência das etapas e a gravação moram em
   // `lib/conversoes/gravar-regras-google.ts`, compartilhadas com o MCP de
-  // plataforma. A regra é a mesma; só mudou de endereço.
+  // plataforma. A regra é a mesma; só mudou de endereço. O destino por regra
+  // da v1.129 (#5286) foi levado para lá na fusão.
   const gravado = await gravarRegrasDeConversaoGoogle(
     createAdminClient(),
     { organizationId: orgId, autorUserId: authUser.id },

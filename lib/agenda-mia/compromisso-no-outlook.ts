@@ -8,8 +8,8 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { conflitoMicrosoftSchema, type ConflitoMicrosoft } from "@/lib/agenda/microsoft/sync-executor";
-import { teamsVideoUrl } from "@/lib/agenda/microsoft/teams";
+import { conflitoMicrosoftSchema, type ConflitoMicrosoft } from "@/lib/agenda-mia/microsoft/sync-executor";
+import { teamsVideoUrl } from "@/lib/agenda-mia/microsoft/teams";
 
 export interface SincronizacaoOutlookDetalhe {
   revision: string;

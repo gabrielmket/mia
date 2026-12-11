@@ -12,7 +12,7 @@ import {
   faltaParaConectarAMicrosoft,
   linkDeAprovacaoDoTi,
   origemPublicaDoPedido,
-} from "@/lib/agenda/microsoft/config";
+} from "@/lib/agenda-mia/microsoft/config";
 
 export interface ContaDoOutlookNoCartao {
   email: string;
@@ -26,7 +26,7 @@ export interface ContaDoOutlookNoCartao {
 export interface EstadoDoCartaoDoOutlook {
   configurado: boolean;
   falta: string[];
-  /** Só para quem administra a instalação: a tela `/admin/microsoft`. */
+  /** Só para quem administra a instalação: a tela `/admin/microsoft-365`. */
   linkDeConfiguracao: string | null;
   contas: ContaDoOutlookNoCartao[];
   /** O link que o TI de uma empresa abre para aprovar o app (o erro raro). */
@@ -84,7 +84,7 @@ export async function estadoDoCartaoDoOutlook(
   return {
     configurado,
     falta: configurado ? [] : await faltaParaConectarAMicrosoft(),
-    linkDeConfiguracao: opcoes.administraAInstalacao ? "/admin/microsoft" : null,
+    linkDeConfiguracao: opcoes.administraAInstalacao ? "/admin/microsoft-365" : null,
     contas,
     linkDoTi: app ? linkDeAprovacaoDoTi(app.clientId, origemPublicaDoPedido(opcoes.cabecalhos)) : null,
   };

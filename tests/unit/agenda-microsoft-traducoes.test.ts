@@ -7,8 +7,8 @@
 
 import { describe, expect, it } from "vitest";
 
-import { origemPublicaDoPedido, enderecoDeRetornoMicrosoft } from "@/lib/agenda/microsoft/config";
-import { classificarErroDaMicrosoft, GraphHttpError } from "@/lib/agenda/microsoft/erros";
+import { origemPublicaDoPedido, enderecoDeRetornoMicrosoft } from "@/lib/agenda-mia/microsoft/config";
+import { classificarErroDaMicrosoft, GraphHttpError } from "@/lib/agenda-mia/microsoft/erros";
 import {
   deltaMicrosoft,
   doEventoDaMicrosoft,
@@ -16,7 +16,7 @@ import {
   projecaoLocalMicrosoft,
   projecaoRemotaMicrosoft,
   type CompromissoParaMicrosoft,
-} from "@/lib/agenda/microsoft/evento";
+} from "@/lib/agenda-mia/microsoft/evento";
 import {
   desafioPkce,
   empresaPrecisaAprovar,
@@ -25,8 +25,8 @@ import {
   tipoDeConta,
   TENANT_DAS_CONTAS_PESSOAIS,
   verificadorPkce,
-} from "@/lib/agenda/microsoft/oauth";
-import { linkDaGraph, PROPRIEDADE_COMPROMISSO, type EventoDaMicrosoft } from "@/lib/agenda/microsoft/transport";
+} from "@/lib/agenda-mia/microsoft/oauth";
+import { linkDaGraph, PROPRIEDADE_COMPROMISSO, type EventoDaMicrosoft } from "@/lib/agenda-mia/microsoft/transport";
 import { compare, checkpoint } from "@/lib/agenda/google/sync-model";
 
 const cabecalhos = (valores: Record<string, string>) => ({ get: (n: string) => valores[n.toLowerCase()] ?? null });
@@ -43,7 +43,7 @@ describe("consentimento da Microsoft", () => {
   it("a URL pede PKCE S256, o seletor de contas e os quatro escopos, sem prompt=consent", () => {
     const url = new URL(
       montarUrlDeConsentimentoMicrosoft(
-        { clientId: "11111111-2222-3333-4444-555555555555", tenant: "common", redirectUri: "https://crm.exemplo.com.br/api/v1/agenda/microsoft/callback" },
+        { clientId: "11111111-2222-3333-4444-555555555555", tenant: "common", redirectUri: "https://crm.exemplo.com.br/api/v1/agenda-mia/microsoft/callback" },
         { state: "st", verificador: verificadorPkce("n", "segredo-do-servidor-com-folga"), contaSugerida: "ana@exemplo.com.br" },
       ),
     );
@@ -84,7 +84,7 @@ describe("consentimento da Microsoft", () => {
     const interno = origemPublicaDoPedido(cabecalhos({ host: "app:3000" }));
     expect(interno).not.toContain("app:3000");
     expect(enderecoDeRetornoMicrosoft("https://app.iamia.com.br/")).toBe(
-      "https://app.iamia.com.br/api/v1/agenda/microsoft/callback",
+      "https://app.iamia.com.br/api/v1/agenda-mia/microsoft/callback",
     );
   });
 
@@ -262,7 +262,7 @@ describe("o mapa de desfechos da Microsoft", () => {
 
 describe("o Teams (entrega 3)", () => {
   it("só link do próprio Teams vale; o resto não chega ao cliente", async () => {
-    const { teamsVideoUrl, observarTeams } = await import("@/lib/agenda/microsoft/teams");
+    const { teamsVideoUrl, observarTeams } = await import("@/lib/agenda-mia/microsoft/teams");
     expect(teamsVideoUrl("https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0")).not.toBeNull();
     expect(teamsVideoUrl("https://teams.live.com/meet/9876543210")).not.toBeNull();
     expect(teamsVideoUrl("https://teams.microsoft.com.evil.com/l/x")).toBeNull();

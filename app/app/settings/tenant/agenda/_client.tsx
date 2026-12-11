@@ -4,6 +4,7 @@ import { AgendasConectadas } from "@/components/agenda/AgendasConectadas";
 // FORK MIA (9015): o Teams como "onde acontece".
 import { AvisoDoTeamsNoTipo, type TeamsNosTipos } from "@/components/agenda/microsoft/AvisoDoTeamsNoTipo";
 import { OPCAO_DO_TEAMS } from "@/lib/agenda-mia/opcao-do-teams";
+import { AgendasDoOutlook } from "@/components/agenda/AgendasDoOutlook";
 import { PrazosDePresenca } from "@/components/agenda/PrazosDePresenca";
 import { AgendaDosColegas } from "@/components/agenda/AgendaDosColegas";
 import { MeetComAcessoAberto } from "@/components/agenda/MeetComAcessoAberto";
@@ -485,6 +486,7 @@ export function TiposDeAgendamentoClient({
   podeEditar,
   usuarioAtualId,
   podeConfigurarGoogle,
+  outlook,
   erroDeLeitura = null,
   clientePelaAgendaLigado,
   podeLigarClientePelaAgenda,
@@ -514,6 +516,8 @@ export function TiposDeAgendamentoClient({
   podeEditar: boolean;
   usuarioAtualId: string;
   podeConfigurarGoogle: boolean;
+  /** Ausente = a instalação não tem Outlook e a pessoa não tem conta conectada. */
+  outlook?: { configurado: boolean };
   /** Mensagem do banco quando a consulta FALHOU. `null` = a consulta rodou. */
   erroDeLeitura?: string | null;
   /** `organizations.settings.crm.cliente_pela_agenda`, lido pela página. */
@@ -1052,6 +1056,8 @@ export function TiposDeAgendamentoClient({
       </ul>
       {/* FORK MIA (9011): "Suas agendas" com Google e Outlook juntos, quando há Microsoft. */}
       {podeConfigurarGoogle && <details className="rounded-lg border border-border bg-surface p-4"><summary className="cursor-pointer font-semibold">{agendasConectadas ? t("Contas e calendários") : t("Contas e calendários Google")}</summary><div className="mt-4">{agendasConectadas ?? <AgendasConectadas />}</div></details>}
+      {/* A agenda do Outlook do UPSTREAM (v1.129, só a ocupação): aparece só com o app dele cadastrado em /admin/microsoft ou conta já conectada por ela. */}
+      {podeConfigurarGoogle && outlook && <details className="rounded-lg border border-border bg-surface p-4"><summary className="cursor-pointer font-semibold">{t("Contas e calendários do Outlook")}</summary><div className="mt-4"><AgendasDoOutlook configurado={outlook.configurado} /></div></details>}
       <details className="rounded-lg border border-border bg-surface p-4"><summary className="cursor-pointer font-semibold">{t("Regras gerais da agenda")}</summary><div className="mt-4 space-y-4">
         <TituloDaAgenda tituloInicial={tituloDaAgenda} podeEditar={podeEditar}/>
       <PrazosDePresenca podeEditar={podeEditar}/>

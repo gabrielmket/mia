@@ -99,7 +99,7 @@ escolhido pelo provedor (o Google aceita o nosso; a Microsoft não).
 
 ### Opção B · Módulo Microsoft ao lado, com pontos de ligação contados
 
-`lib/agenda/microsoft/*` espelhando o do Google arquivo a arquivo, tabelas
+`lib/agenda-mia/microsoft/*` espelhando o do Google arquivo a arquivo, tabelas
 `mia_agenda_microsoft_*` (migration 9011), rotas e rotinas próprias, e uma lista
 fechada de pontos de ligação pequenos no código dele (seção 3.4). Reaproveita sem
 copiar o que já é genérico: `state` assinado (`estado.ts`), cookie de vínculo
@@ -127,7 +127,7 @@ ativos, a leitura de fuso e **a máquina de entrega do link ao cliente**.
 
 **Escolho a B.** A interface de provedor não dá para ser introduzida estendendo: ela
 exige reescrever o motor e os CHECKs dele. Mas o módulo Microsoft nasce **com a forma
-do adaptador da A** (`lib/agenda/microsoft/provedor.ts` cumpre exatamente a interface
+do adaptador da A** (`lib/agenda-mia/microsoft/provedor.ts` cumpre exatamente a interface
 proposta). Se o Rafael aceitar a A, o módulo vira o adaptador dele e as tabelas
 `mia_agenda_microsoft_*` migram para as dele numa migration de dados planejada.
 
@@ -190,13 +190,13 @@ seis tabelas onde o dele apaga o link do Meet dos estados da IA.
 
 | caminho | o quê |
 |---|---|
-| `GET /api/v1/agenda/microsoft/connect` e `/callback` | ida e volta do consentimento, com a página-ponte |
-| `DELETE /api/v1/agenda/microsoft/desconectar` | desconecta, cancela as assinaturas, apaga tokens, catálogo e ocupação |
-| `GET/PATCH /api/v1/agenda/microsoft/calendarios`, `POST .../atualizar` | catálogo e escolha (com MFA, como a dele) |
+| `GET /api/v1/agenda-mia/microsoft/connect` e `/callback` | ida e volta do consentimento, com a página-ponte |
+| `DELETE /api/v1/agenda-mia/microsoft/desconectar` | desconecta, cancela as assinaturas, apaga tokens, catálogo e ocupação |
+| `GET/PATCH /api/v1/agenda-mia/microsoft/calendarios`, `POST .../atualizar` | catálogo e escolha (com MFA, como a dele) |
 | `POST /api/v1/agenda/agendamentos/{id}/microsoft/{resolver,retry}` | decisão de conflito e nova tentativa |
 | `POST /api/v1/agenda/microsoft/notificacoes` | recebe as notificações da Graph (pública, conferida por `clientState`) |
-| rotinas no `docker/scheduler/entrypoint.sh` | `agenda-microsoft-refresh` (10 min), `agenda-microsoft-push` (5 min), `agenda-microsoft-sync` (1 min, só o que está vencido ou foi avisado), `agenda-microsoft-assinaturas` (1 h) |
-| `/admin/microsoft` | credencial do app, só o dono da plataforma |
+| rotinas no `docker/scheduler/entrypoint.sh` | `agenda-outlook-mia-refresh` (10 min), `agenda-outlook-mia-push` (5 min), `agenda-outlook-mia-sync` (1 min, só o que está vencido ou foi avisado), `agenda-outlook-mia-assinaturas` (1 h) |
+| `/admin/microsoft-365` | credencial do app, só o dono da plataforma |
 
 ### 3.4 Os pontos de ligação no código do Rafael (lista fechada)
 
@@ -420,14 +420,14 @@ Microsoft 365 da Time Company:
    - Tipos de conta: **"Contas em qualquer diretório organizacional e contas pessoais
      da Microsoft"**.
    - URI de redirecionamento, plataforma **Web**:
-     `https://crm.timecompany.com.br/api/v1/agenda/microsoft/callback`
+     `https://crm.timecompany.com.br/api/v1/agenda-mia/microsoft/callback`
 2. **Autenticação › Adicionar URI** (mesma plataforma Web):
-   `https://app.iamia.com.br/api/v1/agenda/microsoft/callback` e, para teste local,
-   `http://localhost:3000/api/v1/agenda/microsoft/callback`. Deixar desmarcados
+   `https://app.iamia.com.br/api/v1/agenda-mia/microsoft/callback` e, para teste local,
+   `http://localhost:3000/api/v1/agenda-mia/microsoft/callback`. Deixar desmarcados
    "Tokens de acesso" e "Tokens de ID" (fluxo implícito desligado).
 3. **Certificados e segredos › Novo segredo do cliente**, validade de 24 meses (o
    máximo). Copiar o **Valor** na hora (não aparece de novo) e anotar a data de
-   vencimento: ela vai na tela `/admin/microsoft`, que avisa 30 dias antes.
+   vencimento: ela vai na tela `/admin/microsoft-365`, que avisa 30 dias antes.
 4. **Permissões de API › Adicionar › Microsoft Graph › Permissões delegadas:**
    `offline_access`, `User.Read`, `Calendars.ReadWrite`. **Nenhuma** permissão de
    aplicativo.
@@ -442,7 +442,7 @@ Microsoft 365 da Time Company:
    app multilocatário de editor não verificado. Conta pessoal consegue, com o aviso de
    "não verificado".
 7. Copiar o **ID do aplicativo (cliente)** e colar, com o segredo, em
-   `/admin/microsoft` de cada instalação (crm.timecompany.com.br e app.iamia.com.br).
+   `/admin/microsoft-365` de cada instalação (crm.timecompany.com.br e app.iamia.com.br).
    O mesmo app serve às duas.
 
 **Empresa cliente que bloqueia consentimento:** o TI dela aprova uma vez pelo link de
@@ -451,7 +451,7 @@ consentimento do administrador, que a tela gera
 Depois disso cada funcionário conecta sozinho.
 
 **Variáveis de ambiente novas** (piso, como as do Google; o que se salva em
-`/admin/microsoft` vale por cima):
+`/admin/microsoft-365` vale por cima):
 
 | variável | para quê |
 |---|---|
@@ -482,7 +482,7 @@ Estados do cartão Microsoft:
 
 | estado | o que diz |
 |---|---|
-| não configurado (dono da plataforma) | "Falta cadastrar o aplicativo da Microsoft desta instalação." + "Cadastrar as credenciais da Microsoft" → `/admin/microsoft` |
+| não configurado (dono da plataforma) | "Falta cadastrar o aplicativo da Microsoft desta instalação." + "Cadastrar as credenciais da Microsoft" → `/admin/microsoft-365` |
 | não configurado (demais) | "Esta instalação ainda não tem a conexão com a Microsoft. Não é nada que você tenha feito." |
 | sem conexão | texto acima + "Conectar Outlook" |
 | conectado | "Outlook conectado: ana@clinica.com.br · conta de trabalho" · "Configurar suas agendas" · "Desconectar" |
@@ -539,14 +539,14 @@ pronto", "Esta agenda não permite Microsoft Teams. Confira a conta conectada ou
 escolha outro destino.", "O Teams só é criado em agenda do Outlook. Este compromisso
 foi para o Google."
 
-**6.5 `/admin/microsoft` (dono da plataforma).**
+**6.5 `/admin/microsoft-365` (dono da plataforma).**
 
 ```
 Microsoft 365 desta instalação
 Com estas informações, quem atende conecta a agenda do Outlook. Valem para a
 instalação inteira; cada pessoa conecta a conta dela depois.
 
-Endereço de retorno          https://crm.timecompany.com.br/api/v1/agenda/microsoft/callback  [Copiar]
+Endereço de retorno          https://crm.timecompany.com.br/api/v1/agenda-mia/microsoft/callback  [Copiar]
                              Cole exatamente isto em "URIs de redirecionamento" (plataforma Web).
 ID do aplicativo (cliente)   [ 00000000-0000-0000-0000-000000000000 ]
 Valor do segredo do cliente  [ ••••••••  (já cadastrado) ]
@@ -597,7 +597,7 @@ primeira entrega ir ao ar.
 
 ## 9. Entregas (cada uma completa, na ordem)
 
-1. **Conexão e ocupação:** `/admin/microsoft`, conectar, reconectar e desconectar,
+1. **Conexão e ocupação:** `/admin/microsoft-365`, conectar, reconectar e desconectar,
    renovação, catálogo, "Suas agendas", leitura com notificações. O Outlook bloqueia
    horário na IA, na grade e no encaixe, com aviso de cobertura.
 2. **Publicação:** destino no Outlook, ida e volta com conflitos, "Sincronização
@@ -613,10 +613,55 @@ Cada entrega foi com as catracas verdes (`tsc`, vitest das áreas,
   ocupação, corpo da escrita, comparação de três vias (o bloco do Teams na descrição
   não é conflito; remarcado no Outlook é aceito), PATCH só do que mudou, mapa de
   desfechos, link do Teams e o texto enviado ao cliente;
-- `tests/invariants/agenda-microsoft.test.ts` (Postgres de verdade): um destino
+- `tests/invariants/agenda-microsoft-mia.test.ts` (Postgres de verdade): um destino
   entre provedores, o destino automático do Google não toma o do Outlook, só-leitura
   não é destino, ocupação com as colunas do Google, a publicação pega o novo e não o
   que está no Google, a reserva, e o Teams de quem publica no Google;
 - as tabelas novas na prova de RLS da MIA (`rls-tabelas-da-mia`, `rls-completude`).
 
 O baseline inteiro (upstream + MIA) aplicou limpo nos modos instalação e atualização.
+
+## 10. Desde a v1.129: a agenda do Outlook do upstream ao lado da nossa
+
+Na v1.129 (27/11/2026) o upstream lançou a agenda do Outlook dele (#1754, "fatia 1"), pelo caminho
+da Opção A da seção 2: `calendar_connections.provider = microsoft_calendar`, o app da instalação em
+`platform_microsoft_oauth` (tela `/admin/microsoft`), a função `fn_microsoft_calendar_save` (9511) e
+o cron `agenda-microsoft-sync`. Ela **só lê o ocupado** e o soma à grade pelo motor dele; não
+publica compromisso, não cria Teams e não manda mensagem.
+
+Ela nasceu nos MESMOS caminhos da nossa (`lib/agenda/microsoft/{config,evento,oauth}.ts`, as rotas
+`agenda/microsoft/{connect,callback,calendarios,desconectar}`, o cron `agenda-microsoft-sync`,
+`/admin/microsoft`, `updateMicrosoftOAuth.ts`, `tests/invariants/agenda-microsoft.test.ts` e o
+recurso opcional `microsoft_agenda`). O schema não colide (as nossas tabelas são `mia_*`).
+
+**Escolha da fusão (modo conviver, decisão do Gabriel pendente no PR da fusão v1.127 a v1.129):**
+
+| o quê | do upstream (fica onde ele pôs) | nosso (mudou de endereço na fusão) |
+|---|---|---|
+| código | `lib/agenda/microsoft/` (config, evento, graph, oauth, sync) | `lib/agenda-mia/microsoft/` (os 13 arquivos) |
+| rotas | `app/api/v1/agenda/microsoft/{connect,callback,calendarios,desconectar}` | `app/api/v1/agenda-mia/microsoft/{connect,callback,calendarios,calendarios/atualizar,desconectar}`; `agenda/microsoft/notificacoes` FICA (as assinaturas vivas da Graph apontam para lá) |
+| rotinas | `agenda-microsoft-sync` (1 min, com o portão do piso ocioso `agenda_microsoft`) | `agenda-outlook-mia-{refresh,sync,push,assinaturas}` |
+| app da instalação | `/admin/microsoft`, tabela `platform_microsoft_oauth` | `/admin/microsoft-365`, tabela `mia_microsoft_oauth_da_plataforma`, ação `updateMicrosoftOAuthMia` |
+| recurso opcional | `microsoft_agenda` | `microsoft_365_mia` |
+| volta do consentimento (redirect URI no Entra) | `/api/v1/agenda/microsoft/callback` | `/api/v1/agenda-mia/microsoft/callback` |
+
+**A regra contra efeito em dobro.** A dele não envia nada: o pior caso com as duas ligadas é a
+mesma agenda lida duas vezes, e ocupado somado a ocupado continua ocupado. Os cartões dela (na
+Agenda e em Configurações) somem enquanto o app DELA não estiver cadastrado em `/admin/microsoft` e
+ninguém tiver conectado por ela. Na MIA a instalação cadastra só o nosso. A trava da demonstração
+alcança as duas (a dele pelo gatilho `trg_mia_demonstracao_sem_agenda_externa` em
+`calendar_connections`, que vale para qualquer provedor).
+
+**Antes da implantação que levar a fusão:** no app do Microsoft Entra, acrescentar a redirect URI
+`https://<domínio>/api/v1/agenda-mia/microsoft/callback` para cada domínio público. Sem ela, conexão
+NOVA do Outlook falha; as que já existem seguem (a renovação do token não usa a redirect URI).
+
+**O que segue igual e por quê.** As cinco ações de auditoria de mesmo nome
+(`agenda.microsoft.conexao_{iniciada,falhou,concluida,desconectada}`, `agenda.microsoft.sync_executado`)
+e o `platform_microsoft_oauth.updated` passaram a ser declarados só na lista dele; as duas agendas
+gravam o mesmo nome. Os ids e nomes de banco (`mia_agenda_microsoft_*`, `fn_mia_*`) não mudaram.
+
+**Para decidir depois (encaixar):** a dele é o motor do upstream com a interface que a seção 2
+queria. Se a fatia seguinte dele publicar compromisso, a nossa pode passar a estender a dele (a
+conexão dela, o nosso Teams e a nossa publicação), com uma migration de dados das
+`mia_agenda_microsoft_conexoes` para `calendar_connections`. Até lá, nada nosso é aposentado.

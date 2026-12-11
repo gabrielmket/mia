@@ -404,6 +404,79 @@ describe("as regras do Google Ads, que só a tela gravava", () => {
     expect(r.texto).toContain("só dígitos");
     expect(tabela("google_ads_conversion_rules")).toHaveLength(0);
   });
+
+  // Upstream v1.129 (#5286, 9509): a etapa pode ter uma regra por conta de destino; a chave única
+  // passou a ser `(organization_id, stage_id, google_customer_id) nulls not distinct`. O MCP mexe só
+  // na regra da conta padrão (destino nulo) e leva as de destino explícito inteiras na lista que a
+  // gravação compartilhada recebe; sem isso ela as desligaria por "sumirem". O índice antigo
+  // `(organization_id, stage_id)` saiu, então um `onConflict` com duas colunas cairia no banco.
+  it("⭐ 9509: a regra de destino explícito da etapa sobrevive a garantir e a ligar, e só a da conta padrão muda", async () => {
+    const { mcp, tabela, banco } = await preparar();
+    const EXPLICITA = {
+      id: "0d000000-0000-4000-8000-0000000000f1",
+      organization_id: ORG,
+      stage_id: E.qualificacao,
+      event_name: `Etapa:${E.qualificacao}`,
+      label: "Lead qualificado (conta da filial)",
+      google_action_id: "5550001111",
+      google_customer_id: "1234567890",
+      google_login_customer_id: "9876543210",
+      category: "QUALIFIED_LEAD",
+      included_in_conversions: true,
+      channel: "todos",
+      enabled: true,
+      configured_at: "2026-11-27T00:00:00Z",
+    };
+    tabela("google_ads_conversion_rules").push({ ...EXPLICITA });
+    // O `onConflict` de cada upsert nas regras do Google, lido na porta do cliente.
+    const conflitos: string[] = [];
+    const cliente = estado.cliente as { from: (t: string) => Record<string, unknown> };
+    const deVerdade = cliente.from;
+    cliente.from = (t: string) => {
+      const q = deVerdade(t) as { upsert: (p: unknown, o?: { onConflict?: string }) => unknown };
+      if (t !== "google_ads_conversion_rules") return q;
+      const upsert = q.upsert;
+      q.upsert = (p, o) => (conflitos.push(o?.onConflict ?? ""), upsert(p, o));
+      return q;
+    };
+    const explicita = () => tabela("google_ads_conversion_rules").find((l) => l.google_customer_id === "1234567890");
+    const padrao = () => tabela("google_ads_conversion_rules").find((l) => (l.google_customer_id ?? null) === null);
+
+    // Garantir cria a regra da conta padrão DESLIGADA, ao lado da explícita, com o mesmo evento da etapa.
+    const r = await mcp.chamar("plataforma_garantir_conversoes_do_google", { organization_id: ORG, funil: "Agendamentos", regras: [REGRA] });
+    expect(r.erro, r.texto).toBe(false);
+    expect(r.dados.etapas).toEqual([{ etapa: "Qualificação", desfecho: "criou", ligada: false }]);
+    expect(tabela("google_ads_conversion_rules")).toHaveLength(2);
+    expect(padrao()).toMatchObject({
+      stage_id: E.qualificacao,
+      event_name: `Etapa:${E.qualificacao}`,
+      google_action_id: "7123456789",
+      google_customer_id: null,
+      google_login_customer_id: null,
+      enabled: false,
+    });
+    expect(explicita()).toEqual(EXPLICITA);
+
+    // Ligar mexe só na da conta padrão; a explícita segue ligada e igual.
+    const ligar = await mcp.chamar("plataforma_ligar_conversoes", { organization_id: ORG, plataforma: "google", funil: "Agendamentos", ligada: true });
+    expect(ligar.erro, ligar.texto).toBe(false);
+    expect(padrao()).toMatchObject({ enabled: true, google_action_id: "7123456789" });
+    expect(explicita()).toMatchObject({ ...EXPLICITA, enabled: true });
+
+    // Desligar também: a explícita não é desligada por não estar no pedido.
+    const desligar = await mcp.chamar("plataforma_ligar_conversoes", { organization_id: ORG, plataforma: "google", funil: "Agendamentos", ligada: false });
+    expect(desligar.erro, desligar.texto).toBe(false);
+    expect(padrao()!.enabled).toBe(false);
+    expect(explicita()).toMatchObject({ ...EXPLICITA, enabled: true });
+    expect(tabela("google_ads_conversion_rules")).toHaveLength(2);
+
+    // Toda gravação das regras do Google usa a chave nova, com as três colunas.
+    expect(conflitos.length).toBeGreaterThan(0);
+    expect(new Set(conflitos)).toEqual(new Set(["organization_id,stage_id,google_customer_id"]));
+    // A regra explícita só é tocada pela linha dela mesma (o upsert a reescreve igual), nunca por update em massa.
+    const updates = banco.escritas.filter((e) => e.tabela === "google_ads_conversion_rules" && e.op === "update");
+    for (const u of updates) expect(u.linhas.map((l) => l.google_customer_id ?? null)).not.toContain("1234567890");
+  });
 });
 
 describe("plataforma_ligar_leads_de_formulario_da_meta", () => {
