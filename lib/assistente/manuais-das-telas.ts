@@ -379,19 +379,18 @@ const OPERACAO_DO_FORK: Manual[] = [
   },
   {
     id: "agenda-outlook",
-    titulo: "Conectar a agenda do Outlook (Microsoft 365) e usar o Teams",
+    titulo: "Conectar a agenda do Outlook (Microsoft 365)",
     palavras: ["outlook", "microsoft", "office", "365", "teams", "link do teams", "agenda do trabalho", "sincronizar agenda", "calendario"],
     href: "/app/agenda",
     telas: ["/app/settings/tenant/agenda"],
     papelMinimo: "agent",
     passos: [
-      "Abra a Agenda e, no cartão Outlook · Microsoft 365, clique em Conectar Outlook.",
+      "Abra a Agenda e, no cartão do Outlook, clique em Conectar Outlook.",
       "Entre com a sua conta Microsoft. Na volta aparece Agenda do Outlook conectada.",
-      "Clique em Configurar suas agendas. Em cada agenda, marque Conta como ocupado e escolha o Destino dos novos compromissos. Clique em Salvar agendas.",
-      "Para reunião no Teams, abra Tipos de agendamento e, em Onde acontece, escolha Microsoft Teams.",
+      "Clique em Configurar suas agendas e, em Suas agendas do Outlook, marque as agendas cujo horário ocupado deve ser descontado.",
     ],
     observacao:
-      "Cada pessoa conecta a própria conta. Os horários ocupados no Outlook bloqueiam a marcação na tela e pela IA, e o que é marcado aqui vai para o Outlook. Só existe um destino entre Google e Outlook. Se a empresa bloqueia aplicativos externos, use Copiar link para o TI.",
+      "Cada pessoa conecta a própria conta. Os horários ocupados no Outlook bloqueiam a marcação na tela e pela IA. Por enquanto o que é marcado aqui não vai para o Outlook, e a reunião no Teams ainda não está disponível. O cartão só aparece quando quem administra o sistema cadastrou o app da Microsoft.",
   },
   {
     id: "banco-externo",

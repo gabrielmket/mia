@@ -339,18 +339,6 @@ const DO_SERVIDOR: RecursoOpcional[] = [
     comoLigar: "Cadastre o app do Google na tela Google Agenda.",
     ler: peloServidor("google_agenda"),
   },
-  // FORK MIA (9011): a agenda do Outlook e o Teams (docs/fork/agenda-microsoft.md).
-  {
-    id: "microsoft_agenda",
-    nome: "Outlook e Microsoft Teams",
-    oQueFaz: "Cada pessoa conecta a própria agenda do Outlook na Agenda, e o Teams vira um local de atendimento.",
-    nivel: "servidor",
-    padrao: "desligado",
-    quemDecide: "dono_do_servidor",
-    href: "/admin/microsoft",
-    comoLigar: "Cadastre o app da Microsoft na tela Microsoft 365.",
-    ler: peloServidor("microsoft_agenda"),
-  },
   // FORK MIA (.89): o transporte do disparo de e-mail marketing (docs/fork/email-marketing.md).
   {
     id: "email_marketing_amazon",
@@ -362,6 +350,17 @@ const DO_SERVIDOR: RecursoOpcional[] = [
     href: null,
     comoLigar: "No arquivo de ambiente, AWS_SES_ACCESS_KEY_ID, AWS_SES_SECRET_ACCESS_KEY, AWS_SES_CONFIGURATION_SET e AWS_SES_SNS_TOPIC_ARN (região sa-east-1). Passo a passo em docs/fork/email-marketing.md.",
     ler: peloServidor("email_marketing_amazon"),
+  },
+  {
+    id: "microsoft_agenda",
+    nome: "Agenda do Outlook",
+    oQueFaz: "Cada pessoa conecta a própria agenda do Outlook, e o horário ocupado lá não é oferecido aqui.",
+    nivel: "servidor",
+    padrao: "desligado",
+    quemDecide: "dono_do_servidor",
+    href: "/admin/microsoft",
+    comoLigar: "Cadastre o aplicativo da Microsoft na tela Agenda do Outlook.",
+    ler: peloServidor("microsoft_agenda"),
   },
   {
     id: "meta",

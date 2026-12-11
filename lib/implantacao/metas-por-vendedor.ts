@@ -19,7 +19,17 @@
  *      `pipeline_id` nulo, `vendedor_id`): existe, atualiza `alvo` e
  *      `updated_at`; não existe, insere com `created_by`;
  *   4. a auditoria é a da ação (`crm_meta.created` ou `crm_meta.updated`,
- *      com `alvo_anterior`), com `via: "mcp_plataforma"`.
+ *      com `alvo_anterior` e `pipeline_id` nulo), com `via: "mcp_plataforma"`.
+ *
+ * Relido na fusão da 1.127 a 1.129 (#4796 e as correções das metas, MIA-550):
+ * a ação passou a gravar também a meta do FUNIL e trata a corrida do índice
+ * único (duas pessoas criando a primeira meta da mesma chave: o insert da
+ * segunda volta 23505, ela relê a linha que acabou de nascer e a corrige,
+ * auditando `crm_meta.updated` com o alvo dela como anterior). Levado: a corrida,
+ * com a mesma releitura e a mesma trilha (e `pipeline_id` na trilha). Não
+ * levado: a meta do funil, que a tabela da cobertura deixou fora da implantação
+ * (1.128, "meta é do dia a dia do gestor"); a do vendedor segue sem funil, a
+ * mesma recusa da ação (`crm_metas_dono_ou_funil`).
  *
  * ── O que é diferente da tela, e por quê ──────────────────────────────────
  *
@@ -193,18 +203,21 @@ export async function gravarMetasPorVendedor(c: Implantacao, metas: MetaDoVended
     const primeiroDia = `${meta.mes}-01`;
     const vendedorId = meta.vendedor.user_id;
     // A MESMA chave do índice único parcial da 9410: mês + indicador + dono, sem funil.
-    const { data: existente, error: erroLeitura } = await c.admin
-      .from("crm_metas")
-      .select("id, alvo")
-      .eq("organization_id", c.orgId)
-      .eq("periodo", primeiroDia)
-      .eq("indicador", meta.indicador)
-      .is("pipeline_id", null)
-      .eq("vendedor_id", vendedorId)
-      .maybeSingle();
+    const lerMeta = () =>
+      c.admin
+        .from("crm_metas")
+        .select("id, alvo")
+        .eq("organization_id", c.orgId)
+        .eq("periodo", primeiroDia)
+        .eq("indicador", meta.indicador)
+        .is("pipeline_id", null)
+        .eq("vendedor_id", vendedorId)
+        .maybeSingle();
+    const { data: existente, error: erroLeitura } = await lerMeta();
     if (erroLeitura) throw new Error(`não consegui ler a meta do vendedor: ${erroLeitura.message}`);
-    const linha = existente as { id: string; alvo: number | string } | null;
-    const alvoAnterior = linha ? Number(linha.alvo) : null;
+    // A linha que a gravação corrige: a lida, ou a que nasceu na corrida do índice.
+    let linha = existente as { id: string; alvo: number | string } | null;
+    let alvoAnterior = linha ? Number(linha.alvo) : null;
     const quem = { user_id: vendedorId, email: meta.vendedor.email, nome: meta.vendedor.nome };
 
     if (alvoAnterior === meta.alvo) {
@@ -212,14 +225,18 @@ export async function gravarMetasPorVendedor(c: Implantacao, metas: MetaDoVended
       continue;
     }
 
-    let metaId: string | null = linha?.id ?? null;
-    if (linha) {
+    const corrigir = async (id: string) => {
       const { error } = await c.admin
         .from("crm_metas")
         .update({ alvo: meta.alvo, updated_at: new Date().toISOString() })
-        .eq("id", linha.id)
+        .eq("id", id)
         .eq("organization_id", c.orgId);
       if (error) throw new Error(`não consegui atualizar a meta do vendedor: ${error.message}`);
+    };
+
+    let metaId: string | null = linha?.id ?? null;
+    if (linha) {
+      await corrigir(linha.id);
     } else {
       const { data: criada, error } = await c.admin
         .from("crm_metas")
@@ -234,8 +251,26 @@ export async function gravarMetasPorVendedor(c: Implantacao, metas: MetaDoVended
         })
         .select("id")
         .single();
-      if (error) throw new Error(`não consegui gravar a meta do vendedor: ${error.message}`);
-      metaId = (criada as { id: string } | null)?.id ?? null;
+      if (error && (error as { code?: string }).code === "23505") {
+        // A corrida da ação: alguém criou a mesma meta entre a leitura e o insert.
+        // Não é erro; é a correção da meta que acabou de nascer.
+        const { data: nascida, error: erroReleitura } = await lerMeta();
+        if (erroReleitura || !nascida) {
+          throw new Error(`não consegui gravar a meta do vendedor: ${erroReleitura?.message ?? error.message}`);
+        }
+        linha = nascida as { id: string; alvo: number | string };
+        alvoAnterior = Number(linha.alvo);
+        metaId = linha.id;
+        if (alvoAnterior === meta.alvo) {
+          gravadas.push({ vendedor: quem, mes: meta.mes, indicador: meta.indicador, alvo: meta.alvo, alvo_anterior: alvoAnterior, desfecho: "ja_estava" });
+          continue;
+        }
+        await corrigir(linha.id);
+      } else if (error) {
+        throw new Error(`não consegui gravar a meta do vendedor: ${error.message}`);
+      } else {
+        metaId = (criada as { id: string } | null)?.id ?? null;
+      }
     }
 
     // A mesma linha de `definirMetaMensal`, com o alvo anterior.
@@ -251,6 +286,7 @@ export async function gravarMetasPorVendedor(c: Implantacao, metas: MetaDoVended
         indicador: meta.indicador,
         alvo: meta.alvo,
         vendedor_id: vendedorId,
+        pipeline_id: null,
         alvo_anterior: alvoAnterior,
         via: "mcp_plataforma",
       },

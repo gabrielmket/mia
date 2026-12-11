@@ -3,11 +3,12 @@
  * `lib/audit/actions.ts` do upstream não mudou nada: nem o que o cliente lê,
  * nem o que a auditoria grava.
  *
- * A foto em `tests/fixtures/mia-372-antes/` foi tirada na cabeça da `main`
- * (d5c7b171fd, a .131, já com a fusão v1.126 a v1.127), ANTES da troca: o `DICIONARIO`
- * montado, um arquivo por idioma (chave em português → texto), e o
- * `AUDIT_ACTIONS` na ordem de então. O gerador não ficou no repositório: era
- * importar os dois e gravar o JSON, com as chaves em ordem.
+ * A foto em `tests/fixtures/mia-372-antes/` foi tirada na cabeça do #242
+ * (22eb720e65: a .131 com a fusão v1.127 a v1.129 e a base do Outlook do
+ * upstream), ANTES da troca: o `DICIONARIO` montado, um arquivo por idioma
+ * (chave em português → texto), e o `AUDIT_ACTIONS` na ordem de então. O
+ * gerador não ficou no repositório: era importar os dois e gravar o JSON, com as
+ * chaves em ordem.
  *
  * É uma prova de UMA troca, não uma cerca para sempre: frase nova ou texto
  * corrigido depois desta troca reprova aqui de propósito. Este teste e a foto

@@ -277,6 +277,15 @@ describe("os destinos de fora não existem na demonstração", () => {
            values ('${org}', '${GESTOR}', 'agenda-9010@invariant.test')`,
     },
     {
+      // MIA-483: a base do Outlook é a do upstream (9511), na MESMA tabela, com
+      // outro provedor. A trava da 9010 olha a tabela inteira; este caso prova
+      // que o provedor do Outlook não escapa dela.
+      nome: "agenda do Outlook do upstream (provider microsoft_calendar)",
+      dml: (org) =>
+        `insert into public.calendar_connections (organization_id, user_id, provider, account_email)
+           values ('${org}', '${GESTOR}', 'microsoft_calendar', 'outlook-9010@invariant.test')`,
+    },
+    {
       // 9016: a agenda do Outlook tem tabela própria de conexões, que a 9010 não
       // conhecia. Conta viva = evento publicado com o e-mail do contato como
       // participante (convite da Microsoft) e reunião do Teams.

@@ -83,12 +83,8 @@ export const PUBLIC_PATHS: RegExp[] = [
   // Ancorados com `$` de propósito — `/^\/api\/v1\/agenda\/google\// deixaria
   // qualquer sub-path futuro nascer público de carona.
   /^\/api\/v1\/agenda\/google\/callback$/,
-  // FORK MIA (9011): a volta do consentimento da Microsoft (mesma natureza do
-  // callback do Google acima: `state` assinado + nonce + cookie de vínculo) e
-  // as notificações de mudança da Graph (o servidor da Microsoft chama; a
-  // prova é o `clientState` de cada assinatura, conferido na rota).
+  // Mesma volta, da Microsoft: `state` assinado + cookie de vínculo + nonce.
   /^\/api\/v1\/agenda\/microsoft\/callback$/,
-  /^\/api\/v1\/agenda\/microsoft\/notificacoes$/,
   // FORK MIA (9023): o link curto do convite (`app/c/[codigo]/page.tsx`). Quem
   // abre é a pessoa convidada, ainda sem conta. A página só lê e redireciona
   // para `/team/accept-invite/<token>` (pública, logo abaixo); o teto por IP e a

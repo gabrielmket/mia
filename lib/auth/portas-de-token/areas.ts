@@ -71,8 +71,8 @@ const SEM_AREA: readonly EntradaSemArea[] = [
   e("channels"), // conexão de canal e credencial do provedor
   e("channel-sessions"), // conexão, pareamento e QR do canal
   e("agenda/google"), // conexão com a conta Google
-  // FORK MIA (9014): a conexão com a conta Microsoft (Outlook e Teams) é o par da do Google
-  // (docs/fork/agenda-microsoft.md). O `resolver` do compromisso segue com área, como o do Google.
+  // FORK MIA (9014): a conexão com a conta Microsoft é o par da do Google
+  // (docs/fork/agenda-microsoft.md). Desde a MIA-483 só existe a do upstream, em `agenda/microsoft`.
   e("agenda/microsoft"),
   e("modulos"), // administração de extensões (inclui o objeto de dados do módulo)
   e("extensions"),

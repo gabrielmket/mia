@@ -13,9 +13,9 @@ import { rotulosDosResponsaveisDaAgenda } from "@/lib/agenda/rotulos-dos-respons
 import { rotuloDoResponsavel } from "@/lib/agenda/identidade-do-responsavel";
 import { modelosQueOLembreteEnvia } from "@/lib/agenda/lembrete-por-modelo";
 import { COLUNAS_DO_TIPO_DE_AGENDAMENTO } from "@/lib/agenda/consulta";
-
-import { agendasConectadasDaMia } from "@/components/agenda/microsoft/agendas-da-mia";
 import { microsoftEstaConfigurada } from "@/lib/agenda/microsoft/config";
+import { PROVEDOR_MICROSOFT } from "@/lib/agenda/tipos";
+
 import { teamsNaTelaDeTipos } from "@/lib/agenda-mia/tipos-com-teams";
 
 import { TiposDeAgendamentoClient, type TipoRow } from "./_client";
@@ -55,6 +55,15 @@ export default async function TiposDeAgendamentoPage() {
     (user.is_platform_admin && !user.support) || ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
 
   const supabase = await createClient();
+  const outlookConfigurado = await microsoftEstaConfigurada();
+  const { data: contasDoOutlook } = await supabase
+    .from("calendar_connections")
+    .select("id")
+    .eq("organization_id", activeOrg.orgId)
+    .eq("user_id", user.id)
+    .eq("provider", PROVEDOR_MICROSOFT)
+    .neq("status", "disconnected")
+    .limit(1);
   // ⚠️ O `error` NÃO é descartável, e descartá-lo já mentiu para quem opera.
   //
   // Medido em 2026-09-16: esta consulta pedia `reminder_extra_offsets_minutes`,
@@ -111,8 +120,8 @@ export default async function TiposDeAgendamentoPage() {
   // Nome válido primeiro; sem nome, e-mail do mesmo usuário. Não chamar a rota ampla da equipe.
   const identidades = await rotulosDosResponsaveisDaAgenda((pessoas ?? []).map((p) => String(p.user_id)), t);
 
-  // FORK MIA (9015): o Teams nos tipos e o aviso em "Suas agendas".
-  const teams = await teamsNaTelaDeTipos({ organizationId: activeOrg.orgId, userId: user.id, microsoftConfigurada: await microsoftEstaConfigurada() });
+  // FORK MIA (9015): o Teams nos tipos (portão desligado desde a MIA-483).
+  const teams = await teamsNaTelaDeTipos({ organizationId: activeOrg.orgId });
   return (
     <div className="flex h-full flex-col gap-6 p-6">
       <CabecalhoDaSubTela titulo={tituloDaAgenda(org?.settings) ?? t("Agendamentos")} idioma={user.idioma}>
@@ -147,6 +156,9 @@ export default async function TiposDeAgendamentoPage() {
         }))}
         usuarioAtualId={user.id}
         podeConfigurarGoogle={ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent}
+        outlook={
+          outlookConfigurado || contasDoOutlook?.length ? { configurado: outlookConfigurado } : undefined
+        }
         podeEditar={podeEditar}
         clientePelaAgendaLigado={clientePelaAgendaLigado(org?.settings)}
         // A OPÇÃO DA AGENDA (migration 0343, issue #978): LIGADA por padrão, e a
@@ -159,8 +171,6 @@ export default async function TiposDeAgendamentoPage() {
         // `admin`, e não `manager` como os prazos ao lado: ligar reescreve as
         // etiquetas de todo contato com histórico. A RPC cobra de novo.
         podeLigarClientePelaAgenda={ROLE_RANK[activeOrg.role] >= ROLE_RANK.admin}
-        // FORK MIA (9011): Google e Outlook juntos, quando há Microsoft.
-        agendasConectadas={await agendasConectadasDaMia({ organizationId: activeOrg.orgId, userId: user.id, tiposTeamsDaPessoa: teams.tiposTeamsDaPessoa })}
         teams={teams}
         // A opção da issue #2063 (migration 0648): DESLIGADA por padrão, e
         // só o `true` explícito liga — a mesma régua de `meetAbertoLigado`.

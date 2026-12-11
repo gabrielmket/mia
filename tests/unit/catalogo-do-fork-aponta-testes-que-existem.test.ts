@@ -24,7 +24,7 @@ import { describe, expect, it } from "vitest";
  *     arquivo com esse nome em `tests/`, `lib/`, `app/` ou `components/`;
  *   - padrão (`obrigacoes-*.test.ts*`) e marcador (`...-<versão>.test.ts`) ficam de fora.
  *
- * A catraca `CAMINHO_ERRADO_CONHECIDO` guarda os 11 de hoje com o caminho certo de
+ * A catraca `CAMINHO_ERRADO_CONHECIDO` guarda os 10 de hoje com o caminho certo de
  * cada um. Ela só desce: o catálogo está em muitos PRs abertos, e o conserto das linhas
  * vira uma troca mecânica quando a pilha andar.
  *
@@ -46,7 +46,6 @@ const FORA_DA_BUSCA = new Set(["node_modules", ".next", "dist"]);
  * Não acrescente item: corrija o caminho no catálogo.
  */
 const CAMINHO_ERRADO_CONHECIDO: Record<string, string> = {
-  "tests/unit/agenda-microsoft.test.ts": "tests/invariants/agenda-microsoft.test.ts",
   "tests/unit/conversoes-da-meta-por-etapa.test.ts":
     "tests/invariants/conversoes-da-meta-por-etapa.test.ts",
   "tests/unit/empresa-unica.test.ts": "tests/invariants/empresa-unica.test.ts",

@@ -90,7 +90,11 @@ async function handle(req: NextRequest): Promise<Response> {
   // de `id`. Antes era uma leitura só, sem `range`: o PostgREST corta em 1000
   // linhas sem avisar, e o molde depois da linha 1000 nunca gerava a conta do
   // mês. Erro ou leitura cortada: 500 antes de qualquer lançamento, em vez de
-  // gerar os primeiros moldes como se fossem todos.
+  // gerar os primeiros moldes como se fossem todos. O upstream fez o mesmo
+  // conserto na v1.128 (#5059, laço de páginas próprio que, passadas 50
+  // páginas, segue calado com as primeiras): fica uma leitura só, esta, que
+  // falha fechado como pede `tests/unit/leitura-sem-teto-em-worker-e-cron.test.ts`.
+  // O teste dele (`cron-recorrentes-paginacao.test.ts`) roda contra ela.
   const lidos = await lerTodasAsPaginas<Molde>(
     (de, ate, pedirContagem) =>
       admin

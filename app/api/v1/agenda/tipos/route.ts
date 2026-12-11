@@ -70,7 +70,7 @@ import {
   recusaDoModeloDoLembrete,
   slugDe,
 } from "@/lib/agenda/tipos-de-agendamento";
-import { localDoTeamsParaOUpstream, marcarTipoComoTeams } from "@/lib/agenda-mia/tipos-com-teams";
+import { localDoTeamsParaOUpstream, marcarTipoComoTeams, TEAMS_NOS_TIPOS_LIGADO } from "@/lib/agenda-mia/tipos-com-teams";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
@@ -159,6 +159,18 @@ export async function POST(req: NextRequest): Promise<Response> {
   // FORK MIA (9015): "Microsoft Teams" é um "Link de vídeo" marcado como Teams
   // (o CHECK do local é do upstream). Ver lib/agenda-mia/tipos-com-teams.ts.
   const { corpo: corpoDoTipo, teams } = localDoTeamsParaOUpstream(await req.json().catch(() => ({})));
+  // MIA-483: com o portão desligado não há quem publique no Outlook, e um tipo
+  // Teams criado agora nunca ganharia link. A tela já não oferece a opção; a API
+  // recusa também, antes de qualquer leitura no banco. O PATCH não precisa: ele
+  // não traduz o apelido, e o Zod do upstream já recusa `microsoft_teams`.
+  if (teams && !TEAMS_NOS_TIPOS_LIGADO) {
+    return fail(
+      "validation_failed",
+      t("O Microsoft Teams ainda não está disponível como local de atendimento. Escolha outro local."),
+      422,
+      { requestId },
+    );
+  }
   const lido = criarComRascunhoSchema.safeParse(corpoDoTipo);
   if (!lido.success) {
     // A mensagem do Zod passa pelo dicionário, e não direto ao corpo da resposta:

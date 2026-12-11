@@ -13,6 +13,13 @@
  * (`PUT /api/v1/leads/[id]/itens`) e só depois devolve o motivo a quem abriu a
  * janela, que faz o ganho pelo caminho de sempre (o `/win` do menu, o `/move` do
  * arrasto) com o carimbo novo do negócio.
+ *
+ * FORK MIA (fusão v1.129): o upstream fez a pergunta do motivo no menu do card
+ * (#5181, `WinLeadDialog`) e o conserto dela (#5340). Esta janela já perguntava o
+ * motivo, então as duas regras dele vêm para cá em vez de abrir uma segunda janela
+ * no mesmo clique: a recusa `won_reason_invalid` aparece AQUI (`recusaDoMotivo`,
+ * nunca como toast genérico), e a escolha que saiu da lista do funil não fica
+ * marcada nem é reenviada. Teste: `tests/unit/ganho-do-card-pede-o-motivo.test.tsx`.
  */
 import { useState } from "react";
 
@@ -42,6 +49,7 @@ export function JanelaDoGanho({
   lead,
   pipelineId,
   enviando = false,
+  recusaDoMotivo = null,
   onConfirmar,
 }: {
   open: boolean;
@@ -49,6 +57,8 @@ export function JanelaDoGanho({
   lead: Pick<Lead, "id" | "title"> | null;
   pipelineId: string;
   enviando?: boolean;
+  /** A recusa do servidor ao motivo (`won_reason_invalid`), para mostrar na janela. */
+  recusaDoMotivo?: string | null;
   onConfirmar: (c: ConfirmacaoDoGanho) => void;
 }) {
   const t = useT();
@@ -61,10 +71,14 @@ export function JanelaDoGanho({
   const nomeDoGanho = funil?.ganho ?? t("Ganho");
   const motivos = funil?.motivos_de_ganho ?? [];
   const motivoObrigatorio = funil?.motivo_de_ganho_obrigatorio ?? false;
+  // #5340 do upstream: com lista, só vale a escolha que ainda está NELA. Depois de
+  // uma recusa o funil é relido; a escolha antiga que saiu da lista não fica
+  // marcada, e o Confirmar volta a pedir uma escolha (com o motivo obrigatório).
+  const motivoValido = motivos.length > 0 ? (motivos.includes(motivo) ? motivo : "") : motivo.trim();
   const lista = itens.rascunho?.itens ?? [];
   const falta = itens.pronto && !podeConfirmarGanho({ pedir, itens: lista });
   const valorRuim = itens.pronto && itens.valorAoSalvar === undefined;
-  const semMotivo = motivoObrigatorio && !motivo.trim();
+  const semMotivo = motivoObrigatorio && !motivoValido;
   const ocupado = enviando || itens.salvando;
   const bloqueado = ocupado || (!itens.pronto && !itens.falhou) || falta || valorRuim || semMotivo;
 
@@ -76,7 +90,7 @@ export function JanelaDoGanho({
       if (!r.ok) return;
       updatedAt = r.updatedAt;
     }
-    onConfirmar({ ...(motivo.trim() ? { wonReason: motivo.trim() } : {}), updatedAt });
+    onConfirmar({ ...(motivoValido ? { wonReason: motivoValido } : {}), updatedAt });
   }
 
   return (
@@ -134,11 +148,11 @@ export function JanelaDoGanho({
                   moeda={itens.moeda}
                   desabilitado={ocupado}
                 />
-                <MotivoDoGanho motivos={motivos} obrigatorio={motivoObrigatorio} valor={motivo} onValor={setMotivo} />
+                <MotivoDoGanho motivos={motivos} obrigatorio={motivoObrigatorio} valor={motivos.length > 0 ? motivoValido : motivo} onValor={setMotivo} recusa={recusaDoMotivo} />
               </div>
             </>
           ) : itens.falhou ? (
-            <MotivoDoGanho motivos={motivos} obrigatorio={motivoObrigatorio} valor={motivo} onValor={setMotivo} />
+            <MotivoDoGanho motivos={motivos} obrigatorio={motivoObrigatorio} valor={motivos.length > 0 ? motivoValido : motivo} onValor={setMotivo} recusa={recusaDoMotivo} />
           ) : null}
         </div>
 
@@ -167,11 +181,13 @@ function MotivoDoGanho({
   obrigatorio,
   valor,
   onValor,
+  recusa,
 }: {
   motivos: string[];
   obrigatorio: boolean;
   valor: string;
   onValor: (v: string) => void;
+  recusa: string | null;
 }) {
   const t = useT();
   const rotulo = obrigatorio ? t("Motivo do ganho") : t("Motivo do ganho (opcional)");
@@ -195,6 +211,11 @@ function MotivoDoGanho({
       ) : (
         <Input id="motivo-do-ganho" value={valor} maxLength={80} onChange={(e) => onValor(e.target.value)} />
       )}
+      {recusa ? (
+        <p role="alert" className="text-xs text-destructive">
+          {recusa}
+        </p>
+      ) : null}
     </div>
   );
 }

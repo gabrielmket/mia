@@ -45,15 +45,6 @@ const RAIZ = path.join(__dirname, "..", "..");
 /** O único arquivo de produção que pode escrever a versão à mão. */
 const MODULO_UNICO = path.join("lib", "graph-version.ts");
 
-/**
- * FORK MIA — a agenda do Outlook fala com OUTRA plataforma, que também põe um
- * número de versão no endereço: `graph.microsoft.com/v1.0` e os endereços de
- * identidade `…/oauth2/v2.0/…`. O padrão desta catraca casa com os dois. A
- * regra é a mesma, com o lugar próprio dela: só este arquivo escreve o número,
- * e ele não pode citar a Graph da Meta (conferido no caso abaixo).
- */
-const MODULO_UNICO_DA_MICROSOFT = path.join("lib", "agenda", "microsoft", "enderecos.ts");
-
 /** Onde mora código que chama a Graph valendo. */
 const ONDE_PROCURAR = ["app", "lib", "components", "hooks", "workers", "scripts"];
 
@@ -101,6 +92,8 @@ const E_VERSAO_DA_GRAPH = [
 
 /** Linhas que NÃO podem reprovar — senão a catraca vira ruído e alguém a desliga. */
 const NAO_E_VERSAO_DA_GRAPH = [
+  'const RAIZ = "https://graph.microsoft.com/v1.0";',
+  "  `https://login.microsoftonline.com/${tenant}/oauth2/v2.0/${passo}`;",
   '<div className="ds-sub">design system · v0.1</div>',
   'const release = "v1.25.0";',
   "const rota = `/api/v1/contacts`;",
@@ -115,6 +108,12 @@ const NAO_E_VERSAO_DA_GRAPH = [
  * linha) está em `tests/unit/helpers/sem-comentarios.ts`, junto da regra.
  */
 
+/**
+ * A "Graph" desta catraca é a da Meta. A Microsoft usa o mesmo formato no
+ * endereço, com versão própria que não sobe junto: só estes dois trechos saem.
+ */
+const ENDERECOS_DA_MICROSOFT = /graph\.microsoft\.com\/v1\.0|\/oauth2\/v2\.0\//g;
+
 /** As linhas de um fonte que escrevem a versão à mão, já sem comentário. */
 function linhasComVersao(fonte: string, arquivo?: string): string[] {
   // Atalho seguro: tirar comentário só troca caractere por espaço, e espaço não
@@ -123,7 +122,7 @@ function linhasComVersao(fonte: string, arquivo?: string): string[] {
   if (!LITERAL_DE_VERSAO.test(fonte)) return [];
   return semComentarios(fonte, arquivo)
     .split("\n")
-    .filter((linha) => LITERAL_DE_VERSAO.test(linha));
+    .filter((linha) => LITERAL_DE_VERSAO.test(linha.replace(ENDERECOS_DA_MICROSOFT, "")));
 }
 
 function varrer(diretorio: string, achados: string[] = []): string[] {
@@ -147,7 +146,7 @@ const ARQUIVOS = ONDE_PROCURAR.flatMap((pasta) => varrer(path.join(RAIZ, pasta))
 function culpados(): string[] {
   return ARQUIVOS.filter((caminho) => {
     const relativo = path.relative(RAIZ, caminho);
-    if (relativo === MODULO_UNICO || relativo === MODULO_UNICO_DA_MICROSOFT) return false;
+    if (relativo === MODULO_UNICO) return false;
     return linhasComVersao(fs.readFileSync(caminho, "utf8"), caminho).length > 0;
   }).map((caminho) => path.relative(RAIZ, caminho));
 }
@@ -163,15 +162,6 @@ describe("a versão da Graph tem um lugar só", () => {
     expect(ARQUIVOS.map((c) => path.relative(RAIZ, c))).toContain(MODULO_UNICO);
 
     expect(culpados()).toEqual([]);
-  });
-
-  it("FORK MIA: o lugar da Microsoft existe, é varrido e não esconde a Graph da Meta", () => {
-    expect(ARQUIVOS.map((c) => path.relative(RAIZ, c))).toContain(MODULO_UNICO_DA_MICROSOFT);
-    const fonte = fs.readFileSync(path.join(RAIZ, MODULO_UNICO_DA_MICROSOFT), "utf8");
-    // A exceção vale para os endereços da Microsoft. Se a versão da Meta
-    // aparecesse aqui, ela teria achado um segundo lugar sem a catraca ver.
-    expect(semComentarios(fonte, MODULO_UNICO_DA_MICROSOFT)).not.toMatch(/facebook.com|fbcdn|instagram.com/);
-    expect(linhasComVersao(fonte, MODULO_UNICO_DA_MICROSOFT).length).toBeGreaterThan(0);
   });
 
   it("o módulo único declara a versão — a catraca não passa com o arquivo apagado", () => {

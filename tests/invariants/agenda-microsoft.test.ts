@@ -1,280 +1,158 @@
-import { beforeAll, describe, expect, it } from "vitest";
-
-import { lastLine, sql } from "./gov-helpers";
-
 /**
- * A agenda do Outlook no banco (FORK MIA, migrations 9011, 9014 e 9015;
- * docs/fork/agenda-microsoft.md). Provado num Postgres de verdade:
+ * AGENDA DO OUTLOOK (#1754, migration 9511) — medida no Postgres.
  *
- *  - um destino por pessoa ENTRE Google e Outlook, inclusive contra o destino
- *    automático do primeiro catálogo do Google (que roda sem sessão);
- *  - a ocupação do Outlook chega com as colunas da do Google e respeita "não
- *    conta como ocupado";
- *  - a publicação pega o compromisso novo de quem tem destino no Outlook, a
- *    reserva cria o vínculo, e o já publicado no Google não é tocado;
- *  - o tipo Teams de quem publica no Google vira "Teams indisponível" uma vez.
+ * 1. A credencial da instalação não é servida ao navegador.
+ * 2. Só o service_role grava o espelho de ocupação.
+ * 3. A gravação troca a ocupação da agenda e ela passa a bloquear o dono.
+ * 4. Conta desconectada não regrava nada.
+ * 5. Salvar a escolha do Google não desliga a agenda do Outlook.
  */
+import { randomUUID } from "node:crypto";
 
-const ORG = "90110000-0000-4000-8000-0000000000aa";
-const PESSOA = "90110000-1111-4000-8000-0000000000aa";
-const CONEXAO_G = "90110000-2222-4000-8000-0000000000aa";
-const CAL_G = "90110000-3333-4000-8000-0000000000aa";
-const CONEXAO_M = "90110000-4444-4000-8000-0000000000aa";
-const CAL_M = "90110000-5555-4000-8000-0000000000aa";
-const CAL_M_LEITURA = "90110000-5555-4000-8000-0000000000bb";
-const TIPO_TEAMS = "90110000-6666-4000-8000-0000000000aa";
-const AP_NOVO = "90110000-7777-4000-8000-0000000000aa";
-const AP_NO_GOOGLE = "90110000-7777-4000-8000-0000000000bb";
-const AP_TEAMS = "90110000-7777-4000-8000-0000000000cc";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-/** Roda como a pessoa (sessão com JWT, aal2). Devolve a última linha. */
-function comoAPessoa(corpo: string): string {
-  return lastLine(
-    sql(`
-      begin;
-      set local role authenticated;
-      select set_config('request.jwt.claims', '{"sub":"${PESSOA}","aal":"aal2","role":"authenticated"}', true);
-      ${corpo}
-      commit;
-    `),
-  );
-}
+import { GOV_AGENT_A, GOV_ORG, seedGov } from "./gov-helpers";
 
-function valor(consulta: string): string {
-  return lastLine(sql(consulta));
-}
-
-beforeAll(() => {
-  sql(`
-    insert into auth.users (id, email) values ('${PESSOA}', 'mia-ms-agenda@invariant.test') on conflict (id) do nothing;
-    insert into public.organizations (id, slug, legal_name, display_name)
-      values ('${ORG}', 'mia-ms-agenda', 'MIA MS', 'MIA MS') on conflict (id) do nothing;
-    insert into public.user_organizations (user_id, organization_id, role, accepted_at)
-      values ('${PESSOA}', '${ORG}', 'manager', now()) on conflict do nothing;
-
-    insert into public.calendar_connections (id, organization_id, user_id, provider, account_email, status)
-      values ('${CONEXAO_G}', '${ORG}', '${PESSOA}', 'google_calendar', 'pessoa@gmail.invariant.test', 'healthy')
-      on conflict (id) do nothing;
-    insert into public.calendar_connection_calendars (id, organization_id, connection_id, external_calendar_id, name, is_primary, access_role, counts_for_conflicts, is_destination)
-      values ('${CAL_G}', '${ORG}', '${CONEXAO_G}', 'pessoa@gmail.invariant.test', 'Pessoal', true, 'owner', true, false)
-      on conflict (id) do nothing;
-
-    insert into public.mia_agenda_microsoft_conexoes (id, organization_id, user_id, conta_email, microsoft_user_id, status)
-      values ('${CONEXAO_M}', '${ORG}', '${PESSOA}', 'pessoa@empresa.invariant.test', 'oid-1', 'healthy')
-      on conflict (id) do nothing;
-    insert into public.mia_agenda_microsoft_calendarios (id, organization_id, conexao_id, calendario_externo_id, nome, padrao, papel, conta_como_ocupado, reunioes_permitidas)
-      values ('${CAL_M}', '${ORG}', '${CONEXAO_M}', 'cal-padrao', 'Calendário', true, 'owner', true, array['teamsForBusiness']),
-             ('${CAL_M_LEITURA}', '${ORG}', '${CONEXAO_M}', 'cal-feriados', 'Feriados', false, 'reader', false, array[]::text[])
-      on conflict (id) do nothing;
-
-    insert into public.mia_agenda_microsoft_eventos (organization_id, conexao_id, calendario_externo_id, evento_externo_id, inicio, fim)
-      values ('${ORG}', '${CONEXAO_M}', 'cal-padrao', 'ev-ocupa', timestamptz '2031-05-05 13:00+00', timestamptz '2031-05-05 14:00+00'),
-             ('${ORG}', '${CONEXAO_M}', 'cal-feriados', 'ev-feriado', timestamptz '2031-05-05 00:00+00', timestamptz '2031-05-06 00:00+00')
-      on conflict do nothing;
-
-    insert into public.calendar_event_types (id, organization_id, name, slug, location_kind, location_details, default_owner_user_id)
-      values ('${TIPO_TEAMS}', '${ORG}', 'Reunião Teams', 'reuniao-teams-ms-inv', 'video_link', 'Microsoft Teams', '${PESSOA}')
-      on conflict (id) do nothing;
-    insert into public.mia_agenda_tipos_com_teams (event_type_id, organization_id) values ('${TIPO_TEAMS}', '${ORG}') on conflict do nothing;
-  `);
+const pool = new pg.Pool({
+  connectionString: `postgresql://postgres:postgres@127.0.0.1:${process.env.TEST_DB_PORT ?? 54329}/postgres`,
+  max: 2,
 });
 
-describe("um destino por pessoa entre Google e Outlook", () => {
-  it("escolher o Outlook como destino tira o destino do Google, e o contrário também", () => {
-    const revG = valor(`select calendar_selection_revision from public.calendar_connections where id = '${CONEXAO_G}';`);
-    const revM = valor(`select revisao_da_escolha from public.mia_agenda_microsoft_conexoes where id = '${CONEXAO_M}';`);
-    comoAPessoa(`select public.fn_mia_agenda_selecao('${ORG}',
-      '{"google":[{"connection_id":"${CONEXAO_G}","revision":"${revG}"}],"microsoft":[{"connection_id":"${CONEXAO_M}","revision":"${revM}"}]}'::jsonb,
-      array['${CAL_G}']::uuid[], array['${CAL_M}']::uuid[], 'microsoft', '${CAL_M}');`);
-    expect(valor(`select destino from public.mia_agenda_microsoft_calendarios where id = '${CAL_M}';`)).toBe("t");
-    expect(valor(`select is_destination from public.calendar_connection_calendars where id = '${CAL_G}';`)).toBe("f");
-    expect(valor(`select counts_for_conflicts from public.calendar_connection_calendars where id = '${CAL_G}';`)).toBe("t");
-  });
-
-  it("o destino automático do Google (sem sessão) não toma o do Outlook", () => {
-    sql(`update public.calendar_connection_calendars set is_destination = true where id = '${CAL_G}';`);
-    expect(valor(`select is_destination from public.calendar_connection_calendars where id = '${CAL_G}';`)).toBe("f");
-    expect(valor(`select destino from public.mia_agenda_microsoft_calendarios where id = '${CAL_M}';`)).toBe("t");
-  });
-
-  it("agenda só-leitura do Outlook nunca é destino", () => {
-    let recusa = "";
-    try {
-      // Numa transação que não chega ao fim: tira o destino de escrita (para a
-      // chave de um destino por conexão não responder antes) e tenta o só-leitura.
-      sql(`
-        begin;
-        update public.mia_agenda_microsoft_calendarios set destino = false where id = '${CAL_M}';
-        update public.mia_agenda_microsoft_calendarios set destino = true where id = '${CAL_M_LEITURA}';
-        commit;
-      `);
-    } catch (e) {
-      const erro = e as { stderr?: Buffer | string; message?: string };
-      recusa = `${erro.stderr?.toString() ?? ""} ${erro.message ?? ""}`;
-    }
-    expect(recusa).toContain("microsoft_destino_sem_escrita");
-    expect(valor(`select destino from public.mia_agenda_microsoft_calendarios where id = '${CAL_M_LEITURA}';`)).toBe("f");
-  });
+const MICROSOFT = randomUUID();
+const AGENDA_MICROSOFT = randomUUID();
+const GOOGLE = randomUUID();
+const AGENDA_GOOGLE = randomUUID();
+const JANELA = ["2030-03-01T00:00:00.000Z", "2030-04-01T00:00:00.000Z"];
+const SALVAR = "select public.fn_microsoft_calendar_save($1,$2,$3::jsonb,$4,$5) as total";
+const item = (id: string, inicio: string) => ({
+  external_event_id: id,
+  starts_at: inicio,
+  ends_at: new Date(Date.parse(inicio) + 3_600_000).toISOString(),
+  is_all_day: false,
+  status: "confirmed",
+  transparency: "opaque",
+  ical_uid: null,
 });
 
-describe("a ocupação do Outlook", () => {
-  it("chega com as colunas da do Google e respeita 'não conta como ocupado'", () => {
-    const linhas = sql(`
-      select count(*) || '|' || min(starts_at)::text || '|' || min(connection_status)
-        from public.fn_mia_agenda_ocupacao_microsoft_do_dono('${ORG}', '${PESSOA}', timestamptz '2031-05-05 00:00+00', timestamptz '2031-05-06 00:00+00');
-    `);
-    const [n, inicio, situacao] = lastLine(linhas).split("|");
-    expect(n).toBe("1");
-    expect(inicio).toContain("2031-05-05 13:00");
-    expect(situacao).toBe("healthy");
-  });
-});
-
-describe("a publicação no Outlook", () => {
-  beforeAll(() => {
-    sql(`
-      insert into public.calendar_appointments (id, organization_id, title, starts_at, ends_at, owner_user_id)
-        values ('${AP_NOVO}', '${ORG}', 'Novo', now() + interval '2 days', now() + interval '2 days 1 hour', '${PESSOA}'),
-               ('${AP_NO_GOOGLE}', '${ORG}', 'No Google', now() + interval '3 days', now() + interval '3 days 1 hour', '${PESSOA}')
-        on conflict (id) do nothing;
-      update public.calendar_appointments set google_event_id = 'deskcommappnogoogle', google_connection_id = '${CONEXAO_G}', google_calendar_id = 'pessoa@gmail.invariant.test'
-       where id = '${AP_NO_GOOGLE}';
-    `);
-  });
-
-  it("pega o compromisso novo de quem publica no Outlook e não o que já está no Google", () => {
-    const ids = sql(`select id from public.fn_mia_agenda_microsoft_a_publicar(200) where organization_id = '${ORG}';`);
-    expect(ids).toContain(AP_NOVO);
-    expect(ids).not.toContain(AP_NO_GOOGLE);
-  });
-
-  it("a reserva cria o vínculo com o destino e devolve a reserva; a segunda espera", () => {
-    const r = valor(`select public.fn_mia_agenda_microsoft_compromisso('${ORG}', '${AP_NOVO}', 'claim')->'mirror'->>'calendar_id';`);
-    expect(r).toBe("cal-padrao");
-    expect(valor(`select escrita_pendente::text from public.mia_agenda_microsoft_compromissos where appointment_id = '${AP_NOVO}';`)).toBe(
-      '{"reserva": true}',
-    );
-    expect(valor(`select coalesce(public.fn_mia_agenda_microsoft_compromisso('${ORG}', '${AP_NOVO}', 'claim')::text, 'nulo');`)).toBe("nulo");
-  });
-});
-
-describe("Teams de quem publica no Google", () => {
-  it("vira 'Teams indisponível' uma vez", () => {
-    // Destino de volta para o Google: o tipo Teams desta pessoa fica sem Teams.
-    sql(`
-      update public.mia_agenda_microsoft_calendarios set destino = false where id = '${CAL_M}';
-      insert into public.calendar_appointments (id, organization_id, title, starts_at, ends_at, owner_user_id, event_type_id, location_kind, created_at)
-        values ('${AP_TEAMS}', '${ORG}', 'Reunião Teams', now() + interval '4 days', now() + interval '4 days 1 hour', '${PESSOA}', '${TIPO_TEAMS}', 'video_link', now() - interval '10 minutes')
-        on conflict (id) do nothing;
-    `);
-    sql(`select public.fn_mia_agenda_microsoft_teams_sem_outlook(200);`);
-    expect(valor(`select teams_estado || '|' || teams_erro from public.mia_agenda_microsoft_compromissos where appointment_id = '${AP_TEAMS}';`)).toBe(
-      "falhou|sem_destino",
-    );
-    expect(valor(`select public.fn_mia_agenda_microsoft_teams_sem_outlook(200);`)).toBe("0");
-  });
-});
-
-/**
- * As duas funções que a SESSÃO da pessoa chama (`fn_mia_agenda_selecao` e
- * `fn_mia_agenda_microsoft_resolver`) são `security definer` e escrevem. A
- * varredura `hardening-definer-varredura` só as aceita em AUTHENTICATED_PERMITIDO
- * com a prova de que quem é de fora não tem efeito. A prova é esta: anon sem
- * EXECUTE, e viewer, outra empresa e colega (que não é o dono) recusados, com o
- * estado conferido antes e depois. O controle no fim é a própria pessoa
- * passando, para a recusa não ser um argumento errado disfarçado.
- */
-describe("quem não é a pessoa não escolhe a agenda nem decide o conflito", () => {
-  const VIEWER = "90110000-1111-4000-8000-0000000000bb";
-  const COLEGA = "90110000-1111-4000-8000-0000000000cc";
-  const ESTRANHO = "90110000-1111-4000-8000-0000000000dd";
-  const OUTRA_ORG = "90110000-0000-4000-8000-0000000000bb";
-
-  /** Roda como outra sessão e devolve a recusa do banco ("" se passou). */
-  function recusaComo(sub: string, corpo: string): string {
-    try {
-      sql(`
-        begin;
-        set local role authenticated;
-        select set_config('request.jwt.claims', '{"sub":"${sub}","aal":"aal2","role":"authenticated"}', true);
-        ${corpo}
-        commit;
-      `);
-      return "";
-    } catch (e) {
-      const erro = e as { stderr?: Buffer | string; message?: string };
-      return `${erro.stderr?.toString() ?? ""} ${erro.message ?? ""}`;
-    }
+async function como<T>(papel: string, claims: Record<string, unknown>, f: (c: pg.PoolClient) => Promise<T>) {
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    await client.query(`set local role ${papel}`);
+    await client.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]);
+    return await f(client);
+  } finally {
+    await client.query("rollback");
+    client.release();
   }
+}
 
-  const literal = (v: string): string => (v === "" ? "null" : `'${v}'`);
+beforeAll(async () => {
+  seedGov();
+  for (const [conexao, agenda, provedor, destino] of [
+    [MICROSOFT, AGENDA_MICROSOFT, "microsoft_calendar", false],
+    [GOOGLE, AGENDA_GOOGLE, "google_calendar", true],
+  ] as const) {
+    await pool.query(
+      `insert into calendar_connections(id, organization_id, user_id, provider, account_email, status)
+       values ($1,$2,$3,$4,$5,'healthy')`,
+      [conexao, GOV_ORG, GOV_AGENT_A, provedor, `${conexao}@invariant.test`],
+    );
+    await pool.query(
+      `insert into calendar_connection_calendars(id, organization_id, connection_id, external_calendar_id, name, is_destination, counts_for_conflicts, access_role)
+       values ($1,$2,$3,'principal','Principal',$4,true,$5)`,
+      [agenda, GOV_ORG, conexao, destino, destino ? "owner" : "reader"],
+    );
+  }
+});
 
-  const estadoDaEscolha = (): string =>
-    valor(`select (select c.destino::text || '|' || x.revisao_da_escolha::text
-                     from public.mia_agenda_microsoft_calendarios c
-                     join public.mia_agenda_microsoft_conexoes x on x.id = c.conexao_id
-                    where c.id = '${CAL_M}')
-               || '|' || (select is_destination::text from public.calendar_connection_calendars where id = '${CAL_G}');`);
+afterAll(() => pool.end());
 
-  const escolha = (): string => {
-    const revG = valor(`select calendar_selection_revision from public.calendar_connections where id = '${CONEXAO_G}';`);
-    const revM = valor(`select revisao_da_escolha from public.mia_agenda_microsoft_conexoes where id = '${CONEXAO_M}';`);
-    return `select public.fn_mia_agenda_selecao('${ORG}',
-      '{"google":[{"connection_id":"${CONEXAO_G}","revision":"${revG}"}],"microsoft":[{"connection_id":"${CONEXAO_M}","revision":"${revM}"}]}'::jsonb,
-      array['${CAL_G}']::uuid[], array['${CAL_M}']::uuid[], 'microsoft', '${CAL_M}');`;
-  };
-
-  const estadoDoCompromisso = (): string =>
-    valor(`select coalesce(proxima_tentativa_em::text, 'nulo') || '|' || coalesce(conflito::text, 'nulo')
-             from public.mia_agenda_microsoft_compromissos where appointment_id = '${AP_NOVO}';`);
-
-  const decisao = (): string => {
-    const rev = valor(`select revision::text from public.calendar_appointments where id = '${AP_NOVO}';`);
-    const local = valor(`select coalesce(google_local_revision::text, '') from public.calendar_appointments where id = '${AP_NOVO}';`);
-    const etag = valor(`select coalesce(etag, '') from public.mia_agenda_microsoft_compromissos where appointment_id = '${AP_NOVO}';`);
-    return `select public.fn_mia_agenda_microsoft_resolver('${ORG}', '${AP_NOVO}', ${literal(rev)}, ${literal(local)}, ${literal(etag)}, 'retry');`;
-  };
-
-  beforeAll(() => {
-    sql(`
-      insert into auth.users (id, email) values
-        ('${VIEWER}', 'mia-ms-viewer@invariant.test'),
-        ('${COLEGA}', 'mia-ms-colega@invariant.test'),
-        ('${ESTRANHO}', 'mia-ms-estranho@invariant.test')
-        on conflict (id) do nothing;
-      insert into public.organizations (id, slug, legal_name, display_name)
-        values ('${OUTRA_ORG}', 'mia-ms-agenda-b', 'MIA MS B', 'MIA MS B') on conflict (id) do nothing;
-      insert into public.user_organizations (user_id, organization_id, role, accepted_at) values
-        ('${VIEWER}', '${ORG}', 'viewer', now()),
-        ('${COLEGA}', '${ORG}', 'agent', now()),
-        ('${ESTRANHO}', '${OUTRA_ORG}', 'manager', now())
-        on conflict do nothing;
-    `);
+describe("a credencial da Microsoft é server-side", () => {
+  it.each(["anon", "authenticated"])("%s não tem privilégio nenhum", async (papel) => {
+    const r = await pool.query(
+      `select count(*)::int as n from information_schema.role_table_grants
+        where table_schema='public' and table_name='platform_microsoft_oauth' and grantee=$1`,
+      [papel],
+    );
+    expect(r.rows[0].n).toBe(0);
+    await expect(
+      como(papel, { role: papel }, (c) => c.query("select * from public.platform_microsoft_oauth")),
+    ).rejects.toMatchObject({ code: "42501" });
   });
 
-  it("anon não tem EXECUTE em nenhuma das duas", () => {
-    expect(valor(`select has_function_privilege('anon', 'public.fn_mia_agenda_selecao(uuid,jsonb,uuid[],uuid[],text,uuid)', 'execute');`)).toBe("f");
-    expect(valor(`select has_function_privilege('anon', 'public.fn_mia_agenda_microsoft_resolver(uuid,uuid,text,text,text,text)', 'execute');`)).toBe("f");
+  it("controle: service_role lê", async () => {
+    await expect(
+      como("service_role", { role: "service_role" }, (c) => c.query("select * from public.platform_microsoft_oauth")),
+    ).resolves.toBeDefined();
+  });
+});
+
+describe("fn_microsoft_calendar_save", () => {
+  const args = (itens: unknown[]) => [GOV_ORG, AGENDA_MICROSOFT, JSON.stringify(itens), ...JANELA];
+
+  it.each(["anon", "authenticated"])("%s não executa", async (papel) => {
+    await expect(
+      como(papel, { role: papel, sub: GOV_AGENT_A }, (c) => c.query(SALVAR, args([]))),
+    ).rejects.toMatchObject({ code: "42501" });
   });
 
-  it("viewer, outra empresa e colega não mudam a escolha de agendas da pessoa", () => {
-    const antes = estadoDaEscolha();
-    expect(recusaComo(VIEWER, escolha())).toContain("agenda_selecao_proibida");
-    expect(recusaComo(ESTRANHO, escolha())).toContain("agenda_selecao_proibida");
-    // O colega tem papel para escolher as agendas DELE; as da pessoa não são dele.
-    expect(recusaComo(COLEGA, escolha())).not.toBe("");
-    expect(estadoDaEscolha()).toBe(antes);
+  it("troca o espelho, carimba a cobertura e passa a ocupar o dono", async () => {
+    await como("service_role", { role: "service_role" }, async (c) => {
+      await c.query(SALVAR, args([item("antigo", "2030-03-10T13:00:00.000Z")]));
+      const r = await c.query(SALVAR, args([item("novo", "2030-03-12T13:00:00.000Z")]));
+      expect(r.rows[0].total).toBe(1);
+      const ocupado = await c.query(
+        "select starts_at from public.fn_agenda_ocupacao_google_do_dono($1,$2,$3,$4)",
+        [GOV_ORG, GOV_AGENT_A, ...JANELA],
+      );
+      expect(ocupado.rows.map((l) => new Date(l.starts_at).toISOString())).toEqual(["2030-03-12T13:00:00.000Z"]);
+      const agenda = await c.query(
+        "select sync_coverage, last_sync_at, sync_error from calendar_connection_calendars where id=$1",
+        [AGENDA_MICROSOFT],
+      );
+      expect(agenda.rows[0].sync_coverage).toMatchObject({ generation: expect.any(String) });
+      expect(agenda.rows[0].last_sync_at).not.toBeNull();
+    });
   });
 
-  it("viewer, outra empresa e colega não decidem o compromisso da pessoa; a pessoa decide", () => {
-    const antes = estadoDoCompromisso();
-    expect(recusaComo(VIEWER, decisao())).toContain("microsoft_decisao_proibida");
-    expect(recusaComo(ESTRANHO, decisao())).toContain("microsoft_decisao_proibida");
-    expect(recusaComo(COLEGA, decisao())).toContain("microsoft_decisao_proibida");
-    expect(estadoDoCompromisso()).toBe(antes);
+  it("conta desconectada não grava", async () => {
+    await expect(
+      como("postgres", { role: "service_role" }, async (c) => {
+        await c.query("update calendar_connections set status='disconnected' where id=$1", [MICROSOFT]);
+        await c.query(SALVAR, args([]));
+      }),
+    ).rejects.toMatchObject({ code: "42501" });
+  });
 
-    // Controle: com os mesmos argumentos, a dona do compromisso passa.
-    expect(recusaComo(PESSOA, decisao())).toBe("");
-    expect(estadoDoCompromisso()).not.toBe(antes);
+  it("não alcança agenda do Google", async () => {
+    await expect(
+      como("service_role", { role: "service_role" }, (c) =>
+        c.query(SALVAR, [GOV_ORG, AGENDA_GOOGLE, "[]", ...JANELA]),
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
+  });
+});
+
+describe("a escolha do Google não mexe no Outlook", () => {
+  it("salvar a seleção do Google mantém a agenda do Outlook contando", async () => {
+    await como("authenticated", { role: "authenticated", sub: GOV_AGENT_A }, async (c) => {
+      const rev = await c.query(
+        "select calendar_selection_revision::text as r from calendar_connections where id=$1",
+        [GOOGLE],
+      );
+      await c.query("select public.fn_google_selection($1,$2::jsonb,$3::uuid[],$4)", [
+        GOV_ORG,
+        JSON.stringify([{ connection_id: GOOGLE, revision: rev.rows[0].r }]),
+        [],
+        AGENDA_GOOGLE,
+      ]);
+      const r = await c.query(
+        "select counts_for_conflicts from calendar_connection_calendars where id=$1",
+        [AGENDA_MICROSOFT],
+      );
+      expect(r.rows[0].counts_for_conflicts).toBe(true);
+    });
   });
 });
