@@ -42,6 +42,7 @@ import { lerLugaresPorTipo, lerListaDeEspera } from "@/lib/implantacao/lista-de-
 import { lerConexoesDeBancoExterno, retratoDaConexao } from "@/lib/implantacao/banco-externo";
 import { diasDaProspeccaoDe, lerAjustesDosCanais, lerCanais, lerPausasAgendadas } from "@/lib/implantacao/canal";
 import { lerFunisDeEntrada } from "@/lib/implantacao/funil-de-entrada";
+import { lerNegocioDasConversas } from "@/lib/implantacao/negocio-da-conversa";
 import { lerOpcoesDoCatalogo } from "@/lib/implantacao/propostas-e-catalogo";
 import { retratoDaOperacaoDoDia, retratoDoAvisoDeMensagem, retratoDoAvisoDeTransferencia } from "@/lib/implantacao/aviso-e-operacao-do-dia";
 // FORK MIA (MIA-552): a apresentação do produto pela IA e o Broadcast oficial.
@@ -835,7 +836,7 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
       "`metas` (as metas de um mês: a do painel \"Meta do mês\", a da empresa e a de CADA VENDEDOR na tela Metas; `mes` escolhe o mês, o padrão é o corrente no fuso da empresa) " +
       "`avisos_da_equipe` (o aviso de caso e o de agendamento: ligado, conexão, destino, o resumo das 7h, e cada pessoa com o WhatsApp e a marca \"não enviar aviso de caso\"; telefone só com os 4 últimos dígitos) " +
       "e `broadcasts` (os disparos do Broadcast pelo número oficial, os 100 mais recentes: nome, situação, modelo, valores fixos, preço por mensagem gravado e o andamento contado das linhas; só o rascunho se edita pelo MCP). " +
-      "Em `canais`, cada número traz também os dias da prospecção, se guarda o histórico, se está pausado, as pausas agendadas, a distribuição do número (regra própria, modo, atendente padrão e responsáveis) e o funil de entrada. " +
+      "Em `canais`, cada número traz também os dias da prospecção, se guarda o histórico, se está pausado, as pausas agendadas, a distribuição do número (regra própria, modo, atendente padrão e responsáveis) o funil de entrada e se a conversa nova cria negócio (`conversa_nova_cria_negocio`). " +
       "QUANDO USAR: para ler antes de alterar, e para achar ids (de pessoa, de número, de fluxo) que outras ferramentas pedem. " +
       "Peça só as seções de que precisa: a resposta inteira é grande.",
     inputSchema: {
@@ -1064,6 +1065,8 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
         const equipe = regras.size > 0 ? await lerMembros(c.admin, c.orgId) : [];
         // Upstream 1.119 (9430): onde a conversa nova de cada número vira negócio.
         const entradas = await lerFunisDeEntrada(c);
+        // Upstream 1.124 (9459, MIA-410): se a conversa nova de cada número cria negócio.
+        const negocios = await lerNegocioDasConversas(c);
         r.canais = canais.map((s) => ({
           id: s.id,
           nome: nomeDoCanal(s),
@@ -1080,6 +1083,7 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
           pausas_agendadas: pausas.filter((a) => a.todos_os_numeros || a.numero_id === s.id).map((a) => ({ id: a.id, inicio: a.inicio, fim: a.fim, situacao: a.situacao, todos_os_numeros: a.todos_os_numeros })),
           distribuicao: retratoDaDistribuicao(regras.get(s.id), equipe),
           funil_de_entrada: entradas.get(s.id) ?? { padrao: true, funil: null, etapa: null },
+          conversa_nova_cria_negocio: negocios.get(s.id) ?? true,
         }));
       }
 

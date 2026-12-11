@@ -87,6 +87,7 @@ import {
   type OrganizacaoDaImplantacao,
 } from "./base";
 import { retratoDaOperacaoDoDia, retratoDoAvisoDeMensagem, retratoDoAvisoDeTransferencia } from "./aviso-e-operacao-do-dia";
+import { definirLinksDeContato, retratoDosLinksDeContato } from "./links-de-contato";
 import {
   conferirMetasPorVendedor,
   gravarMetasPorVendedor,
@@ -120,6 +121,12 @@ export interface PedidoDeEmpresa {
    * da tela de Desempenho (`lib/crm/metas/gravar.ts`).
    */
   meta_do_mes?: { valor_cents: number; mes?: string };
+  /**
+   * Upstream 1.125 (#5128, MIA-410): os TIPOS DE LINK do contato que a ficha e o
+   * funil mostram (`settings.links_de_contato.tipos`). A lista inteira; `null`
+   * volta ao catálogo inteiro. Ver `./links-de-contato.ts`.
+   */
+  links_de_contato?: string[] | null;
   /**
    * Upstream 1.119 (9410, MIA-442): a META DE VENDAS DE CADA VENDEDOR
    * (`crm_metas.vendedor_id`), a da tela Metas (`definirMetaMensal`), pelo
@@ -382,6 +389,14 @@ export async function configurarEmpresa(
       });
   }
 
+  // Upstream 1.125 (#5128): os tipos de link do contato, pelo caminho de
+  // `PATCH /api/v1/settings/links-de-contato` (`./links-de-contato.ts`).
+  const links =
+    pedido.links_de_contato !== undefined
+      ? await definirLinksDeContato(c, pedido.links_de_contato)
+      : { ...retratoDosLinksDeContato(org.settings), desfecho: "ja_estava" as const };
+  if (links.desfecho === "atualizou") mudancas.push("tipos de link do contato");
+
   let metaDoMes: { mes: string; valor_cents: number } | null = null;
   if (pedido.meta_do_mes) {
     const r = await garantirMetaDoMes(c, d.timezone, pedido.meta_do_mes);
@@ -409,6 +424,7 @@ export async function configurarEmpresa(
       modo_de_venda: d.modo_de_venda,
       dias_de_retencao_de_midia: d.media_retention_days,
       limpeza_automatica_de_midia: d.media_retention_enforced,
+      links_de_contato: { tipos: links.tipos, padrao: links.padrao },
       ...(metaDoMes ? { meta_do_mes: metaDoMes } : {}),
       ...(metasDosVendedores ? { metas_por_vendedor: metasDosVendedores } : {}),
       ...(art15Gravado ? { art15: art15Gravado } : {}),

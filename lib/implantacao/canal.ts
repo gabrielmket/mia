@@ -36,6 +36,10 @@
  * Upstream 1.119 (9430, MIA-96) — o FUNIL DE ENTRADA do número: onde a conversa
  * nova dele vira negócio. Mora em `./funil-de-entrada.ts`, que explica o espelho.
  *
+ * Upstream 1.124 (9459, #4670, MIA-410) — "CONVERSAS NOVAS CRIAM NEGÓCIO" do
+ * número: desligada, a conversa nova dele não vira card. Mora em
+ * `./negocio-da-conversa.ts`, que explica o espelho.
+ *
  * .85 — a JANELA DE RESPOSTA do número (`resposta_start_hour`/`resposta_end_hour`,
  * 0495), pela régua de `PUT /api/v1/ai/pacing`: é o ajuste que o horário da IA
  * pede quando a deixa ativa fora dela. Só a resposta: a janela de disparo, o
@@ -72,6 +76,7 @@ import {
   type DistribuicaoPedida,
 } from "./distribuicao-do-numero";
 import { definirFunilDeEntrada, type FunilDeEntradaLido, type FunilDeEntradaPedido } from "./funil-de-entrada";
+import { definirNegocioDaConversa } from "./negocio-da-conversa";
 
 /** Todos os dias: o padrão da coluna (0642) para a conexão que nunca escolheu. */
 export const TODOS_OS_DIAS = [0, 1, 2, 3, 4, 5, 6] as const;
@@ -130,6 +135,11 @@ export interface PedidoDeCanal {
    * `./funil-de-entrada.ts`.
    */
   funil_de_entrada?: FunilDeEntradaPedido;
+  /**
+   * Upstream 1.124 (9459, MIA-410): as conversas novas DESTE número criam
+   * negócio no funil? Ligada é o padrão. Ver `./negocio-da-conversa.ts`.
+   */
+  conversa_nova_cria_negocio?: boolean;
 }
 
 export interface AgendaDePausaLida {
@@ -257,6 +267,7 @@ export interface CanalConfigurado {
   distribuicao?: DistribuicaoDoNumero & { desfecho: Desfecho };
   janela_de_resposta?: { inicio_hora: number; fim_hora: number; propria: boolean; desfecho: "atualizou" | "ja_estava"; turnos_reprogramados?: number | null };
   funil_de_entrada?: FunilDeEntradaLido & { desfecho: "atualizou" | "ja_estava" };
+  conversa_nova_cria_negocio?: { cria: boolean; desfecho: "atualizou" | "ja_estava" };
   avisos: string[];
 }
 
@@ -280,6 +291,7 @@ export async function configurarCanal(
     pedido.distribuicao !== undefined ||
     pedido.janela_de_resposta !== undefined ||
     pedido.funil_de_entrada !== undefined ||
+    pedido.conversa_nova_cria_negocio !== undefined ||
     (pedido.pausa_agendada !== undefined && pedido.pausa_agendada.todos_os_numeros !== true);
   if (precisaDoCanal && !pedido.canal) {
     throw new Recusa(
@@ -647,6 +659,21 @@ export async function configurarCanal(
               "Os negócios que já existem não mudam de funil. A campanha com funil próprio e quem já é cliente continuam na regra deles. " +
               "Funil arquivado volta sozinho ao funil padrão; etapa arquivada (ou que virou ganho/perda), à etapa de entrada do funil."
           : "A conversa NOVA deste número volta a virar negócio no funil padrão da organização. Os negócios que já existem não mudam.",
+      );
+    }
+  }
+
+  // ── conversa nova cria negócio: o caminho de `PATCH /api/v1/channel-sessions/[id]/negocio-da-conversa` (upstream 1.124) ──
+  if (pedido.conversa_nova_cria_negocio !== undefined && canal) {
+    const feito = await definirNegocioDaConversa(c, canal, pedido.conversa_nova_cria_negocio);
+    r.conversa_nova_cria_negocio = feito;
+    if (feito.desfecho === "atualizou") {
+      mudancas.push("conversa nova cria negócio");
+      avisos.push(
+        feito.cria
+          ? "As conversas NOVAS deste número voltam a criar negócio no funil (o padrão)."
+          : "As conversas NOVAS deste número deixam de criar negócio no funil: o contato nasce, a conversa aparece no Inbox e o agente de IA atende; só o card não nasce. " +
+              "Os negócios que já existem não mudam, e criar o negócio à mão (na conversa, na ficha) continua igual. O funil de entrada do número só vale com a opção ligada.",
       );
     }
   }

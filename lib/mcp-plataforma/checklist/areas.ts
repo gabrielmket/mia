@@ -35,6 +35,7 @@ import { nomeDoCanal } from "@/lib/channels/estado";
 import { STATUS_SAUDAVEL } from "@/lib/channels/health";
 import { listSelectableChannels } from "@/lib/channels/selectable";
 import { lerModoDeVenda } from "@/lib/empresas/modo-de-venda";
+import { retratoDosLinksDeContato } from "@/lib/implantacao/links-de-contato";
 import { lerAmbiente, nomeAindaEhPlaceholder } from "@/lib/instalacao/ambiente";
 import { ROTULO_DO_PASSO } from "@/lib/leads/agent-mapping";
 import { configAssinatura } from "@/lib/messaging/assinatura";
@@ -84,6 +85,8 @@ const empresa: AreaDoChecklist = {
       // A limpeza automática de mídia antiga (upstream 1.74, 0557): ligada, apaga mídia velha sem volta.
       limpeza_automatica_de_midia: org.media_retention_enforced,
       dias_de_retencao_de_midia: org.media_retention_days ?? 365,
+      // Upstream 1.125 (#5128, MIA-410): os tipos de link que a ficha e o funil mostram.
+      links_de_contato: retratoDosLinksDeContato(org.settings),
     };
     if (nomeAindaEhPlaceholder(org)) {
       r.falta.push({

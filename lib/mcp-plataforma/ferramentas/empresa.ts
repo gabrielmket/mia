@@ -19,6 +19,7 @@ import {
   TETO_DO_VALOR_EM_CENTAVOS,
 } from "@/lib/implantacao/metas-por-vendedor";
 import { recusar } from "@/lib/mcp-plataforma/recusa";
+import { TODOS_OS_TIPOS_DE_LINK } from "@/lib/leads/tipos-por-organizacao";
 import { MOEDAS_SERVIDAS } from "@/lib/money";
 import { ROUTING_MODES } from "@/lib/schemas/routing";
 
@@ -32,6 +33,7 @@ export const FERRAMENTAS_DE_EMPRESA: readonly FerramentaDePlataforma[] = [
       "Ajusta os DADOS DA EMPRESA de um cliente: nome de exibição, razão social, CNPJ, fuso horário, idioma, moeda, modo de venda (para empresas ou para pessoas), " +
       "e os dados de privacidade (e-mail do encarregado, endereço da política, dias de retenção de mídia e se a limpeza automática de mídia antiga está ligada). " +
       "Grava também a META DO MÊS (`meta_do_mes`, o faturamento dos negócios ganhos da empresa inteira, em centavos): é ela que vira a barra do painel \"Meta do mês\" e do link para o dono. " +
+      "E os TIPOS DE LINK do contato (`links_de_contato`: quais redes e endereços a ficha e o funil mostram; null volta a todos). " +
       "Grava as METAS DE CADA VENDEDOR (`metas_por_vendedor`, a tela Configurações › Metas): quantidade de vendas ganhas ou valor vendido no mês, por pessoa da equipe. " +
       "Grava as ALÍNEAS DO ART. 15 (`art15`, o cartão de Configurações › Empresa): o texto que o relatório de acesso imprime em nome do cliente. O TEXTO VEM DO CLIENTE: grave só o que ele escreveu. " +
       "Só os campos que VIERAM mudam; o que veio igual ao que está gravado responde `ja_estava`. " +
@@ -96,6 +98,16 @@ export const FERRAMENTAS_DE_EMPRESA: readonly FerramentaDePlataforma[] = [
         .describe(
           "A meta do mês da empresa inteira: a soma do valor dos negócios GANHOS no mês, nos funis em que ganhar é receita. " +
             "É a mesma meta da tela Desempenho (sem pessoa nem agente). A mesma meta já gravada responde `ja_estava`.",
+        ),
+      // Upstream 1.125 (#5128, MIA-410): os tipos de link do contato da empresa.
+      links_de_contato: z
+        .array(z.string().trim().min(1).max(40))
+        .max(TODOS_OS_TIPOS_DE_LINK.length * 2)
+        .nullable()
+        .optional()
+        .describe(
+          `Os tipos de link que a ficha do contato e o funil mostram (Configurações › Tipos de link do contato), a lista INTEIRA, ao menos um: ${TODOS_OS_TIPOS_DE_LINK.join(", ")}. ` +
+            "Tipo fora do catálogo é recusado. null = volta ao padrão (todos os tipos). Só muda o que aparece: link já gravado num contato não se apaga.",
         ),
       // Upstream 1.119 (9410, MIA-442): a meta de `definirMetaMensal`, por vendedor.
       metas_por_vendedor: z
