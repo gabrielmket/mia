@@ -22,7 +22,8 @@
 #   3b. roda o easypanel/bootstrap.sh DE VERDADE (modo update, env fictícia, sem OWNER_EMAIL)
 #      sob disputa provocada por uma sessão que segura lock em public.conversations
 #      (MIA-348): disputa curta cura na 2ª passada sem prender o app; disputa que não
-#      acaba vira erro no carimbo, e some na rodada seguinte.
+#      acaba vira erro no carimbo, e some na rodada seguinte; nela, o `add column if not
+#      exists` cujo alvo já está no banco sai como "sem mudança" e não conta (MIA-894).
 #   3c. o bootstrap de verdade com o `create` de uma política restritiva de
 #      public.conversations perdendo a disputa nas 3 passadas (o `drop` ganha): a
 #      conferência das regras a recria do arquivo, igual, e o carimbo fica com 0 (MIA-354).
@@ -582,6 +583,20 @@ if segurar_lock 900; then
   else conferir 0 "3b caso 3: não foram as 3 passadas" "$(grep -E 'passada' "$LOGS/bootstrap-caso3.log" | cut -c1-200 | tr '\n' ';')"; fi
   if [ "${erros3:-0}" -gt 0 ] 2>/dev/null && printf '%s' "$AMOSTRA_C3" | grep -qi 'lock timeout'; then conferir 1 "3b caso 3: erros_inesperados > 0, com lock timeout na amostra" "$erros3 erro(s)"
   else conferir 0 "3b caso 3: o carimbo não contou a disputa" "$DEPOIS_C3 · $(printf '%s' "$AMOSTRA_C3" | cut -c1-200 | tr '\n' ';')"; fi
+  # MIA-894: as duas colunas da 0222 (baseline.sql) pedem o lock exclusivo antes de olhar
+  # o `if not exists`, perdem, e já estão no banco: saem como "sem mudança", e não como
+  # erro. O contador é o que sobra: os erros do log da última passada (o psql de verdade)
+  # menos os "sem mudança" dela. As políticas de conversations que perderam continuam no
+  # banco (o `drop` também perdeu), então a conferência das regras não mexe na conta.
+  for col in service_revision service_closed_at; do
+    if grep -q "sem mudança: public.conversations.$col já existia" "$LOGS/bootstrap-caso3.log"; then conferir 1 "3b caso 3: public.conversations.$col perdeu o lock sem nada a mudar e não conta (MIA-894)"
+    else conferir 0 "3b caso 3: public.conversations.$col não saiu como \"sem mudança\" (MIA-894)" "$(grep -E "sem mudança|conta: " "$LOGS/bootstrap-caso3.log" | grep "$col" | head -2 | cut -c1-200 | tr '\n' ';')"; fi
+  done
+  docker cp "$C:/tmp/baseline.log" "$LOGS/baseline-caso3.log" >/dev/null 2>&1
+  ERROS_LOG3=$(FORA "$LOGS/baseline-caso3.log" 2>/dev/null | grep -c .)
+  SEM3=$(awk '/passada 2 de 3:/ { n = 0; dentro = 1; next } /passada 3 de 3:/ { dentro = 0 } dentro && /sem mudança: / { n++ } END { print n + 0 }' "$LOGS/bootstrap-caso3.log")
+  if [ "${SEM3:-0}" -ge 2 ] 2>/dev/null && [ "${erros3:-x}" = "$((ERROS_LOG3 - SEM3))" ]; then conferir 1 "3b caso 3: erros_inesperados = erros do log da última passada menos os \"sem mudança\" (MIA-894)" "$erros3 = $ERROS_LOG3 - $SEM3"
+  else conferir 0 "3b caso 3: o contador não bate com o log da última passada (MIA-894)" "erros_inesperados ${erros3:-?} · erros no log ${ERROS_LOG3:-?} · sem mudança na última passada ${SEM3:-?}"; fi
   BOOT >"$LOGS/bootstrap-caso3-depois.log" 2>&1; RC3B=$?
   erros3b=$(PSQL -tAc "select erros_inesperados from public.schema_baseline where id = 1" 2>&1)
   if [ "$RC3B" = 0 ] && [ "$erros3b" = 0 ]; then conferir 1 "3b caso 3: solto o lock, a rodada seguinte volta a 0"
