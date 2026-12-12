@@ -937,10 +937,15 @@ export async function configurarAtendimento(
 
     // A tela não recusa, e o MCP também não: avisa. Tag de contato novo que é
     // também etiqueta de contato interno faz TODA ficha nova nascer interna
-    // (sem card e sem IA), a mesma régua de `ehContatoInterno`.
+    // (sem card e sem IA), a mesma régua de `ehContatoInterno`. Vale pelos dois
+    // caminhos: mudar a tag, ou mudar as etiquetas internas com a tag já gravada.
     avisos.length = 0;
     const tagFinal = tagDeContatoNovoDaOrg(novo);
-    if (pedido.tag_de_contato_novo !== undefined && tagFinal !== null && ehContatoInterno([tagFinal], tagsInternasDaOrg(novo))) {
+    if (
+      (pedido.tag_de_contato_novo !== undefined || pedido.etiquetas_de_contato_interno !== undefined) &&
+      tagFinal !== null &&
+      ehContatoInterno([tagFinal], tagsInternasDaOrg(novo))
+    ) {
       avisos.push(
         `A tag de contato novo "${tagFinal}" é também uma etiqueta de CONTATO INTERNO: toda ficha nova vai nascer interna, sem card no funil e sem resposta da IA. ` +
           "Troque a tag, ou tire-a de `etiquetas_de_contato_interno`, se não for isso que a empresa quer.",

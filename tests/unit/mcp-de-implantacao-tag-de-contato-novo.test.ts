@@ -195,6 +195,15 @@ describe("a tag de contato novo (9611) · plataforma_configurar_atendimento, `ta
     expect(r.dados.avisos).toEqual([expect.stringContaining("CONTATO INTERNO")]);
   });
 
+  it("AVISA também pelo outro caminho: mudar só as etiquetas internas com a tag de contato novo já gravada", async () => {
+    const c = await preparar();
+    orgDa(c).settings = { crm: { tag_de_contato_novo: "equipe" } };
+    const r = await ok(c, "plataforma_configurar_atendimento", { etiquetas_de_contato_interno: ["Equipe"] });
+    expect(r.dados.desfecho).toBe("atualizou");
+    expect(crmDa(c).tag_de_contato_novo).toBe("equipe");
+    expect(r.dados.avisos).toEqual([expect.stringContaining("CONTATO INTERNO")]);
+  });
+
   it("os pedidos que não trazem o campo não tocam a chave", async () => {
     const c = await preparar();
     orgDa(c).settings = { crm: { tag_de_contato_novo: "novocontato" } };

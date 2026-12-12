@@ -73,7 +73,7 @@ export async function definirTagDeContatoNovo(
     return { ok: false, error: "erro_ao_gravar" };
   }
 
-  // A mesma régua que o banco repete ao ler: a tag gravada é a tag aplicada.
+  // `settings` é jsonb compartilhado: ler, mesclar e gravar preserva o que não é nosso.
   // Desligar tira a chave, e o banco volta a ler "ausente".
   const settings = (atual?.settings ?? {}) as Record<string, unknown>;
   const { tag, anterior, settings: novo } = mesclarTagDeContatoNovo(settings, entrada.data.tag);
