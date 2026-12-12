@@ -182,6 +182,7 @@ export const FERRAMENTAS_DE_EMPRESA: readonly FerramentaDePlataforma[] = [
       "Do upstream 1.119: `aviso_de_transferencia_com_nome` (o primeiro nome do cliente no aviso de transferência que vai ao número de avisos da EQUIPE) e " +
       "`operacao_do_dia` (as etiquetas de cada seção da tela Operação do dia, as etapas que contam como proposta e a hora do relatório diário). " +
       "Do upstream 1.117: `cor_por_canal_no_aviso` (o aviso de mensagem nova da equipe na cor do canal, ou no neutro). " +
+      "Do upstream 1.131/1.132: `tag_de_contato_novo` (a etiqueta que toda ficha NOVA recebe ao nascer; vazio desliga). " +
       "Só os campos que VIERAM mudam; pedido igual ao que está gravado responde `ja_estava`. As duas primeiras decisões andam juntas: rodízio sem restringir a visibilidade deixa todo mundo vendo a carteira do colega. " +
       "ATENÇÃO: tudo aqui vale na hora, inclusive para o agente que já está no ar. A assinatura ligada aparece na PRÓXIMA mensagem que o cliente final receber. " +
       "O QUE NÃO FAZ: não define a distribuição de cada NÚMERO (quem recebe, o modo próprio e o atendente padrão do número: é plataforma_configurar_canal, `distribuicao`) " +
@@ -379,6 +380,18 @@ export const FERRAMENTAS_DE_EMPRESA: readonly FerramentaDePlataforma[] = [
           "true (o padrão): o aviso de MENSAGEM NOVA que a equipe recebe no sistema (o toast e a notificação) mostra uma faixa e o logo da rede na cor dela (WhatsApp verde, Telegram azul). " +
             "false: o aviso volta ao neutro. O nome do canal abre o texto nos dois casos. Vale para a empresa inteira; o cliente final não vê nada diferente. " +
             "A leitura (`aviso_de_mensagem` na seção atendimento de plataforma_ver_configuracao) devolve a cor de cada canal.",
+        ),
+      // Upstream 1.131/1.132 (9611, #5441, MIA-898): a opção de `definirTagDeContatoNovo`.
+      tag_de_contato_novo: z
+        .string()
+        .max(TAMANHO_MAXIMO_DA_TAG)
+        .optional()
+        .describe(
+          'A TAG DE CONTATO NOVO (a tela Configurações › Tags): a etiqueta que toda ficha que NASCE recebe, de uma conversa nova no WhatsApp, Instagram ou Messenger, ou da importação da agenda do celular ou do histórico. ' +
+            `Até ${TAMANHO_MAXIMO_DA_TAG} caracteres, gravada aparada e em minúsculas. "" desliga (o padrão de toda empresa). ` +
+            "Contato que já existe NUNCA é tocado: não há como aplicar a tag nas fichas antigas por aqui. " +
+            "Não use uma etiqueta de `etiquetas_de_contato_interno`: toda ficha nova nasceria interna, sem card e sem IA (a resposta avisa). " +
+            "A leitura é `tag_de_contato_novo` na seção atendimento de plataforma_ver_configuracao (null = desligada).",
         ),
     },
     exemplo: { organization_id: ORG_DE_EXEMPLO, modo: "round_robin", visibilidade: "own_and_unassigned", devolver_para_a_ia_apos_minutos: 60 },

@@ -34,10 +34,20 @@ import { agentMcpCreateSchema } from "@/lib/ai/agents/validation";
 
 const PAR = { provider: "openai", model: "gpt-5.6-terra" };
 
+/**
+ * Desde a fusão 1.130 a 1.132 (upstream #5486, doc 434), agente NOVO abre no
+ * modo simples, que desmonta a grade avançada: `#name`, `#model` e
+ * `#credential_id` só existem no avançado. `avancado` liga a preferência do
+ * navegador antes de montar, como quem já tinha aberto as configurações
+ * avançadas; sem ela, o teste mede o modo em que o cliente cai de verdade.
+ */
 function criar(opcoes: {
   podeEscolherIa: boolean;
   iaDaPlataforma?: { provider: string; model: string } | null;
+  avancado?: boolean;
 }) {
+  window.localStorage.removeItem("agente-configuracao-avancada");
+  if (opcoes.avancado) window.localStorage.setItem("agente-configuracao-avancada", "true");
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const r = render(
     <QueryClientProvider client={qc}>
@@ -51,7 +61,8 @@ function criar(opcoes: {
       />
     </QueryClientProvider>,
   );
-  fireEvent.change(r.container.querySelector("#name")!, { target: { value: "Rafa" } });
+  // O marcador do "Me mostra como" está no campo de nome dos dois modos.
+  fireEvent.change(screen.getByTestId("nome-do-agente"), { target: { value: "Rafa" } });
   const botaoCriar = () => screen.getByRole("button", { name: /criar agente/i });
   return { ...r, botaoCriar };
 }
@@ -63,7 +74,8 @@ describe("admin do cliente cria agente com a IA da plataforma", () => {
   });
 
   it("⭐ o botão habilita, e o agente nasce com o par da plataforma e a chave da instalação", async () => {
-    const { botaoCriar, container } = criar({ podeEscolherIa: false, iaDaPlataforma: PAR });
+    // No avançado: é lá que o seletor de chave existiria (no simples ele some para todos).
+    const { botaoCriar, container } = criar({ podeEscolherIa: false, iaDaPlataforma: PAR, avancado: true });
 
     expect(
       botaoCriar(),
@@ -134,7 +146,7 @@ describe("admin do cliente cria agente com a IA da plataforma", () => {
   });
 
   it("a plataforma continua escolhendo (o controle): sem modelo e chave, não cria", () => {
-    const { botaoCriar, container } = criar({ podeEscolherIa: true, iaDaPlataforma: PAR });
+    const { botaoCriar, container } = criar({ podeEscolherIa: true, iaDaPlataforma: PAR, avancado: true });
 
     // O par da plataforma é só para quem NÃO escolhe; quem escolhe começa em branco.
     expect(botaoCriar()).toBeDisabled();

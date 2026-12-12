@@ -126,7 +126,7 @@ export const DICIONARIO_DAS_TRILHAS_MIA: Traducoes = {
   "Nada: mudar o agente no ar é publicar, e publicar é clique seu.": { es: "Nada: cambiar el agente activo es publicar, y publicar es un clic tuyo." },
   "Pronto. Conferi em Agentes: a versão publicada de {nome} está ativa só no horário. Fora dele, a conversa fica com a equipe.": { es: "Listo. Verifiqué en Agentes: la versión publicada de {nome} está activa solo en el horario. Fuera de él, la conversación queda con el equipo." },
   "Clique em Editar no agente que atende.": { es: "Haz clic en Editar en el agente que atiende." },
-  "Na aba Configuração, em Conversa com o cliente, desça até Horário de atendimento da IA.": { es: "En la pestaña Configuración, en Conversa con el cliente, baja hasta Horario de atención de la IA." },
+  "Na aba Configuração, se a tela estiver na configuração simples, clique em Abrir configurações avançadas. Em Conversa com o cliente, desça até Horário de atendimento da IA.": { es: "En la pestaña Configuración, si la pantalla está en la configuración simple, haz clic en Abrir configuración avanzada. En Conversa con el cliente, baja hasta Horario de atención de la IA." },
   "o horário à vista": { es: "el horario a la vista" },
   "Horário de atendimento da IA à vista.": { es: "Horario de atención de la IA a la vista." },
   "Escolha Ativa só no horário abaixo e confira o fuso horário.": { es: "Elige Activa solo en el horario de abajo y revisa la zona horaria." },
