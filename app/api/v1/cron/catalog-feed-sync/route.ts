@@ -69,6 +69,7 @@ import {
   lerFeed,
   type FormatoDoFeed,
   planejarRodada,
+  type ProdutoDoCatalogo,
   resumoDoPlano,
 } from "@/lib/catalogo/feed";
 import { aplicarPlano, type BancoDoFeed, type CamposDoUpdate, type LinhaDoProduto } from "@/lib/catalogo/feed-aplicacao";
