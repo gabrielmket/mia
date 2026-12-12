@@ -51,7 +51,7 @@ import { contactCreateSchemaDoPais } from "@/lib/schemas";
 import { perfilDaOrganizacao } from "@/lib/legal/perfil-do-pais";
 import { contatosDonosDosExtras } from "@/lib/channels/contato-por-telefone";
 import { phoneLookupVariants } from "@/lib/channels/phone-variants";
-import { buscaEmLotes } from "@/lib/supabase/em-lotes";
+import { BYTES_DE_VALORES_POR_LOTE, buscaEmLotes } from "@/lib/supabase/em-lotes";
 
 export const dynamic = "force-dynamic";
 
@@ -239,6 +239,10 @@ export async function POST(req: NextRequest): Promise<Response> {
   // Os índices únicos são parciais (excluem mesclados), então a
   // busca espelha o WHERE do índice — filtrar pelo que o índice não cobre
   // produziria "duplicado" imaginário.
+  //
+  // Cada lista vai em LOTES (`buscaEmLotes`), com a org e o filtro de mescla em
+  // cada um: 500 linhas dão ~1.000 grafias de telefone, ~19 KB num `.in()` só,
+  // e o gateway recusava com "URI too long" — a importação inteira virava 500.
   const phones = candidatos
     .map((c) => c.contato.phone_number as string | undefined)
     .filter((p): p is string => typeof p === "string");
@@ -265,6 +269,7 @@ export async function POST(req: NextRequest): Promise<Response> {
         .is("is_merged_into", null)
         .not("phone_number", "is", null)
         .in("phone_number", lote),
+      { bytesPorLote: BYTES_DE_VALORES_POR_LOTE },
     ),
     buscaEmLotes<ContatoNaBase>([...new Set(emails.map((e) => e.toLowerCase()))], (lote) =>
       supabase
@@ -273,6 +278,7 @@ export async function POST(req: NextRequest): Promise<Response> {
         .eq("organization_id", orgId)
         .is("is_merged_into", null)
         .in("email_normalized", lote),
+      { bytesPorLote: BYTES_DE_VALORES_POR_LOTE },
     ),
   ]);
   for (const leitura of lidos) {
@@ -294,10 +300,10 @@ export async function POST(req: NextRequest): Promise<Response> {
   const numerosDaPlanilha = [...new Set(phones.flatMap((p) => phoneLookupVariants(p)))];
   const donosDosExtras = new Map<string, string>();
   try {
-    for (let inicio = 0; inicio < numerosDaPlanilha.length; inicio += 100) {
-      const achados = await contatosDonosDosExtras(supabase, orgId, numerosDaPlanilha.slice(inicio, inicio + 100));
-      for (const [numero, dono] of achados) donosDosExtras.set(numero, dono);
-    }
+    // Desde a v1.133 (#5617) a própria `contatosDonosDosExtras` consulta em
+    // lotes pelo orçamento de bytes; o fork só a chama uma vez.
+    const achados = await contatosDonosDosExtras(supabase, orgId, numerosDaPlanilha);
+    for (const [numero, dono] of achados) donosDosExtras.set(numero, dono);
   } catch {
     return fail("query_failed", t("Não consegui conferir quem já está na base. Tente de novo."), 500, {
       requestId,

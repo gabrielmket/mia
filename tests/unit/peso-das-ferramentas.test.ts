@@ -134,6 +134,8 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
   "crm_list_webhook_sources": { tokens: 82, motivo: BASE },
   "crm_list_webhook_source_events": { tokens: 229, motivo: BASE },
   "crm_get_channel_status": { tokens: 94, motivo: "#5427, @diogoamorim2: estado da conexão de cada número, sem entrada; só leitura" },
+  "crm_get_ignored_device_messages": { tokens: 228, motivo: "mensagens do aparelho a ignorar, por canal: leitura da lista; só administrador, fora do turno do agente (`apenasHumano`)" },
+  "crm_set_ignored_device_messages": { tokens: 362, motivo: "mensagens do aparelho a ignorar, por canal: grava a lista (texto que a mensagem contém); só administrador, fora do turno do agente (`apenasHumano`)" },
   "crm_list_automation_rules": { tokens: 99, motivo: BASE },
   "crm_list_automation_runs": { tokens: 229, motivo: BASE },
   "crm_list_team_members": { tokens: 154, motivo: BASE },
@@ -143,7 +145,11 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
     motivo:
       "+6 da dica do argumento (o contact_id do item), devolvida quando o nome da ferramenta de retorno saiu da descrição: o Operador e o MCP externo dependem dela",
   },
-  "crm_list_available_attendants": { tokens: 179, motivo: BASE },
+  "crm_list_available_attendants": {
+    tokens: 183,
+    motivo:
+      "+4 do campo capacity_unlimited na descrição (#5601): o agente e o MCP externo precisam saber que capacity não vale para quem está sem limite",
+  },
   "crm_list_human_cases": { tokens: 149, motivo: BASE },
   "crm_get_human_case": { tokens: 208, motivo: BASE },
   "crm_find_and_book_appointment": { tokens: 1170, motivo: "FORK MIA: +15 do e-mail que o CLIENTE informa para o convite (vai para a ficha e para o Google), por cima dos 1155 do upstream (+127 da sala, #5225)" },
@@ -336,7 +342,10 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
 // somado à mão: 48818.
 // FORK MIA, na fusão da v1.128 e v1.129: 50479 = 49935 + 544.
 // FORK MIA, na fusão da v1.130: 50767 = 50479 + 288 (a faixa dele: 48818 − 48530).
-const TETO_TOTAL = 50767;
+// Do upstream (v1.133): +228 e +362 das DUAS ferramentas de "mensagens do aparelho a ignorar"
+// (`crm_get_`/`crm_set_ignored_device_messages`), só de administrador; o teto dele foi 49408 = 48818 + 590.
+// FORK MIA, na fusão da v1.133: 51357 = 50767 + 590 (a faixa dele: 49408 − 48818).
+const TETO_TOTAL = 51357;
 
 const VARIANTE = "schedule_followup (com negócio)";
 
