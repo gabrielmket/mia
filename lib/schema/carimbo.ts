@@ -44,7 +44,7 @@
  * Três lugares, uma verdade, conferidos por máquina — que é o oposto do modo
  * como este repositório acumulou as listas que esta semana passou consertando.
  */
-export const CARIMBO_DO_SCHEMA = "20261209233000_9186_indice_da_poda_do_arquivo_de_webhooks";
+export const CARIMBO_DO_SCHEMA = "20261211020000_9188_regras_da_mia_leem_o_usuario_uma_vez_por_consulta";
 
 /** Onde o baseline grava, e de onde a saúde lê. Singleton, como a marca. */
 export const TABELA_DO_CARIMBO = "schema_baseline";

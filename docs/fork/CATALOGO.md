@@ -721,25 +721,32 @@ importação por planilha de ponta a ponta; confira com um CSV de dado fictício
 a volta dos leads de formulário e o diagnóstico "Testar conexão" são nossos; a régua por etapa é do
 upstream desde a .72 (0524). **Migrations** 9003, 9010, 9017, 9019 (obsoleta, mantém objetos). **Mora em**
 `lib/conversoes-meta/`, `lib/implantacao/conversoes.ts`, `lib/mcp-plataforma/ferramentas/conversoes.ts`,
-`components/cartoes/aberto/ConversoesDaOrigem.tsx`.
+`components/cartoes/aberto/ConversoesDaOrigem.tsx`, `lib/conversoes/gravar-destino-venda-google.ts` e
+`lib/implantacao/destinos-de-venda-do-google.ts` (o destino de venda por conta do Google Ads, 9518 do
+upstream, pelo MCP: MIA-889).
 
 **Pontos de encaixe.** `lib/conversoes/gravar-regras-meta.ts` (o miolo tirado da gravação da tela, par
 de `gravar-regras-google.ts`), `lib/event-log/register-handlers.ts` (o consumidor dos formulários),
 `app/app/settings/conversoes/page.tsx` (o link do negócio na pendência),
-`app/actions/settings/conversoesDaMeta.ts`, `lib/plataformas-de-anuncio/meta/diagnostico-de-conversoes.ts`.
+`app/actions/settings/conversoesDaMeta.ts`, `lib/plataformas-de-anuncio/meta/diagnostico-de-conversoes.ts`,
+`app/actions/settings/salvarDestinosVendaGoogle.ts` (ação do upstream: a validação e o upsert foram para
+`gravarDestinoDeVendaGoogle`, que a tela e o MCP chamam; a ação ficou com sessão, papel, MFA, auditoria e
+revalidação).
 
 **Protege.** `tests/unit/conversoes-da-meta-por-etapa.test.ts`, `conversoes-da-meta-consumidor.test.ts`
 (a regra da casa: **uma ida só à Meta por evento**, com os três consumidores juntos),
 `conversoes-da-meta-transporte.test.ts`, `conversoes-da-meta-regras-e-diagnostico.test.ts`,
-`conversoes-da-meta-acoes.test.ts`, `conversoes-da-meta-tela.test.tsx`, `mcp-de-implantacao-conversoes.test.ts`;
+`conversoes-da-meta-acoes.test.ts`, `conversoes-da-meta-tela.test.tsx`, `mcp-de-implantacao-conversoes.test.ts`,
+`mcp-de-implantacao-destinos-de-venda-google.test.ts`;
 invariante `conversoes-da-meta-por-etapa.test.ts`, `rls-tabelas-da-mia.test.ts`.
 
 **Conferir.**
 1. `git grep -n "conversoesDoLeadDeFormulario\|conversaoDoLeadDeFormularioHandler" lib/event-log/register-handlers.ts` (o consumidor segue registrado).
-2. `git grep -n "FORK MIA" -- lib/conversoes/gravar-regras-meta.ts app/app/settings/conversoes/page.tsx`.
-3. `npx vitest run tests/unit/conversoes-da-meta-consumidor.test.ts tests/unit/conversoes-da-meta-por-etapa.test.ts`.
-4. Um consumidor novo de evento de anúncio do upstream repete o envio de um evento? A regra da casa (seção "A regra da casa" do documento) reprova.
-5. MCP (lê só): `plataforma_ver_conversoes`, `plataforma_diagnosticar_conversoes_da_meta`.
+2. `git grep -n "FORK MIA" -- lib/conversoes/gravar-regras-meta.ts app/app/settings/conversoes/page.tsx app/actions/settings/salvarDestinosVendaGoogle.ts`.
+3. `git grep -n "gravarDestinoDeVendaGoogle" -- app/actions/settings/salvarDestinosVendaGoogle.ts lib/implantacao/destinos-de-venda-do-google.ts` (a ação da tela e o MCP seguem na mesma gravação; sem um dos dois, voltou a gravação paralela).
+4. `npx vitest run tests/unit/conversoes-da-meta-consumidor.test.ts tests/unit/conversoes-da-meta-por-etapa.test.ts tests/unit/mcp-de-implantacao-destinos-de-venda-google.test.ts`.
+5. Um consumidor novo de evento de anúncio do upstream repete o envio de um evento? A regra da casa (seção "A regra da casa" do documento) reprova.
+6. MCP (lê): `plataforma_ver_conversoes` (com `destinos_de_venda_do_google`), `plataforma_diagnosticar_conversoes_da_meta`; (escreve) `plataforma_garantir_destinos_de_venda_do_google`.
 
 **Riscos.** Perdas ao adotar a régua do upstream (valor por etapa, canal de entrada, chave por evento) são
 candidatas a PR. Falta prova com conta real da Meta. Na demonstração, sem conexão ligada o consumidor para
