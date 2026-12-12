@@ -1166,6 +1166,63 @@ cadastro. O teto de respostas da IA por conversa (#4590) era variável de ambien
 (`TETO_DE_RESPOSTAS_POR_CONVERSA`); desde a 1.119 é também por empresa, e desde a MIA-602 a
 implantação o grava com `plataforma_configurar_respostas_da_ia`.
 
+### O que chegou do upstream 1.131 e 1.132 (fusão de 11/12, MIA-537)
+
+A fusão entra sem ferramenta nova e sem campo novo no MCP de plataforma. As duas novidades do
+follow-up e a regra "sem mensagem" em horas passam pelos montadores que já existem, porque eles
+validam pelo schema do upstream. Fica de fora a tag de contato novo (abaixo).
+
+| novidade do upstream | versão | como o MCP alcança | operação |
+|---|---|---|---|
+| Espera do follow-up pela data de um campo do negócio (`wait.mode: until_lead_date`, ramo `sem_data`, #5407/#5346) | 1.131 | o montador de follow-up valida pelo `flowGraphSchema` do upstream: o modo novo passa sem mudança. `plataforma_publicar_followup` confere, como a rota, que o campo é de data num funil da empresa (`camposDeData`); leitura dos funis que falha recusa a publicação (`tests/unit/mcp-de-implantacao-followup-espera-por-data.test.ts`) | `implantar_configuracao` |
+| Condição do follow-up pela nota do negócio (`ai_probability`, faixa, #5410) | 1.131 | idem | `implantar_configuracao` |
+| Regra «sem mensagem» em horas, de 12 a 72 (`trigger_config.horas`, #5402) | 1.131 | o montador de automações valida por `createAutomationRuleSchema` do upstream e grava `configuracao_do_gatilho` como veio | `implantar_configuracao` |
+| A IA reconhece atendimento automático do outro lado e silencia (#4590 item 2, #4714) | 1.131 | nada a configurar: regra do `before-send` (convive com a trava de robô, `docs/fork/trava-de-robo.md`) | |
+| Pedido da Nuvemshop lido da API da loja (#5435) | 1.131 | nada a configurar: integração | |
+| Agente em modo simples e aba Desempenho (#5431/#5559) | 1.132 | nada a configurar: tela | |
+| Até 3 atalhos externos no menu (#5436) | 1.132 | nada por empresa: é da INSTALAÇÃO (`/admin/marca`) | |
+| Leitura sem a regra de escrita nas políticas de IA, campanhas, agenda, contatos e financeiro (9602, 9612 a 9615); apagar no financeiro exige o papel da escrita (9617) | 1.131 e 1.132 | nada a configurar: banco | |
+
+Falta no MCP (cada item com o motivo):
+
+- **a tag de contato novo** (9611, #5441; `organizations.settings.crm.tag_de_contato_novo`, ação
+  `definirTagDeContatoNovo`, tela Configurações › Tags): é um campo a mais em
+  `plataforma_configurar_atendimento`, ao lado de `etiquetas_de_contato_interno`, pela mesma mescla
+  de `settings.crm`. Não entrou nesta fusão porque mexe no peso e no contrato da ferramenta e a
+  fusão não pode conferir isso fora da CI; vai como tarefa própria. Desligada de fábrica: nenhuma
+  empresa muda sem alguém ligar.
+
+### O que chegou do upstream 1.130 (fusão de 11/12, MIA-457)
+
+A fusão entra sem ferramenta nova no MCP de plataforma. Uma cópia nossa mudou: a 9593 do upstream
+(#5381, o reset do gestor preserva a regra de admin) pôs `has_manager_rule` em
+`channel_routing_policies` e mudou `fn_set_channel_routing`, que a 9045 copia. A 9187 leva para a
+`fn_mia_distribuicao_do_numero_pela_plataforma` o upsert que remarca a coluna e a resposta que a
+devolve; sem isso, a lista de responsáveis gravada pela implantação num número que um gestor
+resetou ficaria na tabela e seria ignorada na distribuição. O reset pela plataforma segue o ramo
+de admin (apaga a regra inteira). `crm_delete_task` e `crm_get_channel_status` são do MCP da
+EMPRESA e vêm prontas do upstream.
+
+| novidade do upstream | versão | como o MCP alcança | operação |
+|---|---|---|---|
+| Condição «Motivo da perda» no follow-up (Repescagem) | 1.130 | o montador de follow-up valida pelo `flowGraphSchema` do upstream: a condição nova passa sem mudança | `implantar_configuracao` |
+| Reset do gestor preserva espera da IA e fila (9593) | 1.130 | a cópia 9187 (acima) | `implantar_configuracao` |
+| Avisos do mesmo negócio numa linha só na Central | 1.130 | nada a configurar: tela | |
+| `Idempotency-Key` em `POST /api/v1/tasks` e `POST /api/v1/leads` | 1.130 | nada a configurar: integração por token | |
+| Passagem entre agentes de IA sem anunciar a troca ao cliente | 1.130 | nada a configurar: regra da ferramenta de passagem; a frase do roteador segue opt-in | |
+| Origem deduzida pelo horário do clique não vira conversão | 1.130 | nada a configurar: regra das conversões | |
+| Regras de acesso leem o usuário uma vez por consulta (9517) | 1.130 | nada a configurar: banco | |
+
+Falta no MCP (cada item com o motivo):
+
+- **o destino de venda por conta do Google Ads** (9518, `google_ads_purchase_destinations`,
+  Configurações › Conversões): a implantação de um cliente com mais de uma conta escolheria a ação
+  de conversão da venda de cada conta. `plataforma_garantir_conversoes_do_google` grava só as regras
+  por etapa; é campo novo (ou ferramenta nova) para a próxima tarefa do MCP;
+- **o canal TikTok** (9520, mensagens diretas no Inbox): a conta é conectada pelo cliente em Redes
+  sociais (credencial, fora do MCP pela regra da seção 3). A IA nasce pausada no canal; liberar a IA
+  no canal entra quando o MCP ganhar os canais de rede social.
+
 ### O que chegou do upstream 1.128 e 1.129 (fusão de 28/11, MIA-391)
 
 A fusão entra sem ferramenta nova. Uma gravação espelhada mudou de regra: as regras de conversão

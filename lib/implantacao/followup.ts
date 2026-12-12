@@ -68,6 +68,7 @@ import { MAX_PAUSA_DE_REENTRADA_MINUTES } from "@/lib/followup/pausa-de-reentrad
 import { publishFollowupFlowVersion } from "@/lib/followup/publish";
 import { rascunhoDoFluxo } from "@/lib/followup/rascunho";
 import { algumCanalExigeModeloForaDaJanela, validateFlowForPublish } from "@/lib/followup/validate-publish";
+import { camposDoFunil } from "@/lib/leads/campos-do-funil";
 import { chaveDeNome } from "@/lib/leads/stage-editing";
 import { Recusa } from "@/lib/mcp-plataforma/recusa";
 import { classificarMidiaComLegenda } from "@/lib/messaging/media/midia-com-legenda";
@@ -933,6 +934,21 @@ export async function publicarFollowup(
   const modelos = await carregaModelosCitados(c.admin, c.orgId, grafo.nodes);
   if (!modelos.ok) throw new Error(modelos.mensagem);
   const gatilhoLido = triggerConfigSchema.safeParse(fluxo.trigger_config);
+  // upstream 1.131 (#5346): a espera por data só publica apontando para campo
+  // de data que existe num funil DESTA empresa, como na rota. Aqui a leitura
+  // que falha para a publicação (igual aos canais acima), em vez de virar
+  // ausência: repetir a chamada é seguro.
+  const { data: funisParaData, error: funisErr } = await c.admin
+    .from("crm_pipelines")
+    .select("settings")
+    .eq("organization_id", c.orgId);
+  if (funisErr) throw new Error(`não consegui ler os campos de data dos funis: ${funisErr.message}`);
+  const camposDeData = new Set(
+    ((funisParaData ?? []) as Array<{ settings: unknown }>)
+      .flatMap((f) => camposDoFunil((f.settings ?? null) as Record<string, unknown> | null))
+      .filter((campo) => campo.type === "date" && campo.escopo !== "contato")
+      .map((campo) => campo.key),
+  );
   const validacao = validateFlowForPublish(grafo, {
     etapas: citadas.etapas,
     surface: "followup",
@@ -940,6 +956,7 @@ export async function publicarFollowup(
       ((conexoes ?? []) as Array<{ provider: string | null }>).map((x) => x.provider),
     ),
     modelos: modelos.modelos,
+    camposDeData,
     ...(gatilhoLido.success ? { trigger: gatilhoLido.data } : {}),
   });
   if (!validacao.ok) {

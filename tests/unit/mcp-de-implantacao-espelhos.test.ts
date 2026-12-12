@@ -91,7 +91,7 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // Relido na fusão da 1.121: a rota passou a aceitar token `dsk_` (`resolveAuthDual`, `config:read`/`config:write`, papel admin) e o audit leva `actorApiTokenId`. Nenhuma regra de negócio mudou; o espelho entra pela plataforma, com a autorização dele: nada a levar.
   { rota: "app/api/v1/ai/followup-flows/[id]/route.ts", espelho: "lib/implantacao/followup.ts", impressao: "5844c01e388aaf28" },
   // Relido na .84 (upstream 1.86, #3056 e #3048): a publicação confere os modelos de mensagem citados (carregaModelosCitados, modelo inexistente nesta conta é recusado) e devolve os AVISOS do gatilho de silêncio (avisosDoGatilho). O espelho (publicarFollowup) faz as duas coisas e devolve os avisos em `avisos`.
-  { rota: "app/api/v1/ai/followup-flows/[id]/publish/route.ts", espelho: "lib/implantacao/followup.ts", impressao: "c669f202a47bde3d" },
+  { rota: "app/api/v1/ai/followup-flows/[id]/publish/route.ts", espelho: "lib/implantacao/followup.ts", impressao: "ba07cd7b50222c51" },
   // Agente de IA.
   // Relido na .72 (upstream 1.70 #2028 e 1.73 #2296): token dsk_ e o corpo legado passa a criar mcp_agent com v1 rascunho pelo MESMO mcpAgentDraftRecords que o espelho já usa. A trava da IA continua na rota (lib/ai/trava-da-ia-na-rota.ts).
   // Relido na .76 (upstream 1.74 e 1.79): o código do erro de escopo (provedor desligado) e a coluna handoff_legal_enabled na leitura. O espelho já passava a versão inteira à conferência de escopo; a recusa passou a usar mensagemDoEscopo.
@@ -203,7 +203,8 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // Relido na fusão da 1.116: grava também o prazo de espera pela IA do número (`ai_wait_minutes`, `fn_set_channel_ai_wait`). O espelho não mexe nele: nada a levar (fica para a tarefa do MCP).
   // Relido na fusão da 1.121: a rota passou a aceitar token `dsk_` (`resolveAuthDual`, `config:read`/`config:write`, papel admin) e o audit leva `actorApiTokenId`. Nenhuma regra de negócio mudou; o espelho entra pela plataforma, com a autorização dele: nada a levar.
   // Relido na fusão da 1.129 (9513, #5374): o PATCH aceita `sector_id` (a fila de entrada do número, só com o módulo Setores) e, quando vem, grava por `fn_set_channel_routing_with_sector`. Sem o campo a rota chama a mesma `fn_set_channel_routing` de antes e a fila gravada fica como está. O espelho não manda fila (o MCP não configura Setores): nada a levar; a fila está em "Falta no MCP" (docs/fork/mcp-de-implantacao.md).
-  { rota: "app/api/v1/settings/routing/channels/route.ts", espelho: "lib/implantacao/distribuicao-do-numero.ts", impressao: "a7ed51f60359dc27" },
+  // Relido na fusão da 1.130 (9593, #5381): o reset NÃO grava espera; o de gestor preserva a espera e a fila e a resposta relê a linha, o de admin apaga a linha. O ator do espelho é admin de plataforma de escopo cheio (o ramo de admin: apaga a linha, como antes) e não mexe na espera. O que alcança o espelho está na função: a 9187 leva `has_manager_rule` para a cópia (9045).
+  { rota: "app/api/v1/settings/routing/channels/route.ts", espelho: "lib/implantacao/distribuicao-do-numero.ts", impressao: "23deae4d669b211f" },
   // Espelhado na .73 (upstream 1.70, #2079): quem fala, em negrito, na mensagem. O espelho confere com o mesmo assinaturaEntradaSchema e grava a mesma chave de settings.
   // Relido na .86 (upstream 1.88, #3318): `por_agente` (cada agente assina com o próprio nome), e o ausente mantém o gravado. O espelho ganhou `nome_de_cada_agente` e passou a manter o gravado quando o campo não vem.
   { rota: "app/api/v1/settings/assinatura/route.ts", espelho: "lib/implantacao/empresa.ts", impressao: "9802b14502f9d3fa" },
@@ -311,7 +312,8 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // FORK MIA (MIA-547): o rascunho de campanha. O espelho (criarRascunho) segue o POST: `criarCampanhaSchema`, `lerModoDoCanal`, `decidirConteudo`, `decidirVelocidade`, `camposDeGravacao`, o rodízio por `gravarPool` sem desfazer o rascunho e `campaign.created`.
   { rota: "app/api/v1/campaigns/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "215664245df83b91" },
   // FORK MIA (MIA-547): a edição do rascunho. O espelho (editarRascunho) segue o PATCH SÓ em `draft` (o ritmo de campanha em andamento fica na tela): `editarCampanhaSchema`, a base legal com LIA, a mesma decisão de conteúdo e de velocidade, a versão do conteúdo e o comparar-e-trocar no estado.
-  { rota: "app/api/v1/campaigns/[id]/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "0760bf7aebf1a787" },
+  // Relido na fusão da 1.130 (#5386): o GET de campanha "ready" leva `modo_de_teste` (o aviso antes de "Iniciar envio" quando o número está em modo de teste). O PATCH não mudou, e o MCP só monta rascunho e não inicia envio: nada a levar.
+  { rota: "app/api/v1/campaigns/[id]/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "95422e4499edfcf6" },
   // FORK MIA (MIA-547): a prévia. O espelho (previa) segue o POST: `previaSchema`, o modelo conferido que não derruba a prévia e `preverAudiencia`; a amostra de nomes fica de fora.
   { rota: "app/api/v1/campaigns/preview/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "68c04ad5782c12cf" },
   // FORK MIA (MIA-547): os textos salvos. O espelho (garantirTextosSalvos) segue o POST (`criarTemplateSchema`, 23505 nome repetido), o PATCH (`editarTemplateSchema`) e o DELETE.
@@ -457,7 +459,11 @@ describe("a função do banco que a 9022 copia não mudou sem alguém reler a c�
 const PORTA_DA_DISTRIBUICAO = {
   marca: "create or replace function public.fn_set_channel_routing(",
   copia: "supabase/migrations-mia/20261019160000_9045_distribuicao_do_numero_pela_plataforma.sql",
-  impressao: "531b1ac9afa209bb",
+  // Relida na fusão da 1.130 (9593, #5381): a coluna `has_manager_rule`, o reset de
+  // gestor que preserva a regra de admin, o upsert que remarca a coluna e a resposta
+  // que a devolve. A 9187 redefine a cópia com o upsert e a resposta; o reset da
+  // cópia segue o ramo de admin (o ator é admin de plataforma de escopo cheio).
+  impressao: "1ca7eea8fa59c89c",
 };
 
 describe("a função do banco que a 9045 copia não mudou sem alguém reler a cópia", () => {

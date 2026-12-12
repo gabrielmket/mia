@@ -1985,7 +1985,7 @@ grant select, insert, update on table public.schema_baseline to service_role;
 -- é aquele que vale no dia a dia — este aqui serve ao banco que aplica as
 -- migrations uma a uma.
 insert into public.schema_baseline (id, migration_mais_nova, aplicado_em)
-values (1, '20261209233000_9186_indice_da_poda_do_arquivo_de_webhooks', now())
+values (1, '20261211020000_9188_regras_da_mia_leem_o_usuario_uma_vez_por_consulta', now())
 on conflict (id) do update
   set migration_mais_nova = excluded.migration_mais_nova,
       aplicado_em = now();
@@ -25146,6 +25146,411 @@ create index if not exists idx_mia_webhook_events_log_received_at
 
 comment on index public.idx_mia_webhook_events_log_received_at is
   'MIA (9186): as linhas do arquivo de webhooks por hora de chegada. Serve ao DELETE da poda das linhas velhas (podarArquivoDeWebhooks, lib/channels/retencao-do-arquivo.ts, cron webhook-log-retention a cada 5 min) no plano sob medida. O esvaziamento do corpo segue no parcial webhook_events_log_a_esvaziar_idx (0163).';
+
+
+-- ─── 9187 · a distribuição do número pela plataforma acompanha a 9593 do upstream ───
+--
+-- FORK MIA (fusão v1.129 a v1.130, MIA-457). Espelho EXATO da migration 9187
+-- (supabase/migrations-mia/), onde está o porquê inteiro (a linha `-- manifest:`).
+-- Redefine a NOSSA `fn_mia_distribuicao_do_numero_pela_plataforma` (9045, acima
+-- neste arquivo): a última definição vale.
+--
+-- 9187 · a distribuição do número pela plataforma acompanha a 9593 do upstream
+--
+-- `fn_mia_`: só objeto NOSSO (docs/FORK-MIA.md, regra 3). Redefine a função da
+-- 9045 (a 9045 não se edita depois de aplicada); a última definição vale.
+
+create or replace function public.fn_mia_distribuicao_do_numero_pela_plataforma(
+  p_org uuid,
+  p_token uuid,
+  p_channel uuid,
+  p_users uuid[],
+  p_reset boolean default false,
+  p_mode text default null,
+  p_default_assignee uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_criador uuid;
+  v_revogado timestamptz;
+  v_vence timestamptz;
+  v_operacoes text[];
+  v_policy_id uuid;
+  v_mode text;
+  requested_count integer;
+  found_count integer;
+begin
+  if p_token is null then
+    raise exception 'distribuicao_sem_token_de_plataforma' using errcode = '42501';
+  end if;
+  if p_org is null or p_channel is null then
+    raise exception 'routing_channel_not_found' using errcode = 'P0002';
+  end if;
+
+  -- Quem muda: o TOKEN DE PLATAFORMA vivo, com a operação de montar a
+  -- implantação, e o criador dele continua admin de plataforma de escopo cheio.
+  -- É a mesma conferência que o servidor do MCP faz antes do handler, repetida
+  -- aqui como defesa em profundidade (o molde da 9022): a função é do
+  -- service_role, e um chamador que não passou pelo servidor não ganha a porta.
+  select t.created_by, t.revoked_at, t.expires_at, t.operacoes
+    into v_criador, v_revogado, v_vence, v_operacoes
+    from public.platform_api_tokens t
+   where t.id = p_token;
+  if v_criador is null
+     or v_revogado is not null
+     or (v_vence is not null and v_vence <= now())
+     or not ('implantar_configuracao' = any(coalesce(v_operacoes, array[]::text[]))) then
+    raise exception 'distribuicao_sem_token_de_plataforma'
+      using errcode = '42501',
+            detail = 'A distribuição de um número só é gravada por um token de plataforma vivo com a operação implantar_configuracao.';
+  end if;
+  if not exists (
+    select 1
+      from public.platform_admins pa
+     where pa.user_id = v_criador
+       and pa.revoked_at is null
+       and pa.scope = 'full'
+  ) then
+    raise exception 'distribuicao_sem_admin_de_plataforma'
+      using errcode = '42501',
+            detail = 'Quem criou o token deixou de ser admin de plataforma (ou é só de suporte).';
+  end if;
+
+  -- Daqui para baixo, o corpo de `fn_set_channel_routing` (0663, relido na 9593
+  -- do upstream), sem a sessão. O ator é admin de plataforma de escopo cheio: no
+  -- reset vale o ramo de ADMIN da 9593, que apaga a regra inteira.
+  if p_users is null or cardinality(p_users) > 1000 or array_position(p_users, null) is not null then
+    raise exception 'routing_invalid_members' using errcode = '22023';
+  end if;
+  if p_mode is not null and p_mode not in ('manual', 'round_robin', 'load') then
+    raise exception 'routing_invalid_mode' using errcode = '22023';
+  end if;
+  -- Leitores de claim usam SHARE nesta identidade, inclusive na ausência de policy.
+  perform 1 from public.channel_sessions
+   where organization_id = p_org and id = p_channel and archived_at is null
+   for update;
+  if not found then
+    raise exception 'routing_channel_not_found' using errcode = 'P0002';
+  end if;
+  if p_reset then
+    delete from public.channel_routing_policies
+     where organization_id = p_org and channel_session_id = p_channel;
+    v_mode := null;
+  else
+    select count(distinct x) into requested_count from unnest(p_users) x;
+    perform 1 from public.user_organizations
+     where organization_id = p_org and user_id = any(p_users)
+       and revoked_at is null and role in ('agent', 'manager', 'admin')
+     order by user_id
+     for share;
+    get diagnostics found_count = row_count;
+    if found_count <> requested_count then
+      raise exception 'routing_invalid_members' using errcode = '22023';
+    end if;
+    -- O destino padrão passa pela MESMA régua dos responsáveis: membro ativo.
+    if p_default_assignee is not null then
+      perform 1 from public.user_organizations
+       where organization_id = p_org and user_id = p_default_assignee
+         and revoked_at is null and role in ('agent', 'manager', 'admin')
+       for share;
+      if not found then
+        raise exception 'routing_invalid_members' using errcode = '22023';
+      end if;
+    end if;
+    -- (9593) A linha que o reset de um gestor deixou de pé (`has_manager_rule`
+    -- false: só a espera da IA e a fila) volta a carregar regra de gestor.
+    insert into public.channel_routing_policies (organization_id, channel_session_id, distribution_mode, default_assignee_user_id, has_manager_rule)
+    values (p_org, p_channel, p_mode, p_default_assignee, true)
+    on conflict (organization_id, channel_session_id) do update
+      set distribution_mode = excluded.distribution_mode,
+          default_assignee_user_id = excluded.default_assignee_user_id,
+          has_manager_rule = true,
+          updated_at = now()
+    returning id into v_policy_id;
+    delete from public.channel_routing_responsibles r
+     where r.organization_id = p_org and r.policy_id = v_policy_id;
+    insert into public.channel_routing_responsibles (organization_id, policy_id, user_id)
+    select p_org, v_policy_id, x from (select distinct unnest(p_users) x) users;
+    v_mode := p_mode;
+  end if;
+  perform public.fn_wake_channel_routing(p_org, p_channel);
+  return jsonb_build_object(
+    'channel_session_id', p_channel,
+    'policy_id', v_policy_id,
+    'mode', case when p_reset then 'legacy_unconfigured' when cardinality(p_users) = 0 then 'restricted_empty' else 'restricted' end,
+    'user_ids', case when p_reset then '[]'::jsonb else to_jsonb(p_users) end,
+    'distribution_mode', to_jsonb(v_mode),
+    'has_manager_rule', to_jsonb(case when p_reset then false else true end),
+    'default_assignee_user_id', to_jsonb(case when p_reset then null else p_default_assignee end)
+  );
+end;
+$$;
+
+comment on function public.fn_mia_distribuicao_do_numero_pela_plataforma(uuid, uuid, uuid, uuid[], boolean, text, uuid) is
+  'MIA (9045, relida na 9187 pela 9593 do upstream): as regras de atendimento de UM numero (upstream 0663: modo de distribuicao e atendente de destino padrao, com os responsaveis da 0228) gravadas pelo MCP de plataforma. O ator e o token de plataforma vivo com implantar_configuracao, cujo criador e admin de plataforma de escopo cheio; o resto e o corpo de fn_set_channel_routing (numero da empresa e nao arquivado, responsaveis e destino membros ativos agent/manager/admin, upsert da regra marcando has_manager_rule, troca dos responsaveis, reset, fn_wake_channel_routing). Execucao so para service_role.';
+
+revoke all on function public.fn_mia_distribuicao_do_numero_pela_plataforma(uuid, uuid, uuid, uuid[], boolean, text, uuid)
+  from public, anon, authenticated;
+grant execute on function public.fn_mia_distribuicao_do_numero_pela_plataforma(uuid, uuid, uuid, uuid[], boolean, text, uuid)
+  to service_role;
+
+notify pgrst, 'reload schema';
+
+
+-- ─── 9188 · as regras de acesso da MIA leem o usuário uma vez por consulta ───
+--
+-- FORK MIA (fusão v1.129 a v1.130, MIA-457). Espelho EXATO da migration 9188
+-- (supabase/migrations-mia/), onde está o porquê inteiro (a linha `-- manifest:`).
+-- Vem depois das `create policy` de cada tabela neste arquivo: a última vale.
+--
+-- 9188 · as regras de acesso da MIA leem o usuário uma vez por consulta
+--
+-- Só objeto NOSSO (docs/FORK-MIA.md, regra 3): as policies das tabelas `mia_*`.
+-- `alter policy` e não drop/create porque o baseline-mia roda a cada implantação
+-- e uma regra que some no meio do caminho amplia o acesso (MIA-354).
+
+alter policy mia_agenda_microsoft_calendarios_dono_ou_gerente on public.mia_agenda_microsoft_calendarios
+  using (
+    public.fn_is_platform_admin()
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and exists (
+          select 1 from public.mia_agenda_microsoft_conexoes c
+           where c.id = conexao_id
+             and (c.user_id = (select auth.uid()) or public.fn_role_at_least(c.organization_id, 'manager'))
+        ))
+  );
+
+alter policy mia_agenda_microsoft_conexoes_dono_ou_gerente on public.mia_agenda_microsoft_conexoes
+  using (
+    public.fn_is_platform_admin()
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and (user_id = (select auth.uid()) or public.fn_role_at_least(organization_id, 'manager')))
+  );
+
+alter policy "mia_assistente_conversas_insert" on public.mia_assistente_conversas
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+    and origem = 'pergunta'
+  );
+
+alter policy "mia_assistente_conversas_select" on public.mia_assistente_conversas
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_assistente_conversas_update" on public.mia_assistente_conversas
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  )
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_assistente_mensagens_insert" on public.mia_assistente_mensagens
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+    and tipo in ('pergunta', 'resposta')
+    and exists (
+      select 1 from public.mia_assistente_conversas c
+       where c.id = conversa_id
+         and c.organization_id = mia_assistente_mensagens.organization_id
+         and c.user_id = (select auth.uid())
+    )
+  );
+
+alter policy "mia_assistente_mensagens_select" on public.mia_assistente_mensagens
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_assistente_mensagens_update" on public.mia_assistente_mensagens
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  )
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_assistente_preferencias_insert" on public.mia_assistente_preferencias
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_assistente_preferencias_select" on public.mia_assistente_preferencias
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_assistente_preferencias_update" on public.mia_assistente_preferencias
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  )
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_assistente_propostas_insert" on public.mia_assistente_propostas
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and public.fn_role_at_least(organization_id, 'agent')
+    and (conversa_id is null or exists (
+      select 1 from public.mia_assistente_conversas c
+       where c.id = conversa_id
+         and c.organization_id = mia_assistente_propostas.organization_id
+         and c.user_id = (select auth.uid())
+    ))
+  );
+
+alter policy "mia_assistente_propostas_select" on public.mia_assistente_propostas
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (
+      public.fn_role_at_least(organization_id, 'manager')
+      or (criada_por = (select auth.uid()) and public.fn_role_at_least(organization_id, 'agent'))
+    )
+  );
+
+alter policy "mia_assistente_trilhas_insert" on public.mia_assistente_trilhas
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_assistente_trilhas_select" on public.mia_assistente_trilhas
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (user_id = (select auth.uid()) or public.fn_role_at_least(organization_id, 'manager'))
+  );
+
+alter policy "mia_assistente_trilhas_update" on public.mia_assistente_trilhas
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  )
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and user_id = (select auth.uid())
+  );
+
+alter policy "mia_chamados_insert" on public.mia_chamados
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and (conversa_id is null or exists (
+      select 1 from public.mia_assistente_conversas c
+       where c.id = conversa_id
+         and c.organization_id = mia_chamados.organization_id
+         and c.user_id = (select auth.uid())
+    ))
+  );
+
+alter policy "mia_chamados_select" on public.mia_chamados
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (user_id = (select auth.uid()) or public.fn_role_at_least(organization_id, 'admin'))
+  );
+
+alter policy "mia_paineis_usuario_delete" on public.mia_paineis_usuario
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (created_by = (select auth.uid())
+         or (compartilhado and public.fn_role_at_least(organization_id, 'admin')))
+  );
+
+alter policy "mia_paineis_usuario_insert" on public.mia_paineis_usuario
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and created_by = (select auth.uid())
+  );
+
+alter policy "mia_paineis_usuario_select" on public.mia_paineis_usuario
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (created_by = (select auth.uid()) or compartilhado)
+  );
+
+alter policy "mia_paineis_usuario_update" on public.mia_paineis_usuario
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (created_by = (select auth.uid())
+         or (compartilhado and public.fn_role_at_least(organization_id, 'admin')))
+  )
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and (created_by = (select auth.uid()) or public.fn_role_at_least(organization_id, 'admin'))
+  );
+
+alter policy "mia_paineis_usuario_itens_escrita" on public.mia_paineis_usuario_itens
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and exists (
+      select 1 from public.mia_paineis_usuario p
+       where p.id = mia_paineis_usuario_itens.painel_id
+         and (p.created_by = (select auth.uid())
+              or (p.compartilhado and public.fn_role_at_least(p.organization_id, 'admin'))))
+  )
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and exists (
+      select 1 from public.mia_paineis_usuario p
+       where p.id = mia_paineis_usuario_itens.painel_id
+         and (p.created_by = (select auth.uid())
+              or (p.compartilhado and public.fn_role_at_least(p.organization_id, 'admin'))))
+    and (relatorio_id is null
+         or exists (select 1 from public.mia_relatorios r where r.id = mia_paineis_usuario_itens.relatorio_id))
+  );
+
+alter policy "mia_relatorios_delete" on public.mia_relatorios
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (created_by = (select auth.uid())
+         or (compartilhado and public.fn_role_at_least(organization_id, 'admin')))
+  );
+
+alter policy "mia_relatorios_insert" on public.mia_relatorios
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and created_by = (select auth.uid())
+  );
+
+alter policy "mia_relatorios_select" on public.mia_relatorios
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (created_by = (select auth.uid()) or compartilhado)
+  );
+
+alter policy "mia_relatorios_update" on public.mia_relatorios
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and (created_by = (select auth.uid())
+         or (compartilhado and public.fn_role_at_least(organization_id, 'admin')))
+  )
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and (created_by = (select auth.uid()) or public.fn_role_at_least(organization_id, 'admin'))
+  );
+
+alter policy "mia_relatorios_exportacoes_insert" on public.mia_relatorios_exportacoes
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and public.fn_role_at_least(organization_id, 'manager')
+    and user_id = (select auth.uid())
+  );
 
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----

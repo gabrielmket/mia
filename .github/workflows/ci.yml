@@ -247,6 +247,12 @@ jobs:
   # sobre as partes 1 a 8), o orçamento segue 12 e o teto 15. O lint passa a
   # rodar DEPOIS das cercas (ordem do arquivo): cerca vermelha pula o lint
   # naquela rodada — o job já está vermelho. Custo: um job a mais por rodada.
+  #
+  # FORK MIA (fusão v1.130 a v1.132, MIA-537): o upstream chegou à mesma oitava
+  # parte de unit em 01/12/2026 (PRs #5440 e #5447 dele, run 46721583531), mas
+  # deixou o lint na parte 2 e escreveu que o próximo passo, quando a 2 voltar a
+  # estourar, é tirar o lint dela. O fork já tinha dado esse passo (lint na 9,
+  # MIA-93); fica o nosso desenho e a medição dele fica registrada aqui.
   verify-parte:
     # Guarda de travamento. O DETECTOR de crescimento é o passo `Orçamento de
     # tempo` no fim de cada parte; a medição que justifica o número está em
@@ -537,7 +543,7 @@ jobs:
       # do kit, a 9 roda as cercas e todo o resto (a 9 e a 8 até 19/11/2026). O porquê e a medida estão no
       # cabeçalho do job. O corte é feito sobre o próprio `pnpm test:shell`
       # (scripts/test-shell-parte.sh), então o package.json continua sendo a
-      # única lista e teste novo cai na parte 8 sem editar o CI.
+      # única lista e teste novo cai na parte 9 sem editar o CI.
       - name: Kit self-host (bash)
         if: matrix.parte == 9 || matrix.parte == 10
         env:

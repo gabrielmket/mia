@@ -23,9 +23,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  campanhasQuePrendem,
   contatosJaEmCampanha,
   contatosQueRecusaramMarketingNaPlataforma,
 } from "@/lib/campanhas/consulta-de-audiencia";
+import { legendaDaCampanhaQuePrende } from "@/lib/campanhas/tipos";
 import { hashesExcluidos } from "@/lib/campanhas/exclusoes";
 import { clientesRecentes, montarPublico } from "@/lib/email-marketing/publico";
 import { RECORTE_VAZIO } from "@/lib/email-marketing/recorte";
@@ -132,6 +134,71 @@ describe("já em campanha: todos os destinatários das campanhas vivas", () => {
     );
 
     await expect(contatosJaEmCampanha(db(banco), ORG)).rejects.toThrow(/campanhas vivas — leitura cortada/);
+  });
+});
+
+describe("quem prende: a campanha em que o contato entrou primeiro, mesmo em lotes diferentes", () => {
+  // FORK MIA (MIA-892, revisão do #342): os destinatários vêm em lotes de 100
+  // campanhas, na ordem do `id` da campanha, e não do `created_at`. Quem
+  // escolhia "a primeira linha que chegou" nomeava a campanha do primeiro lote,
+  // não a mais antiga do contato: a legenda mandava concluir a campanha errada.
+  //
+  // 150 campanhas vivas (dois lotes). Ana Exemplo entrou ANTES na do 2º lote;
+  // o segundo contato, antes na do 1º. Os dois sentidos pegam tanto "a primeira
+  // que chegou" quanto "a última que chegou".
+  const doPrimeiroLote = campanha(10);
+  const doSegundoLote = campanha(120);
+  const anaExemplo = contato(1);
+  const outroContato = contato(2);
+
+  function banco() {
+    return postgrestComTeto({
+      campaigns: Array.from({ length: 150 }, (_, i) => ({
+        id: campanha(i),
+        organization_id: ORG,
+        name: `Academia Alfa · rascunho ${i}`,
+        status: "draft",
+      })).map((c) =>
+        c.id === doPrimeiroLote
+          ? { ...c, name: "Academia Alfa · Renovação de novembro", status: "running" }
+          : c.id === doSegundoLote
+            ? { ...c, name: "Academia Alfa · Aula experimental", status: "paused" }
+            : c,
+      ),
+      campaign_recipients: [
+        { id: "dest-a", organization_id: ORG, campaign_id: doPrimeiroLote, contact_id: anaExemplo, created_at: "2026-11-25T10:00:00.000Z" },
+        { id: "dest-b", organization_id: ORG, campaign_id: doSegundoLote, contact_id: anaExemplo, created_at: "2026-11-10T10:00:00.000Z" },
+        { id: "dest-c", organization_id: ORG, campaign_id: doPrimeiroLote, contact_id: outroContato, created_at: "2026-11-05T10:00:00.000Z" },
+        { id: "dest-d", organization_id: ORG, campaign_id: doSegundoLote, contact_id: outroContato, created_at: "2026-11-20T10:00:00.000Z" },
+      ],
+    });
+  }
+
+  it("o contato preso por duas campanhas vivas é preso pela de created_at mais antigo, e a legenda nomeia essa", async () => {
+    const b = banco();
+    const presos = await campanhasQuePrendem(db(b), ORG);
+
+    // As duas campanhas caíram mesmo em lotes diferentes do `in (...)`.
+    const lotes = b.pedidos.filter((p) => p.tabela === "campaign_recipients");
+    expect(lotes.length).toBeGreaterThanOrEqual(2);
+
+    expect(presos.get(anaExemplo)).toEqual({
+      id: doSegundoLote,
+      nome: "Academia Alfa · Aula experimental",
+      status: "paused",
+    });
+    expect(presos.get(outroContato)?.id).toBe(doPrimeiroLote);
+
+    const legenda = legendaDaCampanhaQuePrende(presos.get(anaExemplo)!);
+    expect(legenda).toContain("“Academia Alfa · Aula experimental”");
+    expect(legenda).not.toContain("Renovação de novembro");
+  });
+
+  it("a página da tela (`contactIds`) nomeia a MESMA campanha da organização inteira", async () => {
+    const presos = await campanhasQuePrendem(db(banco()), ORG, { contactIds: [anaExemplo] });
+
+    expect(presos.size).toBe(1);
+    expect(presos.get(anaExemplo)?.id).toBe(doSegundoLote);
   });
 });
 
