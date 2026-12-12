@@ -34,6 +34,12 @@ import {
   type PedidoDeRegrasDaMeta,
   type PedidoDeRegrasDoGoogle,
 } from "@/lib/implantacao/conversoes";
+// FORK MIA (MIA-889): o destino de venda por conta do Google Ads (upstream 1.130, 9518).
+import {
+  garantirDestinosDeVendaDoGoogle,
+  verDestinosDeVendaDoGoogle,
+  type PedidoDeDestinosDeVendaDoGoogle,
+} from "@/lib/implantacao/destinos-de-venda-do-google";
 // FORK MIA (MIA-169): as conversões do site (docs/fork/conversoes-da-meta.md, "Conversões do site").
 import {
   EVENTOS_DE_SITE_DA_META,
@@ -69,13 +75,19 @@ export const FERRAMENTAS_DE_CONVERSOES: readonly FerramentaDePlataforma[] = [
       "a lista de eventos padrão da Meta que a régua oferece; os 20 últimos envios com a situação e o motivo; e quantos foram recusados em 7 dias. " +
       "QUANDO USAR: antes de plataforma_garantir_conversoes_da_meta ou _do_google (para ver os funis, as etapas e o que já existe) e depois de ligar, para conferir se os envios estão saindo. " +
       "A compra (negócio ganho) não é regra de etapa: sai sozinha quando a conexão está ligada. " +
+      "`destinos_de_venda_do_google` lista, para quem anuncia em mais de uma conta do Google Ads, a ação de conversão da venda de cada conta (conta, conta gerente, ação, ligado, vale desde); null = a leitura falhou. Grava com plataforma_garantir_destinos_de_venda_do_google. " +
       "A seção `site` mostra as CONVERSÕES DO SITE (o cadastro e a assinatura da MIA, só na empresa dona da fonte do cadastro): as regras, se as variáveis do servidor estão configuradas (sim ou não, nunca o valor), se o modo de teste está ligado e os últimos envios do site (situação e motivo, sem dado de pessoa).",
     inputSchema: { organization_id: ORGANIZACAO },
     exemplo: { organization_id: ORG_DE_EXEMPLO },
     operacao: null,
     handler: async (ctx, args) => {
       const { c, org } = await alvo(ctx, args);
-      return { ...(await verConversoes(c, org.demonstracao)), site: await verConversoesDoSite(c) };
+      return {
+        ...(await verConversoes(c, org.demonstracao)),
+        // FORK MIA (MIA-889): upstream 1.130 (9518).
+        destinos_de_venda_do_google: await verDestinosDeVendaDoGoogle(c),
+        site: await verConversoesDoSite(c),
+      };
     },
   },
 
@@ -353,6 +365,64 @@ export const FERRAMENTAS_DE_CONVERSOES: readonly FerramentaDePlataforma[] = [
     handler: async (ctx, args) => {
       const { c } = await alvo(ctx, args);
       return diagnosticarConversoesDaMeta(c.admin, c.orgId);
+    },
+  },
+
+  // FORK MIA (MIA-889): upstream 1.130 (#9518, `google_ads_purchase_destinations`).
+  {
+    name: "plataforma_garantir_destinos_de_venda_do_google",
+    description:
+      "Grava PARA ONDE VAI A VENDA de cada conta do Google Ads, para o cliente que anuncia em MAIS DE UMA conta: quando um negócio é ganho, a venda vai uma vez só para a conta do clique que trouxe o negócio, " +
+      "na ação de conversão escolhida aqui para essa conta (no lugar da ação de venda padrão da conexão). É o cartão \"Vendas por conta do Google Ads\" de Configurações › Conversões, pela mesma gravação e validação da tela. " +
+      "Cada destino é a conta (10 dígitos, com ou sem hífens), a conta gerente (MCC) quando o acesso é por ela e o id numérico da ação de conversão, que já tem de existir NESSA conta. O valor, a categoria e o telefone seguem a configuração da conexão. " +
+      "Destino novo NASCE PAUSADO e esta ferramenta nunca liga nem pausa: quem liga é uma pessoa, na tela. " +
+      "ATENÇÃO, pausado não é neutro: a venda de clique de uma conta com destino pausado fica pendente em vez de ir para a ação padrão, e com qualquer destino cadastrado a venda de negócio sem a conta do clique também fica pendente. A resposta avisa quando a conexão está mandando. " +
+      "GARANTIR quer dizer: pode ser chamada de novo sem duplicar. A chave é a conta; cada uma responde `criou`, `atualizou` ou `ja_estava`. Conta que o pedido não cita fica como está. `conta_gerente` ausente fica como está; `null` tira. " +
+      "Destino LIGADO não é editado por aqui (a troca valeria na próxima venda): pause na tela, ajuste e religue. " +
+      "Os destinos gravados aparecem em plataforma_ver_conversoes (`destinos_de_venda_do_google`). " +
+      "O QUE NÃO FAZ: não liga nem pausa, não apaga destino, não cria a ação de conversão no Google, não confere no Google que a ação existe na conta, não envia nada e não conecta a conta do Google, que é login de uma pessoa na tela.",
+    inputSchema: {
+      organization_id: ORGANIZACAO,
+      destinos: z
+        .array(
+          z
+            .object({
+              conta: z
+                .string()
+                .trim()
+                .max(20)
+                .describe("O id da conta do Google Ads de onde vem o clique: 10 dígitos, com ou sem hífens (ex.: 123-456-7890)."),
+              conta_gerente: z
+                .string()
+                .trim()
+                .max(20)
+                .nullable()
+                .optional()
+                .describe("O id da conta gerente (MCC) pela qual a conexão acessa a conta, quando houver. Ausente fica como está (na criação, acesso direto); null tira."),
+              acao_de_conversao_id: z
+                .string()
+                .trim()
+                .max(32)
+                .describe("O id numérico da ação de conversão da VENDA nessa conta do Google Ads. Só dígitos (ex.: 7123456789)."),
+            })
+            .strict(),
+        )
+        .min(1)
+        .max(20)
+        .describe("Os destinos, um por conta do Google Ads."),
+    },
+    exemplo: {
+      organization_id: ORG_DE_EXEMPLO,
+      destinos: [
+        { conta: "123-456-7890", acao_de_conversao_id: "7123456789" },
+        { conta: "2223334444", conta_gerente: "987-654-3210", acao_de_conversao_id: "7123456790" },
+      ],
+    },
+    operacao: "implantar_configuracao",
+    handler: async (ctx, args) => {
+      const { c } = await alvo(ctx, args);
+      const { organization_id: _org, ...pedido } = args;
+      return garantirDestinosDeVendaDoGoogle(c, pedido as unknown as PedidoDeDestinosDeVendaDoGoogle);
     },
   },
 ];

@@ -2,29 +2,20 @@
 
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
+import type { z } from "zod";
 import { audit } from "@/lib/audit";
 import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { supportWriteError } from "@/lib/impersonate/support";
-import { idDaContaGoogle } from "@/lib/plataformas-de-anuncio/google/metadados-da-campanha";
+// FORK MIA (MIA-889): a validação e a gravação moram em
+// `lib/conversoes/gravar-destino-venda-google.ts`, compartilhadas com o MCP de
+// plataforma. A regra é a mesma; só mudou de endereço.
+import {
+  entradaDoDestinoDeVendaGoogle as entradaSchema,
+  gravarDestinoDeVendaGoogle,
+} from "@/lib/conversoes/gravar-destino-venda-google";
 import { createAdminClient } from "@/lib/supabase/admin";
-
-const entradaSchema = z
-  .object({
-    google_customer_id: idDaContaGoogle,
-    google_login_customer_id: z
-      .union([idDaContaGoogle, z.literal("")])
-      .nullish()
-      .transform((v) => v || null),
-    google_action_id: z
-      .string()
-      .trim()
-      .regex(/^\d{1,32}$/),
-    enabled: z.boolean(),
-  })
-  .strict();
 
 export type DestinoVendaGoogleInput = z.input<typeof entradaSchema>;
 export type SalvarDestinoVendaResult =
@@ -54,17 +45,12 @@ export async function salvarDestinosVendaGoogle(
   if (!podeAdministrarEmpresa(user, org)) return { ok: false, error: "forbidden_role" };
   if (await mfaEmDivida()) return { ok: false, error: "mfa_required" };
 
-  const { error } = await createAdminClient()
-    .from("google_ads_purchase_destinations")
-    .upsert(
-      {
-        organization_id: org.orgId,
-        ...parsed.data,
-        updated_by: user.id,
-      },
-      { onConflict: "organization_id,google_customer_id" },
-    );
-  if (error) return { ok: false, error: "erro_ao_gravar" };
+  const gravado = await gravarDestinoDeVendaGoogle(
+    createAdminClient(),
+    { organizationId: org.orgId, autorUserId: user.id },
+    parsed.data,
+  );
+  if (!gravado.ok) return { ok: false, error: "erro_ao_gravar" };
 
   const hdrs = await headers();
   await audit({

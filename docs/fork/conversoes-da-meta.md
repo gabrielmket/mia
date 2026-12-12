@@ -175,6 +175,15 @@ As seis ferramentas continuam, com o mesmo nome:
 | `plataforma_ligar_leads_de_formulario_da_meta` | sem mudança |
 | `plataforma_diagnosticar_conversoes_da_meta` | sem mudança |
 
+Desde a MIA-889 (upstream 1.130, migration 9518), `plataforma_garantir_destinos_de_venda_do_google`
+grava a ação de conversão da VENDA de cada conta do Google Ads (o cartão "Vendas por conta do Google
+Ads"), pela mesma validação e gravação da tela (`lib/conversoes/gravar-destino-venda-google.ts`), e
+`plataforma_ver_conversoes` a lê em `destinos_de_venda_do_google`. Destino novo nasce pausado; ligar
+e pausar ficam na tela. Pausado segura as vendas da conta (`destino_google_venda_pausado`), e com
+qualquer destino cadastrado a venda sem a conta do clique fica pendente
+(`origem_google_do_negocio_ausente`). Detalhe em `mcp-de-implantacao.md`, "O que chegou do upstream
+1.130".
+
 ## Conversões do site
 
 MIA-169, parte B da MIA-164 (desenho do Arquiteto na MIA-163, seções 4.4 a 4.6). O
