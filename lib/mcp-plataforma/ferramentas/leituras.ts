@@ -87,7 +87,7 @@ import { MOEDAS_SERVIDAS } from "@/lib/money";
 import { PACOTES as PACOTES_DE_FUNIL } from "@/lib/onboarding/pacotes-de-funil";
 import { COLUNAS_DO_PRODUTO } from "@/lib/schemas/produtos";
 import { ROUTING_MODES, routingConfigSchema } from "@/lib/schemas/routing";
-import { colegasPodemMexerNaAgendaLigado, meetAbertoLigado } from "@/lib/schemas/settings";
+import { colegasPodemMexerNaAgendaLigado, meetAbertoLigado, tagDeContatoNovoDaOrg } from "@/lib/schemas/settings";
 import { ROLES } from "@/lib/schemas/team";
 import {
   ACOES_QUE_REGRAVAM_O_LEAD,
@@ -828,7 +828,7 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
       "O conteúdo do que já está configurado num cliente, por seção: `etiquetas` (o vocabulário com as cores), `memoria` (as regras da casa e as anotações ativas com id, origem e validade, e as 20 arquivadas mais recentes, para reativar; MIA-546), " +
       "`conhecimento` (os materiais e a situação da indexação), `followups` (os fluxos e se estão publicados), `automacoes` (as regras, com gatilho e ações), " +
       "`agenda` (os tipos de agendamento, com os lugares e a capacidade de cada serviço, a lista de espera, a jornada de cada pessoa, o título da tela Agenda, os prazos, os endereços salvos e os dias fora da rotina de hoje em diante), `equipe` (membros com id, e-mail, a tela inicial e o menu de cada um, convites, os setores de atendimento com id e nome e, em `setores_em_detalhe`, a descrição, a cor, o horário e quem é de cada um, e a tela inicial da empresa com as opções), `canais` (os números com id e situação), " +
-      "`atendimento` (a distribuição, o freio do passo \"a IA decide\", o aviso de transferência à equipe, a Operação do dia e a cor de cada canal no aviso de mensagem nova), `mensagens` (respostas prontas com o grupo de cada uma, os grupos na ordem da tela e os modelos oficiais), " +
+      "`atendimento` (a distribuição, o freio do passo \"a IA decide\", o aviso de transferência à equipe, a Operação do dia, a cor de cada canal no aviso de mensagem nova e a tag de contato novo), `mensagens` (respostas prontas com o grupo de cada uma, os grupos na ordem da tela e os modelos oficiais), " +
       "`modelos_aprovados` (os modelos APROVADOS da Meta de cada número, com idioma, categoria e variáveis, se servem ao lembrete da agenda e ao aviso à equipe, e o modelo escolhido no aviso à equipe), " +
       "`planos_de_tarefa` (as sequências de tarefa com os passos), `fontes_de_formulario` (destino, perguntas, endereço de captação e a autorização de IA, sem o segredo), " +
       "`banco_externo` (as conexões, só com o nome e a coluna do cliente; nunca endereço, usuário ou senha), " +
@@ -1138,6 +1138,8 @@ export const FERRAMENTAS_DE_LEITURA: readonly FerramentaDePlataforma[] = [
           operacao_do_dia: retratoDaOperacaoDoDia(org.settings),
           // Upstream 1.117 (#4094, MIA-442): o aviso de mensagem nova na cor do canal, ou no neutro.
           aviso_de_mensagem: retratoDoAvisoDeMensagem(org.settings),
+          // Upstream 1.131/1.132 (9611, MIA-898): a tag que a ficha nova recebe, como o banco lê; null = desligada.
+          tag_de_contato_novo: tagDeContatoNovoDaOrg(org.settings),
         };
       }
 

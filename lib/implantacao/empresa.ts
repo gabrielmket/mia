@@ -71,10 +71,14 @@ import {
   corPorCanalLigada,
   crmSettingsSchema,
   meetAbertoLigado,
+  tagDeContatoNovoDaOrg,
+  tagsInternasDaOrg,
   tenantSchema,
 } from "@/lib/schemas/settings";
 import { configuracaoSchema, lerConfiguracao, type ConfiguracaoDaOperacao } from "@/lib/operacao/regras";
-import { normalizarTags } from "@/lib/contacts/tag-normalizada";
+import { normalizarTags, TAMANHO_MAXIMO_DA_TAG } from "@/lib/contacts/tag-normalizada";
+import { entradaDaTagDeContatoNovo, mesclarTagDeContatoNovo } from "@/lib/contacts/gravar-tag-de-contato-novo";
+import { ehContatoInterno } from "@/lib/contacts/tags-internas";
 import { DEFAULT_VISIBILITY_MODE } from "@/lib/auth/types";
 import { fusoGravavel } from "@/lib/tempo/fuso-gravavel";
 import { fusoUtilizavel } from "@/lib/tempo/fusos";
@@ -604,6 +608,14 @@ export interface PedidoDeAtendimento {
    * para a equipe: o cliente final não vê nada diferente.
    */
   cor_por_canal_no_aviso?: boolean;
+  /**
+   * Upstream 1.131/1.132 (9611, #5441, MIA-898) — a TAG DE CONTATO NOVO
+   * (`settings.crm.tag_de_contato_novo`, a ação `definirTagDeContatoNovo` de
+   * Configurações › Tags): a etiqueta que a ficha recebe ao NASCER. Vazio
+   * desliga (a chave sai). A entrada e a mescla são as da tela
+   * (`lib/contacts/gravar-tag-de-contato-novo.ts`).
+   */
+  tag_de_contato_novo?: string;
 }
 
 /** O freio do `ai_decide` como o motor o lê (`aiDecideLigado`): só `false` gravado desliga. */
@@ -617,7 +629,7 @@ export function iaDecideLigadaNa(settings: Record<string, unknown>): boolean {
 export async function configurarAtendimento(
   c: Implantacao,
   pedido: PedidoDeAtendimento,
-): Promise<{ desfecho: Desfecho; mudancas: string[]; atendimento: Record<string, unknown> }> {
+): Promise<{ desfecho: Desfecho; mudancas: string[]; atendimento: Record<string, unknown>; avisos?: string[] }> {
   let mudancas: string[] = [];
   let retrato: Record<string, unknown> = {};
   // O que cada metade gravou, para a auditoria de cada uma sair com o nome que
@@ -636,6 +648,8 @@ export async function configurarAtendimento(
   let nomeNoAvisoGravado = null as boolean | null;
   let operacaoGravada = null as { antes: ConfiguracaoDaOperacao; depois: ConfiguracaoDaOperacao } | null;
   let corPorCanalGravada = null as { anterior: boolean; novo: boolean } | null;
+  let tagDeContatoNovoGravada = null as { tag: string | null; anterior: string | null } | null;
+  const avisos: string[] = [];
 
   const { mudou } = await mudarSettingsDaOrganizacao(c.admin, c.orgId, (settings) => {
     const atual = routingConfigSchema.catch(routingConfigSchema.parse({})).parse(settings.routing ?? {});
@@ -824,6 +838,26 @@ export async function configurarAtendimento(
       novo = { ...novo, notificacoes: { ...notificacoes, cor_por_canal: pedido.cor_por_canal_no_aviso } };
     }
 
+    // Upstream 1.131/1.132 (9611, MIA-898): a tag de contato novo, pela mesma
+    // entrada e mescla da ação da tela (`mesclarTagDeContatoNovo`), sobre o
+    // `novo` (o resto de `settings.crm`, já mesclado acima, fica). Só grava
+    // quando a tag que o banco APLICA muda.
+    let tagNova = null as ReturnType<typeof mesclarTagDeContatoNovo> | null;
+    if (pedido.tag_de_contato_novo !== undefined) {
+      const conferida = entradaDaTagDeContatoNovo.safeParse({ tag: pedido.tag_de_contato_novo });
+      if (!conferida.success) {
+        throw new Recusa(
+          `A tag de contato novo tem até ${TAMANHO_MAXIMO_DA_TAG} caracteres (a régua da tela Configurações › Tags) e é gravada em minúsculas. ` +
+            'Vazio ("") desliga. Ex.: { "tag_de_contato_novo": "novocontato" }.',
+        );
+      }
+      const mesclada = mesclarTagDeContatoNovo(novo, conferida.data.tag);
+      if (mesclada.mudou) {
+        tagNova = mesclada;
+        novo = mesclada.settings;
+      }
+    }
+
     mudancas = [];
     if (routing.mode !== atual.mode) mudancas.push("modo de distribuição");
     if (routing.handoff_return_after_minutes !== atual.handoff_return_after_minutes) mudancas.push("devolução para a IA");
@@ -863,6 +897,8 @@ export async function configurarAtendimento(
     corPorCanalGravada = corPorCanalMudou
       ? { anterior: corPorCanalAtual, novo: pedido.cor_por_canal_no_aviso as boolean }
       : null;
+    if (tagNova !== null) mudancas.push("tag de contato novo");
+    tagDeContatoNovoGravada = tagNova !== null ? { tag: tagNova.tag, anterior: tagNova.anterior } : null;
 
     const assinaturaFinal: AssinaturaGravada = assinaturaPedida ?? {
       humanos: assinaturaAtual.humanos,
@@ -896,7 +932,20 @@ export async function configurarAtendimento(
       aviso_de_transferencia: retratoDoAvisoDeTransferencia(novo),
       operacao_do_dia: retratoDaOperacaoDoDia(novo),
       aviso_de_mensagem: retratoDoAvisoDeMensagem(novo),
+      tag_de_contato_novo: tagDeContatoNovoDaOrg(novo),
     };
+
+    // A tela não recusa, e o MCP também não: avisa. Tag de contato novo que é
+    // também etiqueta de contato interno faz TODA ficha nova nascer interna
+    // (sem card e sem IA), a mesma régua de `ehContatoInterno`.
+    avisos.length = 0;
+    const tagFinal = tagDeContatoNovoDaOrg(novo);
+    if (pedido.tag_de_contato_novo !== undefined && tagFinal !== null && ehContatoInterno([tagFinal], tagsInternasDaOrg(novo))) {
+      avisos.push(
+        `A tag de contato novo "${tagFinal}" é também uma etiqueta de CONTATO INTERNO: toda ficha nova vai nascer interna, sem card no funil e sem resposta da IA. ` +
+          "Troque a tag, ou tire-a de `etiquetas_de_contato_interno`, se não for isso que a empresa quer.",
+      );
+    }
 
     // Uma organização que nunca abriu a tela não tem `settings.routing`: gravar
     // os padrões só para dizer "atualizei" seria uma escrita sem fato por trás.
@@ -1027,6 +1076,19 @@ export async function configurarAtendimento(
     });
   }
 
+  if (mudou && tagDeContatoNovoGravada !== null) {
+    // A mesma linha de `definirTagDeContatoNovo` (Configurações › Tags, upstream 1.131/1.132).
+    void audit({
+      action: "crm.tag_de_contato_novo_alterada",
+      actorUserId: c.autorUserId,
+      organizationId: c.orgId,
+      resourceType: "organization",
+      resourceId: c.orgId,
+      requestId: c.requestId,
+      metadata: { ...tagDeContatoNovoGravada, via: "mcp_plataforma" },
+    });
+  }
+
   if (mudou && satisfacaoGravada !== null) {
     // A mesma linha de `PATCH /api/v1/settings/atendimento` (upstream 1.112, #4023).
     void audit({
@@ -1052,5 +1114,10 @@ export async function configurarAtendimento(
     });
   }
 
-  return { desfecho: mudou ? "atualizou" : "ja_estava", mudancas: mudou ? mudancas : [], atendimento: retrato };
+  return {
+    desfecho: mudou ? "atualizou" : "ja_estava",
+    mudancas: mudou ? mudancas : [],
+    atendimento: retrato,
+    ...(avisos.length > 0 ? { avisos } : {}),
+  };
 }

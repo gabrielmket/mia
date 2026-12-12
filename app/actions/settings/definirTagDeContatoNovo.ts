@@ -13,19 +13,21 @@
  * cabeçalho de lá).
  */
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
+import type { z } from "zod";
 
 import { audit } from "@/lib/audit";
 import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
-import { normalizarTag, TAMANHO_MAXIMO_DA_TAG } from "@/lib/contacts/tag-normalizada";
+// FORK MIA (MIA-898): a entrada, a normalização e a mescla de `settings.crm`
+// moram em `lib/contacts/gravar-tag-de-contato-novo.ts`, compartilhadas com o
+// MCP de plataforma. A regra é a mesma; só mudou de endereço.
+import {
+  entradaDaTagDeContatoNovo as entradaSchema,
+  mesclarTagDeContatoNovo,
+} from "@/lib/contacts/gravar-tag-de-contato-novo";
 import { supportWriteError } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
-
-const entradaSchema = z.object({
-  tag: z.string().max(TAMANHO_MAXIMO_DA_TAG),
-});
 
 export type ResultadoTagDeContatoNovo =
   | { ok: true; tag: string | null }
@@ -56,9 +58,6 @@ export async function definirTagDeContatoNovo(
   if (ROLE_RANK[org.role] < ROLE_RANK.manager) return { ok: false, error: "forbidden_role" };
   if (await mfaEmDivida()) return { ok: false, error: "mfa_required" };
 
-  // A mesma régua que o banco repete ao ler: a tag gravada é a tag aplicada.
-  const tag = normalizarTag(entrada.data.tag) || null;
-
   const admin = createAdminClient();
   const { data: atual, error: erroLeitura } = await admin
     .from("organizations")
@@ -74,11 +73,10 @@ export async function definirTagDeContatoNovo(
     return { ok: false, error: "erro_ao_gravar" };
   }
 
-  // `settings` é jsonb compartilhado: ler, mesclar e gravar preserva o que não é nosso.
+  // A mesma régua que o banco repete ao ler: a tag gravada é a tag aplicada.
   // Desligar tira a chave, e o banco volta a ler "ausente".
   const settings = (atual?.settings ?? {}) as Record<string, unknown>;
-  const { tag_de_contato_novo: _anterior, ...crm } = (settings.crm ?? {}) as Record<string, unknown>;
-  const novo = { ...settings, crm: tag ? { ...crm, tag_de_contato_novo: tag } : crm };
+  const { tag, anterior, settings: novo } = mesclarTagDeContatoNovo(settings, entrada.data.tag);
 
   const { error } = await admin.from("organizations").update({ settings: novo }).eq("id", org.orgId);
   if (error) {
@@ -96,7 +94,7 @@ export async function definirTagDeContatoNovo(
     organizationId: org.orgId,
     resourceType: "organization",
     resourceId: org.orgId,
-    metadata: { tag, anterior: typeof _anterior === "string" ? _anterior : null },
+    metadata: { tag, anterior },
   });
 
   revalidatePath("/app/settings/tags");
