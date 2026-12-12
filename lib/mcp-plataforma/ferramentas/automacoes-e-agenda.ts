@@ -379,6 +379,10 @@ export const FERRAMENTAS_DE_AUTOMACAO_E_AGENDA: readonly FerramentaDePlataforma[
         .describe('As janelas de atendimento. Ex.: segunda de manhã e à tarde são duas janelas com `dia: 1`.'),
       disponivel: z.boolean().optional().describe("A pessoa está de plantão para receber conversas no rodízio."),
       capacidade: z.number().int().min(1).max(1000).optional().describe("Quantas conversas a pessoa atende ao mesmo tempo."),
+      sem_limite: z
+        .boolean()
+        .optional()
+        .describe("true: sem limite de conversas ao mesmo tempo (a capacidade fica guardada e volta a valer com false)."),
     },
     exemplo: {
       organization_id: ORG_DE_EXEMPLO,

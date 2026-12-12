@@ -115,7 +115,11 @@ function banco(estado: Estado) {
     from(tabela: Tabela) {
       let patch: Linha | null = null;
       const filtros: Array<[string, unknown]> = [];
-      const linhas = () => estado.tabelas[tabela];
+      // FORK MIA (.107, fusão v1.132 a v1.133): a devolução pela tela também pede o
+      // turno da mensagem pendente (`lib/escalacao/mensagem-pendente.ts`), que lê
+      // tabelas que este dublê não semeia (`messages`, `event_log`). Tabela não
+      // semeada é lista vazia: nada pendente, nenhum turno pedido.
+      const linhas = () => estado.tabelas[tabela] ?? [];
       const casam = () => linhas().filter((l) => filtros.every(([c, v]) => l[c] === v));
       const aplica = () => {
         const alvos = casam();

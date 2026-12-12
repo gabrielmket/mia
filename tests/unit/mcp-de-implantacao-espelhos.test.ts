@@ -211,7 +211,8 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // Espelhado na MIA-59 (upstream 1.112, #4023): a pesquisa de satisfação. O espelho segue o PATCH: mescla o bloco settings.satisfacao (o ausente mantém o gravado, com janela 24 h e a pergunta padrão), os mesmos limites (pergunta de 10 a 300, janela de 1 a 168 h) e a auditoria settings.satisfacao_alterada.
   { rota: "app/api/v1/settings/atendimento/route.ts", espelho: "lib/implantacao/empresa.ts", impressao: "e1eab791174773d0" },
   // Jornada de quem atende.
-  { rota: "app/api/v1/attendants/availability/[user_id]/route.ts", espelho: "lib/implantacao/agenda.ts", impressao: "de0c21f50707a594" },
+  // Relido na fusão da 1.133 (#5601, 9629): `capacity_unlimited` (sem limite de conversas; a capacidade fica guardada). O espelho ganhou `sem_limite`, lido, comparado e gravado como na rota.
+  { rota: "app/api/v1/attendants/availability/[user_id]/route.ts", espelho: "lib/implantacao/agenda.ts", impressao: "fd7e70809c60084d" },
   // Espelhado na MIA-18 (upstream 1.105, 9235, doc 208): os prazos e a chave da lista de espera. O espelho segue o PATCH: o mesmo configDaListaDeEsperaSchema, a mesma chave settings.lista_de_espera e a auditoria agenda.lista_de_espera_configurada; o módulo não instalado, que na rota é 404, vira a recusa "módulo não instalado". A inscrição (POST) fica na tela: pede o aceite da pessoa.
   { rota: "app/api/v1/agenda/lista-de-espera/route.ts", espelho: "lib/implantacao/lista-de-espera.ts", impressao: "a5c4b357a7291be5" },
   // Espelhados na MIA-607: o que da agenda só se fazia pela tela. Os prazos (agenda/configuracao) ficam na tela, porque a fn_agenda_settings exige sessão com MFA (MIA-610).
@@ -310,10 +311,12 @@ const ESPELHOS: ReadonlyArray<{ rota: string; espelho: string; impressao: string
   // FORK MIA (MIA-539): tirar o tipo de obrigação. O espelho (`tirar` em garantirTiposDeObrigacao) chama o mesmo `arquivarTipo` e grava a mesma `obrigacao.tipo_arquivado`.
   { rota: "app/api/v1/obrigacoes/tipos/[id]/route.ts", espelho: "lib/implantacao/obrigacoes.ts", impressao: "4ff7503c53dc3385" },
   // FORK MIA (MIA-547): o rascunho de campanha. O espelho (criarRascunho) segue o POST: `criarCampanhaSchema`, `lerModoDoCanal`, `decidirConteudo`, `decidirVelocidade`, `camposDeGravacao`, o rodízio por `gravarPool` sem desfazer o rascunho e `campaign.created`.
-  { rota: "app/api/v1/campaigns/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "215664245df83b91" },
+  // Relido na fusão da 1.133 (#5310, 9630): o POST grava a mídia da campanha por QR (`colunasDaMidia`). O MCP não grava mídia (falta no MCP, ver docs/fork/mcp-de-implantacao.md): o rascunho dele nasce sem mídia, como antes.
+  { rota: "app/api/v1/campaigns/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "9931e8b32c27d356" },
   // FORK MIA (MIA-547): a edição do rascunho. O espelho (editarRascunho) segue o PATCH SÓ em `draft` (o ritmo de campanha em andamento fica na tela): `editarCampanhaSchema`, a base legal com LIA, a mesma decisão de conteúdo e de velocidade, a versão do conteúdo e o comparar-e-trocar no estado.
   // Relido na fusão da 1.130 (#5386): o GET de campanha "ready" leva `modo_de_teste` (o aviso antes de "Iniciar envio" quando o número está em modo de teste). O PATCH não mudou, e o MCP só monta rascunho e não inicia envio: nada a levar.
-  { rota: "app/api/v1/campaigns/[id]/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "95422e4499edfcf6" },
+  // Relido na fusão da 1.133 (#5310 e consertos da edição): o espelho levou o par funil e etapa conferido, a mídia salva pela tela que faz do texto legenda (passa por `decidirConteudo`) e sai ao trocar para modelo (`colunasDaMidia(null)`). Não levou o "recarregue a tela" do corpo num rascunho que virou modelo (o MCP sempre manda o modo junto do texto) nem o assunto do e-mail (o MCP é só de WhatsApp).
+  { rota: "app/api/v1/campaigns/[id]/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "eed3851465890295" },
   // FORK MIA (MIA-547): a prévia. O espelho (previa) segue o POST: `previaSchema`, o modelo conferido que não derruba a prévia e `preverAudiencia`; a amostra de nomes fica de fora.
   { rota: "app/api/v1/campaigns/preview/route.ts", espelho: "lib/implantacao/campanhas-de-whatsapp.ts", impressao: "68c04ad5782c12cf" },
   // FORK MIA (MIA-547): os textos salvos. O espelho (garantirTextosSalvos) segue o POST (`criarTemplateSchema`, 23505 nome repetido), o PATCH (`editarTemplateSchema`) e o DELETE.

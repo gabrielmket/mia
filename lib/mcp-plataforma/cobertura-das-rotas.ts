@@ -306,6 +306,12 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "ferramenta",
     ferramentas: ["plataforma_ajustar_cobranca"],
   },
+  // Fusão 1.133 (MIA-579): o "Registrar pagamento" da cobrança da revenda (#5430, 9627).
+  "admin/tenants/[id]/assinatura/pagamento": {
+    classe: "fica_na_tela",
+    motivo:
+      "confirmar à mão que um pagamento chegou e ativar a assinatura é ato de dinheiro do dono da instalação, com a chave de platform admin; a rota recusa quando há provedor conectado. Dinheiro não sai pelo MCP",
+  },
   "admin/tenants/[id]/cupom-e-parceiro": {
     classe: "fica_na_tela",
     motivo:
@@ -761,6 +767,8 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     motivo:
       "preparar a lista, iniciar, agendar, pausar, retomar, cancelar, duplicar e testar uma campanha de WhatsApp: é o envio, de uma pessoa da empresa, na tela. O MCP monta o rascunho e não dispara (docs/fork/mcp-de-implantacao.md, MIA-547)",
   },
+  // Fusão 1.133 (MIA-579): o upload da mídia da campanha por QR (#5310, 9630). O rascunho do MCP não grava mídia.
+  "campaigns/midia": { classe: "pendente", tarefa: "MIA-903" },
   // MIA-547: a prévia do público, que não grava (`previa` da ferramenta de ver).
   "campaigns/preview": {
     classe: "ferramenta",
@@ -788,6 +796,8 @@ export const CLASSE_DA_ROTA: Readonly<Record<string, ClasseDaRota>> = {
     classe: "ferramenta",
     ferramentas: ["plataforma_configurar_canal"],
   },
+  // Fusão 1.133 (MIA-579): os textos do aparelho que a IA ignora, por número (#5595, 9628).
+  "channel-sessions/[id]/mensagens-do-aparelho-ignoradas": { classe: "pendente", tarefa: "MIA-903" },
   "channel-sessions/[id]/disabled": {
     classe: "fica_na_tela",
     motivo:

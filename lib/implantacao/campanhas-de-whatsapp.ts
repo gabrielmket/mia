@@ -67,6 +67,7 @@ import {
 } from "@/lib/campanhas/conteudo-do-canal";
 import { enderecoValido, finalDoEndereco, hashDoEndereco } from "@/lib/campanhas/exclusoes";
 import { ehEditavel } from "@/lib/campanhas/maquina-de-estados";
+import { colunasDaMidia, lerMidiaDaCampanha } from "@/lib/campanhas/midia";
 import { variaveisDaCampanhaSchema } from "@/lib/campanhas/modelo";
 import { conferirModeloDaCampanha } from "@/lib/campanhas/modelo-da-conexao";
 import { gravarPool, lerPoolExtra } from "@/lib/campanhas/pool-de-numeros";
@@ -106,7 +107,8 @@ const COLUNAS_DA_CAMPANHA =
   "teto_diario, teto_horario, pipeline_id, stage_id, agent_id, message_mode, email_subject, " +
   "provider_template_name, provider_template_language, provider_template_variables, velocidade, " +
   "provider_broadcast_id, split_messages, snapshot_total, snapshot_eligible, snapshot_excluded, " +
-  "scheduled_at, started_at, completed_at, cancelled_at, created_at";
+  "scheduled_at, started_at, completed_at, cancelled_at, created_at, " +
+  "midia_storage_path, midia_media_mime, midia_media_size_bytes";
 
 interface LinhaDaCampanha {
   id: string;
@@ -143,6 +145,10 @@ interface LinhaDaCampanha {
   completed_at: string | null;
   cancelled_at: string | null;
   created_at: string;
+  /** A mídia da campanha por QR (v1.133, #5310, 9630), posta pela tela. O MCP não grava mídia. */
+  midia_storage_path?: string | null;
+  midia_media_mime?: string | null;
+  midia_media_size_bytes?: number | null;
 }
 
 export interface ModeloPedido {
@@ -578,16 +584,40 @@ async function editarRascunho(
     if (entrada[campo] !== undefined) mudanca[campo] = entrada[campo];
   }
 
-  const tocaConteudo = (
-    [
-      "channel_session_id",
-      "channel_session_ids",
-      "message_mode",
-      "provider_template_name",
-      "provider_template_language",
-      "provider_template_variables",
-    ] as const
-  ).some((campo) => entrada[campo] !== undefined);
+  // Funil e etapa são um par (v1.133, a rota): uma etapa do funil antigo não pode
+  // ser gravada num funil novo, e o cartão de resposta nasceria num destino impossível.
+  if (entrada.pipeline_id !== undefined || entrada.stage_id !== undefined) {
+    const funilAlvo = entrada.pipeline_id !== undefined ? entrada.pipeline_id : atual.pipeline_id;
+    const etapaAlvo = entrada.stage_id !== undefined ? entrada.stage_id : atual.stage_id;
+    if (etapaAlvo !== null && funilAlvo === null) throw new Recusa("escolha o `funil` antes da `etapa`.");
+    if (etapaAlvo !== null && funilAlvo !== null) {
+      const { data: etapa, error: erroDaEtapa } = await c.admin
+        .from("crm_stages")
+        .select("id")
+        .eq("organization_id", c.orgId)
+        .eq("id", etapaAlvo)
+        .eq("pipeline_id", funilAlvo)
+        .maybeSingle();
+      if (erroDaEtapa) throw new Error(`não consegui conferir a etapa: ${erroDaEtapa.message}`);
+      if (!etapa) throw new Recusa("a `etapa` escolhida não pertence ao funil da campanha.");
+    }
+  }
+
+  // #5310 (v1.133): com mídia salva pela tela, o texto é legenda e tem teto próprio,
+  // então mexer só no texto também passa pela conferência do conteúdo.
+  const midiaSalva = lerMidiaDaCampanha(atual);
+  const tocaConteudo =
+    (
+      [
+        "channel_session_id",
+        "channel_session_ids",
+        "message_mode",
+        "provider_template_name",
+        "provider_template_language",
+        "provider_template_variables",
+      ] as const
+    ).some((campo) => entrada[campo] !== undefined) ||
+    (midiaSalva !== null && entrada.message_body !== undefined);
   if (tocaConteudo) {
     const canalAlvo = entrada.channel_session_id ?? atual.channel_session_id;
     const canal = await lerModoDoCanal(c.admin, c.orgId, canalAlvo);
@@ -602,6 +632,9 @@ async function editarRascunho(
       modoDoCanal: canal.modo,
       pedido: {
         message_mode: entrada.message_mode,
+        message_body: entrada.message_body !== undefined ? entrada.message_body : atual.message_body,
+        // A mídia salva segue enquanto o número for por QR; no oficial ela não vale e é limpa abaixo.
+        midia: canal.modo === "text" ? midiaSalva : null,
         email_subject: antigo(undefined, atual.email_subject),
         provider_template_name: antigo(entrada.provider_template_name, atual.provider_template_name),
         provider_template_language: antigo(entrada.provider_template_language, atual.provider_template_language),
@@ -612,6 +645,8 @@ async function editarRascunho(
     if (!decisao.ok) throw new Recusa(decisao.mensagem);
     Object.assign(mudanca, decisao.colunas);
     if (decisao.modo === "template") mudanca.message_body = null;
+    // Fora do número por QR a mídia sai (o CHECK do banco recusa mídia fora de `text`), como na rota.
+    if (decisao.modo !== "text") Object.assign(mudanca, colunasDaMidia(null));
   }
 
   // O mesmo teto do criar (o schema da edição não o tem): o envio não leva mais que isso.

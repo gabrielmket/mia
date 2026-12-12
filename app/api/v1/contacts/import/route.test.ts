@@ -710,7 +710,18 @@ describe("POST /api/v1/contacts/import — planilha no teto de linhas (#5617)", 
 
     const resumo = await importar(linhas);
 
-    expect(resumo).toEqual({ total_linhas: 500, imported: 498, skipped_duplicates: 2, errors: [] });
+    // FORK MIA (.97, fusão v1.132 a v1.133): quem já existe é COMPLETADO, não
+    // pulado. A ficha só com o telefone ganha o e-mail da linha, e a ficha só com
+    // o e-mail ganha o telefone: as duas linhas são do mesmo contato e nenhuma é
+    // duplicada. O upstream conta as duas como `skipped_duplicates: 2`.
+    expect(resumo).toMatchObject({
+      total_linhas: 500,
+      imported: 498,
+      skipped_duplicates: 0,
+      telefones_completados: 1,
+      emails_completados: 1,
+      errors: [],
+    });
     type Consulta = { in?: { mock: { calls: unknown[][] } }; eq: unknown; is?: unknown };
     const consultas = db.from.mock.calls
       .map(([tabela], i) => ({ tabela, c: db.from.mock.results[i]!.value as Consulta }))

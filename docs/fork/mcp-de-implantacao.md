@@ -354,7 +354,7 @@ traz as contagens. Sem `SUPABASE_DB_URL` no app, a recusa ensina o caminho do te
 | `plataforma_ajustar_modelo_de_proposta` | (MIA-539) ajusta um modelo de proposta (nome, descrição, seções com título, texto, obrigatória e condicional), pelo espelho de `PATCH /api/v1/settings/proposal-templates/[slug]`: a mesma porta (Propostas ligadas), `secaoSchema` e `validarModelo`, `proximaVersao`, `secoesParaGravar` e `proposal_template.saved`. O que não vem fica; `secoes` é a lista completa, na ordem, e numa seção existente o que não vier fica o gravado. O modelo PRONTO da plataforma sem cópia é personalizado na hora (o `personalizar` da tela) já com o ajuste. Não gasta IA. NÃO desativa modelo (ver "Falta no MCP" abaixo) | o slug ou o nome do modelo; o igual ao gravado responde `ja_estava` e não sobe a versão | um modelo, até 40 seções |
 | `plataforma_configurar_propostas` | (MIA-605) liga as Propostas da empresa e grava os padrões de toda proposta nova: `ligadas`, `validade_em_dias`, `condicoes` (texto do cliente, gravado como veio; null tira), `followup_dias` e `avisar_no_whatsapp`. Espelho de `PATCH /api/v1/settings/proposals`: o módulo `propostas` pela empresa (desligado, a recusa diz quem liga cada camada), os limites do `patchSchema`, a mescla sobre `settings.proposals` e `proposals.config_changed`. A leitura é `configuracao` em `plataforma_ver_modelos_de_proposta`, e a recusa "Propostas desligadas" das três ferramentas de modelo passou a apontar esta | a organização; só o que veio muda, e o igual ao gravado responde `ja_estava` | uma empresa |
 | `plataforma_configurar_catalogo` | (MIA-605) as duas opções do catálogo da empresa: `apresentacao_pela_ia` (sem ela, o campo `apresentacao` de `plataforma_garantir_produtos` é recusado, e a recusa aponta esta) e `campo_capacidade`. Espelho de `PATCH /api/v1/settings/catalogo`: mescla em `settings.catalogo`, uma trilha por chave (`catalogo.apresentacao_changed`, `catalogo.capacidade_changed`). Desligar não apaga o cadastrado. A leitura é `opcoes_do_catalogo` em `plataforma_ver_catalogo` | a organização; o igual ao gravado responde `ja_estava` | uma empresa |
-| `plataforma_definir_jornada` | a jornada de uma pessoa da equipe, pelo e-mail | a pessoa | uma pessoa |
+| `plataforma_definir_jornada` | a jornada de uma pessoa da equipe, pelo e-mail: janelas, fuso, plantão, capacidade e, desde a 1.133, `sem_limite` (sem teto de conversas; a capacidade fica guardada) | a pessoa | uma pessoa |
 | `plataforma_garantir_enderecos_da_agenda` | (MIA-607) os ENDEREÇOS salvos da agenda, que a tela oferece ao marcar presencial. Espelho de `POST /api/v1/agenda/enderecos`: `normalizarEndereco`, o teto de 300 caracteres, o 23505 como já salvo e a trilha `agenda.endereco_salvo`. Recusa item a item. Não apaga (a tela também não) | o endereço sem caixa e sem espaço nas pontas (o índice único `lower(btrim(address))`) | 30 endereços |
 | `plataforma_garantir_dias_fora_da_rotina` | (MIA-607) fecha ou abre a agenda de pessoas num DIA (feriado, folga, férias, o sábado excepcional com `abre: true`), para `pessoas` (e-mails) ou `toda_a_equipe` (cada pessoa ativa hoje); sem `inicio` e `fim`, o dia inteiro; `remover: true` tira. Espelho de `POST` e `DELETE /api/v1/agenda/excecoes`: o contrato do corpo (data AAAA-MM-DD, faixa de 0 a 1440 minutos no fuso da jornada, fim depois do começo, motivo até 200), o DELETE de verdade e as trilhas `agenda.dia_bloqueado`, `agenda.dia_aberto` e `agenda.bloqueio_removido`. A mesma chave com outro fim, sentido ou motivo é recusada, como o 409 da rota, e a recusa diz como trocar. Recusa item a item (pessoa fora da equipe, data que não existe) | a pessoa, o dia e o minuto do começo (o índice único da tabela) | 60 dias |
 | `plataforma_garantir_respostas_prontas` | respostas prontas compartilhadas da equipe; desde a .81, até 5 imagens por resposta, por endereço https público (a lista inteira; a imagem entra pelo conteúdo e repetir não empilha); desde a MIA-535, os GRUPOS da lista (`respostas[].grupo`, `grupos` com `novo_nome` e `na_ordem`, `apagar_grupos` só com `confirmar_apagar_grupos: true`; ver "Setores de atendimento e grupos de respostas prontas") | título da resposta; nome do grupo | 50 respostas; 30 grupos |
@@ -1165,6 +1165,33 @@ Nada a configurar pela implantação: a origem da conexão oficial (9328) é gra
 cadastro. O teto de respostas da IA por conversa (#4590) era variável de ambiente do worker
 (`TETO_DE_RESPOSTAS_POR_CONVERSA`); desde a 1.119 é também por empresa, e desde a MIA-602 a
 implantação o grava com `plataforma_configurar_respostas_da_ia`.
+
+### O que chegou do upstream 1.133 (fusão de 12/12, MIA-579)
+
+Um campo novo numa ferramenta que já existe (`sem_limite` em `plataforma_definir_jornada`) e o
+espelho da edição de campanha relido. Duas rotas novas ficam como `pendente` na catraca
+`mcp-cobertura-das-rotas`, com a [MIA-903](/MIA/issues/MIA-903).
+
+| novidade do upstream | versão | como o MCP alcança | operação |
+|---|---|---|---|
+| Atendente sem limite de conversas abertas (`attendant_availability.capacity_unlimited`, 9629, #5601) | 1.133 | `plataforma_definir_jornada` ganhou `sem_limite`, lido, comparado e gravado como no `PATCH /api/v1/attendants/availability/[user_id]` (a capacidade fica guardada e volta a valer com `false`) | `implantar_configuracao` |
+| Campanha por QR com imagem, vídeo ou PDF (9630, #5310/#5485) | 1.133 | o rascunho do MCP continua sem mídia. A edição pelo MCP agora respeita a mídia posta pela tela: o texto vira legenda e passa pela conferência (`decidirConteudo`), e trocar para modelo limpa a mídia (`colunasDaMidia(null)`), como a rota | `implantar_configuracao` |
+| Funil e etapa da campanha são um par (conserto da edição) | 1.133 | a edição do rascunho pelo MCP recusa etapa sem funil e etapa de outro funil, como o `PATCH` | `implantar_configuracao` |
+| Registrar pagamento manual na cobrança da revenda (9627, #5430/#5482) | 1.133 | fica na tela: é dinheiro, do dono da instalação (classe `fica_na_tela`) | |
+| Plano em kwanza (9625, #5478) | 1.133 | nada a configurar pelo MCP: a moeda do plano é da instalação | |
+| Follow-up com a condição "tarefa do fluxo concluída?" (9618, #5401) | 1.133 | o montador de follow-up valida pelo `flowGraphSchema` do upstream: a condição nova passa sem mudança | `implantar_configuracao` |
+| Assumir a conversa dá a carteira ao cliente sem dono (#5599) | 1.133 | falta no MCP: chave de `settings` da empresa, desligada de fábrica. Vai junto da MIA-903 se a implantação pedir | |
+| Outlook passa a escrever os compromissos do CRM (9631, #5426) | 1.133 | nada a configurar pelo MCP: é a conexão da pessoa (login dela). A sobreposição com o nosso #242 fica com o Arquiteto (MIA-479) | |
+| Prévia de link no número oficial (#5609), leitura sem regra de escrita (9619 a 9622) | 1.133 | nada a configurar | |
+
+Falta no MCP (cada item com o motivo, na [MIA-903](/MIA/issues/MIA-903)):
+
+- **as mensagens do aparelho que a IA ignora** (9628, #5595; `POST/PATCH
+  /api/v1/channel-sessions/[id]/mensagens-do-aparelho-ignoradas`): campo a mais em
+  `plataforma_configurar_canal`. Não entrou na fusão porque mexe no peso e no contrato da
+  ferramenta e conversa com a nossa passagem para humano.
+- **a mídia da campanha por QR** (`POST /api/v1/campaigns/midia`): decidir se o MCP aceita a mídia
+  ou se ela fica na tela.
 
 ### O que chegou do upstream 1.131 e 1.132 (fusão de 11/12, MIA-537)
 
