@@ -373,6 +373,30 @@ A conferência das regras (8.1):
   definição inteira, e que o carimbo ficou com 0. Apagar a regra à mão antes do bootstrap não provaria
   nada, porque a passada a recria sozinha.
 
+### 8.2 O lock perdido em comando que não muda nada não conta (MIA-894)
+
+Na .132, os dois `alter table public.conversations add column if not exists` da 0222 perderam o lock
+nas 3 passadas e viraram `erros` 2, com as colunas já no banco: o Postgres pede o lock exclusivo antes
+de olhar o `if not exists`. Antes de cada passada, o bootstrap tira uma foto das colunas e dos índices
+do banco (`foto_do_catalogo`). Depois da passada, para cada erro de disputa de lock (`lock timeout`,
+`deadlock detected`, `could not obtain lock`), a `descontar_sem_mudanca` lê o comando que o psql
+recortou. Se ele é `alter table ... add [column] if not exists` em todo subcomando, ou
+`create [unique] index [concurrently] if not exists ... on <tabela>`, e o alvo estava na foto e
+continua no catálogo (consulta por variável do psql), o erro sai da conta com uma linha
+`sem mudança: public.conversations.service_revision já existia; o comando em baseline.sql:19787
+perdeu o lock e não conta`. Passada cujas disputas são todas "sem mudança" termina ali, e a limpa
+continua dizendo `passada N de M: sem erro`. **Fecha por padrão:** outra forma, `"`, `$`, `\`, `/*` ou
+`--` no comando, tabela sem schema que também existe fora do `public`, foto ou catálogo que não
+respondem, alvo que não estava antes ou não está depois, erro que não é de lock: o erro conta, como
+antes, com uma linha `o lock perdido em <arquivo>:<linha> conta: <motivo>` quando a forma foi lida. O
+`lock_timeout` não muda, e o que muda de verdade (coluna que falta, política, gatilho, `alter policy`)
+continua contando; repetir sozinho esse comando é a dívida 5. Provas:
+`tests/unit/bootstrap-sem-mudanca-nao-conta.test.ts` (o caso da .132, coluna que falta, `add` com
+`drop`, índice na tabela e em outra, catálogo e foto mudos, alvo criado na passada, erro que não é de
+lock, mistura com uma política, forma que não é lida, outro arquivo) e a etapa 3b caso 3 do
+`scripts/ensaio-de-banco.sh` (as duas colunas da 0222 saem como "sem mudança" com Postgres e `psql` de
+verdade, e o contador é igual aos erros do log da última passada menos os "sem mudança" dela).
+
 ## 9. Desvios do protótipo e lacunas
 
 - **Cobrança cancelada**: aparece quando o Asaas a devolve na lista do cliente com `deleted`. A

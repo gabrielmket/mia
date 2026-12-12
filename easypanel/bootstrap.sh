@@ -537,6 +537,182 @@ conferir_regras() {
   done < "$REGRAS/feitas"
 }
 
+# ── FORK MIA (MIA-894): o lock perdido por um comando que não muda nada ──────
+#
+# Na .132, `alter table public.conversations add column if not exists
+# service_revision ...` e `... service_closed_at ...` (baseline.sql, 0222)
+# perderam o lock nas 3 passadas e viraram `erros` 2, com as duas colunas já no
+# banco. O Postgres pede o lock exclusivo da tabela ANTES de olhar o `if not
+# exists`; repetir a passada sorteia de novo os 69 locks de `conversations`, e
+# não só os 2.
+#
+# Depois de cada passada, para cada erro de disputa de lock (`lock timeout`,
+# `deadlock detected`, `could not obtain lock`), a `descontar_sem_mudanca` lê o
+# comando que o psql recortou (`anotar_saida`). Só destas formas:
+#   - `alter table [if exists] [only] <tabela> add [column] if not exists <coluna> ...`,
+#     com TODO subcomando nessa forma (vírgula contada fora de parêntese e de aspas);
+#   - `create [unique] index [concurrently] if not exists <índice> on [only] <tabela> ...`;
+# e só quando o alvo estava no catálogo ANTES da passada (a foto da
+# `foto_do_catalogo`) e continua DEPOIS (`alvo_no_banco`, por variável do psql).
+# É o que o Postgres faria ao pegar o lock: pular com aviso. O erro sai de
+# `inesperados` e vira uma linha "sem mudança" no log.
+#
+# Fecha por padrão: forma diferente, `"`, `$`, `\`, `/*` ou `--` no comando,
+# tabela sem schema que existe em outro schema além do public, a foto ou o
+# catálogo que não responde, erro que não é de lock: o erro fica, como antes. O
+# `lock_timeout` não muda, e o que muda de verdade (coluna que falta, política,
+# gatilho, `alter policy`) continua contando.
+# Prova: tests/unit/bootstrap-sem-mudanca-nao-conta.test.ts e a etapa 3b caso 3
+# do scripts/ensaio-de-banco.sh. docs/fork/area-de-cobranca.md, seção 8.
+FOTO=/tmp/baseline-foto
+LOCK_PERDIDO='lock timeout|deadlock detected|could not obtain lock'
+
+# foto_do_catalogo: as colunas e os índices do banco, fora dos schemas do
+# sistema, uma linha por alvo (c|schema.tabela|coluna e i|schema.tabela|índice).
+# A última linha é "fim|ok": sem ela (a conexão caiu no meio), a foto não vale.
+foto_do_catalogo() {
+  psql "$DB" -tA -v ON_ERROR_STOP=1 > "$FOTO" 2>/dev/null <<'SQL' || : > "$FOTO"
+select 'c|' || ns.nspname || '.' || t.relname || '|' || a.attname
+  from pg_catalog.pg_attribute a
+  join pg_catalog.pg_class t on t.oid = a.attrelid
+  join pg_catalog.pg_namespace ns on ns.oid = t.relnamespace
+ where a.attnum > 0 and not a.attisdropped
+   and t.relkind in ('r', 'p')
+   and ns.nspname not in ('pg_catalog', 'information_schema')
+   and ns.nspname not like 'pg\_toast%' and ns.nspname not like 'pg\_temp%'
+union all
+select 'i|' || ns.nspname || '.' || t.relname || '|' || ix.relname
+  from pg_catalog.pg_index i
+  join pg_catalog.pg_class t on t.oid = i.indrelid
+  join pg_catalog.pg_class ix on ix.oid = i.indexrelid
+  join pg_catalog.pg_namespace ns on ns.oid = t.relnamespace
+ where ns.nspname not in ('pg_catalog', 'information_schema')
+   and ns.nspname not like 'pg\_toast%' and ns.nspname not like 'pg\_temp%';
+select 'fim|ok';
+SQL
+}
+
+# alvo_no_banco <c|i> <nome> <tabela>: "1" (está), "0" (não está) ou nada (o
+# catálogo não respondeu). Os valores vão por variável do psql, nunca colados.
+alvo_no_banco() {
+  if [ "$1" = c ]; then
+    consulta="select count(*) from pg_catalog.pg_attribute where attrelid = to_regclass(:'tabela') and attname = :'nome' and attnum > 0 and not attisdropped;"
+  else
+    consulta="select count(*) from pg_catalog.pg_index i join pg_catalog.pg_class ix on ix.oid = i.indexrelid where i.indrelid = to_regclass(:'tabela') and ix.relname = :'nome';"
+  fi
+  printf '%s\n' "$consulta" | psql "$DB" -tA -v nome="$2" -v tabela="$3" -f - 2>/dev/null | tr -d '[:space:]' || true
+}
+
+# alvos_sem_mudanca <arquivo com o comando>: "c|tabela|coluna ..." (um por
+# subcomando) ou "i|tabela|índice", separados por espaço; nada quando o comando
+# não tem uma das duas formas. A tabela sai como está no comando (sem schema,
+# quando ele não tem).
+alvos_sem_mudanca() {
+  awk '
+    { s = s " " $0 }
+    END {
+      if (index(s, "\"") || index(s, "$") || index(s, "\\") || index(s, "/*") || index(s, "--")) exit
+      gsub(/[ \t\r\n]+/, " ", s); sub(/^ /, "", s); sub(/ $/, "", s); sub(/ ?;$/, "", s)
+      l = tolower(s)
+      ID = "[a-z_][a-z0-9_]*"
+      TAB = "^" ID "([.]" ID ")?"
+      if (match(l, /^alter table (if exists )?(only )?(if exists )?/)) {
+        resto = substr(l, RLENGTH + 1)
+        if (!match(resto, TAB)) exit
+        t = substr(resto, 1, RLENGTH); resto = substr(resto, RLENGTH + 1)
+        if (substr(resto, 1, 1) != " ") exit
+        resto = substr(resto, 2)
+        n = 1; parte[1] = ""; p = 0; q = 0; aspa = sprintf("%c", 39)
+        for (i = 1; i <= length(resto); i++) {
+          c = substr(resto, i, 1)
+          if (q) { if (c == aspa) q = 0; parte[n] = parte[n] c; continue }
+          if (c == aspa) q = 1
+          else if (c == "(") p++
+          else if (c == ")") { p--; if (p < 0) exit }
+          else if (c == ";") exit
+          else if (c == "," && p == 0) { n++; parte[n] = ""; continue }
+          parte[n] = parte[n] c
+        }
+        if (q || p) exit
+        out = ""
+        for (i = 1; i <= n; i++) {
+          sc = parte[i]; sub(/^ /, "", sc)
+          if (!match(sc, /^add (column )?if not exists /)) exit
+          sc = substr(sc, RLENGTH + 1)
+          if (!match(sc, "^" ID "( |$)")) exit
+          match(sc, "^" ID)
+          out = out (out == "" ? "" : " ") "c|" t "|" substr(sc, 1, RLENGTH)
+        }
+        print out
+        exit
+      }
+      if (match(l, /^create (unique )?index (concurrently )?if not exists /)) {
+        resto = substr(l, RLENGTH + 1)
+        if (!match(resto, "^" ID " on (only )?")) exit
+        fim = RLENGTH
+        match(resto, "^" ID); ix = substr(resto, 1, RLENGTH)
+        resto = substr(resto, fim + 1)
+        if (!match(resto, TAB)) exit
+        t = substr(resto, 1, RLENGTH); resto = substr(resto, RLENGTH + 1)
+        if (resto !~ /^[ (]/ || index(resto, ";")) exit
+        print "i|" t "|" ix
+      }
+    }
+  ' "$1"
+}
+
+# descontar_sem_mudanca: tira de `inesperados` o lock perdido pelo comando
+# que não mudaria nada (o comentário lá em cima), com uma linha no log.
+descontar_sem_mudanca() {
+  chaves="$(printf '%s\n' "$inesperados" | grep -iE "$LOCK_PERDIDO" | sed -n 's/^\(psql:[^:]*:[0-9][0-9]*:\) ERROR:.*/\1/p' || true)"
+  [ -n "$chaves" ] || return 0
+  foto_ok=0
+  [ "$(tail -1 "$FOTO" 2>/dev/null)" = "fim|ok" ] && foto_ok=1
+  printf '%s\n' "$chaves" > /tmp/baseline-sem-mudanca.chaves
+  while read -r chave; do
+    CHAVE="$chave" awk '
+      index($0, ENVIRON["CHAVE"] " STATEMENT:  ") == 1 { if (feito) exit; achou = 1; feito = 1; sub(/^psql:[^:]*:[0-9]+: STATEMENT:  /, ""); print; next }
+      /^psql:/ { achou = 0 }
+      achou { print }
+    ' "$COMANDOS_PASSADA" > /tmp/baseline-sem-mudanca.sql
+    [ -s /tmp/baseline-sem-mudanca.sql ] || continue
+    alvos="$(alvos_sem_mudanca /tmp/baseline-sem-mudanca.sql)"
+    [ -n "$alvos" ] || continue
+    onde="${chave#psql:}"; onde="${onde%:}"; linha="${onde##*:}"; arquivo="${onde%:*}"
+    case "$arquivo" in '<stdin>') arquivo="o trecho antes do upstream (baseline-mia.sql)" ;; *) arquivo="${arquivo##*/}" ;; esac
+    rotulos=""; quantos=0; conta=""
+    for alvo in $alvos; do
+      tipo="${alvo%%|*}"; resto="${alvo#*|}"; tabela="${resto%%|*}"; nome="${resto#*|}"
+      case "$tabela" in
+        *.*) sem_schema="" ;;
+        *) sem_schema="$tabela"; tabela="public.$tabela" ;;
+      esac
+      # Depois: o catálogo agora.
+      case "$(alvo_no_banco "$tipo" "$nome" "$tabela")" in
+        1) ;;
+        0) conta="${tabela}.${nome} não está no banco"; break ;;
+        *) conta="não li o catálogo para ${tabela}.${nome}"; break ;;
+      esac
+      # Antes: a foto de antes da passada.
+      if [ "$foto_ok" != 1 ]; then conta="não tirei a foto do catálogo antes da passada"; break; fi
+      if ! grep -qxF "${tipo}|${tabela}|${nome}" "$FOTO"; then conta="${tabela}.${nome} não estava no banco antes da passada"; break; fi
+      if [ -n "$sem_schema" ] && grep -E "^[ci][|][^|]+[.]${sem_schema}[|]" "$FOTO" | grep -vqE "^[ci][|]public[.]${sem_schema}[|]"; then
+        conta="${sem_schema} sem schema existe fora do public"; break
+      fi
+      if [ "$tipo" = c ]; then rotulo="${tabela}.${nome}"; else rotulo="o índice ${nome} em ${tabela}"; fi
+      if [ -z "$rotulos" ]; then rotulos="$rotulo"; else rotulos="${rotulos}, ${rotulo}"; fi
+      quantos=$((quantos + 1))
+    done
+    if [ -n "$conta" ]; then
+      log "o lock perdido em ${arquivo}:${linha} conta: ${conta}"
+      continue
+    fi
+    if [ "$quantos" -gt 1 ]; then verbo="já existiam"; else verbo="já existia"; fi
+    log "sem mudança: ${rotulos} ${verbo}; o comando em ${arquivo}:${linha} perdeu o lock e não conta"
+    trocar_erro "$chave" ""
+  done < /tmp/baseline-sem-mudanca.chaves
+}
+
 if [ "${existentes:-0}" -gt 0 ]; then
   log "banco já tem ${existentes} tabelas: re-aplicando o schema em modo update"
 
@@ -600,7 +776,10 @@ if [ "${existentes:-0}" -gt 0 ]; then
 
   passada=1
   while :; do
+    foto_do_catalogo
     aplicar_passada "$passada"
+    # FORK MIA (MIA-894): o lock perdido em comando que não muda nada não conta.
+    descontar_sem_mudanca
     n_inesperados="$(printf '%s' "$inesperados" | grep -c . || true)"
     n_disputa="$(printf '%s' "$inesperados" | grep -ciE "$DISPUTA" || true)"
     if [ "${n_inesperados:-0}" -eq 0 ]; then

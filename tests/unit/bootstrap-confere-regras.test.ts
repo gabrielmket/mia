@@ -190,9 +190,14 @@ describe.skipIf(!temSh())("o bootstrap recria a regra de isolamento que a últim
   });
 
   it("1b. o erro que sobrou não é de política nem de gatilho: nada a recriar, e ele continua contando", () => {
-    const r = rodar("so-alter", { 1: ERRO_DO_ALTER, 3: ERRO_DO_ALTER, 5: ERRO_DO_ALTER });
+    // MIA-894: o `add column if not exists` que perde o lock agora pergunta ao catálogo se a
+    // coluna já está lá (a `descontar_sem_mudanca`, uma vez por passada). Aqui o catálogo diz
+    // que `x` não existe: o comando mudaria algo, e o erro conta como antes. A premissa
+    // trocou (antes, ninguém perguntava); o que o caso prova, não.
+    const r = rodar("so-alter", { 1: ERRO_DO_ALTER, 3: ERRO_DO_ALTER, 5: ERRO_DO_ALTER }, ["0", "0", "0"]);
     expect(r.passadas).toBe(3);
-    expect(r.consultasAoCatalogo).toBe(0);
+    expect(r.consultasAoCatalogo, "só a pergunta pela coluna x, uma por passada; nenhuma por regra").toBe(3);
+    expect(r.tela).toContain("conta: public.conversations.x não está no banco");
     expect(r.recriacoes).toHaveLength(0);
     expect(r.tela).toContain("nenhuma política ou gatilho perdeu na última passada");
     expect(r.gravado).toBe("1");
@@ -221,7 +226,9 @@ describe.skipIf(!temSh())("o bootstrap recria a regra de isolamento que a últim
 
   it("⭐ 3. falta e não volta: três rodadas na disputa, e o carimbo conta a regra fora do banco no começo da amostra", () => {
     const perde = { erro: "psql:/tmp/regras/1.sql:4: ERROR:  canceling statement due to lock timeout", codigo: 3 };
-    const r = rodar("restritiva-nao-volta", { 1: ERRO_DA_POLITICA, 3: ERRO_DA_POLITICA, 5: `${ERRO_DO_ALTER}\n${ERRO_DA_POLITICA}` }, ["0", "0"], { 1: perde, 2: perde, 3: perde });
+    // O 1º "0" é a pergunta pela coluna x do alter (MIA-894: ela não existe, e o alter conta);
+    // os outros dois são da regra, antes e depois das rodadas.
+    const r = rodar("restritiva-nao-volta", { 1: ERRO_DA_POLITICA, 3: ERRO_DA_POLITICA, 5: `${ERRO_DO_ALTER}\n${ERRO_DA_POLITICA}` }, ["0", "0", "0"], { 1: perde, 2: perde, 3: perde });
     expect(r.recriacoes, "TENTATIVAS rodadas, como as passadas").toHaveLength(3);
     expect(r.tela).toContain("continua FORA do banco");
     expect(r.gravado, "a regra e o alter").toBe("2");
