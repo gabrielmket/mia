@@ -429,6 +429,11 @@ export interface PedidoDeJornada {
   janelas?: Array<{ dia: number; inicio: string; fim: string }>;
   disponivel?: boolean;
   capacidade?: number;
+  /**
+   * Sem limite de conversas abertas (v1.133, #5601, migration 9629). A `capacidade`
+   * fica guardada e volta a valer quando desliga, como na rota.
+   */
+  sem_limite?: boolean;
 }
 
 export async function definirJornada(
@@ -440,12 +445,17 @@ export async function definirJornada(
 
   const { data: atual, error: readErr } = await c.admin
     .from("attendant_availability")
-    .select("user_id, is_available, capacity, schedule")
+    .select("user_id, is_available, capacity, capacity_unlimited, schedule")
     .eq("organization_id", c.orgId)
     .eq("user_id", membro.user_id)
     .maybeSingle();
   if (readErr) throw new Error(`não consegui ler a jornada: ${readErr.message}`);
-  const linha = atual as { is_available: boolean; capacity: number; schedule: { timezone?: string; windows?: unknown[] } | null } | null;
+  const linha = atual as {
+    is_available: boolean;
+    capacity: number;
+    capacity_unlimited?: boolean | null;
+    schedule: { timezone?: string; windows?: unknown[] } | null;
+  } | null;
 
   const entrada: Record<string, unknown> = {};
   if (pedido.janelas !== undefined || pedido.fuso !== undefined) {
@@ -459,11 +469,12 @@ export async function definirJornada(
   }
   if (pedido.disponivel !== undefined) entrada.is_available = pedido.disponivel;
   if (pedido.capacidade !== undefined) entrada.capacity = pedido.capacidade;
+  if (pedido.sem_limite !== undefined) entrada.capacity_unlimited = pedido.sem_limite;
 
   const lido = availabilityPatchSchema.safeParse(entrada);
   if (!lido.success) {
     throw new Recusa(
-      "A jornada não passou na conferência. Informe ao menos um de `janelas`, `disponivel` ou `capacidade`. " +
+      "A jornada não passou na conferência. Informe ao menos um de `janelas`, `disponivel`, `capacidade` ou `sem_limite`. " +
         'Cada janela é { "dia": 1, "inicio": "08:00", "fim": "18:00" }: dia de 0 (domingo) a 6 (sábado), hora em "HH:MM" de 24 horas, com o fim depois do início. ' +
         '`fuso` é o nome da região sem acento (ex.: "America/Sao_Paulo"). `capacidade` vai de 1 a 1000.',
     );
@@ -473,6 +484,9 @@ export async function definirJornada(
   if (lido.data.schedule !== undefined && !mesmoConteudo(linha?.schedule ?? {}, lido.data.schedule)) mudancas.push("jornada");
   if (lido.data.is_available !== undefined && lido.data.is_available !== (linha?.is_available ?? false)) mudancas.push("disponível");
   if (lido.data.capacity !== undefined && lido.data.capacity !== (linha?.capacity ?? 5)) mudancas.push("capacidade");
+  if (lido.data.capacity_unlimited !== undefined && lido.data.capacity_unlimited !== (linha?.capacity_unlimited === true)) {
+    mudancas.push("sem limite");
+  }
   if (linha && mudancas.length === 0) {
     return { pessoa: { user_id: membro.user_id, email: membro.email }, desfecho: "ja_estava", mudancas: [] };
   }
@@ -484,6 +498,7 @@ export async function definirJornada(
       updated_at: new Date().toISOString(),
       ...(lido.data.is_available !== undefined ? { is_available: lido.data.is_available } : {}),
       ...(lido.data.capacity !== undefined ? { capacity: lido.data.capacity } : {}),
+      ...(lido.data.capacity_unlimited !== undefined ? { capacity_unlimited: lido.data.capacity_unlimited } : {}),
       ...(lido.data.schedule !== undefined ? { schedule: lido.data.schedule } : {}),
     },
     { onConflict: "organization_id,user_id" },

@@ -14,7 +14,17 @@ No caso real foram 80 minutos e uns 150 turnos gastando token.
 O que existia: `ehRespostaDeRobo` e `MARCAS_DE_ROBO` (`lib/agent-engine/agent/human-handoff.ts`, issue 3106
 do upstream) só impedem que o menu do robô abra uma passagem para humano. Depois disso o turno ia para o
 modelo, que reconhecia o robô mas não tinha como parar. Não havia teto de respostas por conversa: o
-`tool-breaker.ts` é só de ferramentas dentro do turno. O upstream não tem nada além disso.
+`tool-breaker.ts` é só de ferramentas dentro do turno. O upstream não tinha nada além disso até a v1.131.
+
+**Desde a v1.131 (fusão v1.130 a v1.132, MIA-537) o upstream tem a sua detecção** (#4590 item 2, #4714):
+`lib/agent-engine/agent/interlocutor-automatico.ts`, armada como `interlocutorAutomaticoGate` no
+`before-send` (depois de o modelo responder). Quando as mensagens recebidas têm cara de programa (3 pistas
+e 2 famílias estruturais: menu, repetição, molde), a IA não manda a resposta e a conversa fica com
+`bot_silenced_until = 'infinity'` e aviso na Central. Não manda mensagem, não mexe em negócio, não encerra.
+As duas **convivem**: a nossa roda ANTES de escolher o agente (sem chamar o modelo) e, quando pega, o turno
+termina ali, então o gate dele nem chega a rodar; quando a nossa não pega, o gate dele é uma segunda rede,
+mais conservadora, depois do modelo. Nenhum caminho gera envio em dobro. Juntar as pistas dele às nossas
+(ou o contrário) é decisão do dono, levada no PR da fusão.
 
 **O pedido do dono:** quando o outro lado for robô ou IA, a IA para, o lead é marcado como PERDIDO e a
 conversa é ENCERRADA. Vale para todas as empresas, ligado por padrão.

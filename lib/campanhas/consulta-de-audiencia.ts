@@ -17,6 +17,7 @@ import { CAMPANHAS_VIVAS, limiteDeSilencio, usaNegocio, type FiltroDeAudiencia }
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { recusouMarketing, type CandidatoDaAudiencia } from "./elegibilidade";
 import { camposUsadosNoTexto, type CamposPersonalizados } from "./renderizador";
+import type { CampanhaQuePrende, StatusDaCampanha } from "./tipos";
 import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 // FORK MIA (MIA-394): as leituras de "já em campanha" e das recusas na plataforma
 // crescem com a empresa e passavam de 1000 linhas.
@@ -445,44 +446,93 @@ export async function contatosJaEmCampanha(
   organizationId: string,
   exceto?: string,
 ): Promise<Set<string>> {
-  // FORK MIA (MIA-394): as duas leituras liam sem `range`, e o PostgREST corta
-  // em 1000 linhas sem avisar. Quem passava da linha 1000 dos destinatários
-  // vivos não contava como "já em campanha" e entrava em outra ao mesmo tempo:
-  // a pessoa recebia duas campanhas. Agora as duas leem até o fim, ordenadas por
-  // `id`, e leitura cortada LANÇA: a preparação não monta público pela metade.
-  const vivas = await lerTodasAsPaginas<{ id: string }>(
+  const presos = await campanhasQuePrendem(admin, organizationId, { exceto });
+  return new Set(presos.keys());
+}
+
+/**
+ * Quem prende cada contato — a MESMA conta de `contatosJaEmCampanha`, com o
+ * nome da campanha.
+ *
+ * A legenda da tela dizia "já está em outra campanha ainda não concluída" e
+ * mandava o operador procurar à mão qual era (e descobrir sozinho que pausada
+ * conta). O dado já estava na consulta: `campaigns.name` e `campaigns.status`
+ * vêm na mesma leitura que decide o veto, então nomear não custa consulta nova —
+ * só as duas colunas.
+ *
+ * `contactIds` limita a leitura à página que a tela está mostrando (a lista de
+ * destinatários); sem ele, a conta é da organização inteira, como antes.
+ *
+ * FORK MIA (MIA-394, reaplicado na fusão v1.130 a v1.132, MIA-537): as duas
+ * leituras liam sem `range`, e o PostgREST corta em 1000 linhas sem avisar.
+ * Quem passava da linha 1000 dos destinatários vivos não contava como "já em
+ * campanha" e entrava em outra ao mesmo tempo: a pessoa recebia duas campanhas.
+ * Agora as duas leem até o fim, ordenadas por `id`, e leitura cortada LANÇA: a
+ * preparação não monta público pela metade. Os destinatários vêm em lotes de
+ * 100 campanhas (o rascunho também é campanha viva, e centenas de ids num
+ * `in (...)` passam do tamanho da URL), então a ordem por `created_at` do
+ * upstream não vale entre lotes: quem prende é escolhido aqui, pelo
+ * `created_at` mais antigo de cada contato.
+ */
+export async function campanhasQuePrendem(
+  admin: SupabaseClient,
+  organizationId: string,
+  opts: { exceto?: string; contactIds?: readonly string[] } = {},
+): Promise<Map<string, CampanhaQuePrende>> {
+  const presos = new Map<string, CampanhaQuePrende>();
+  if (opts.contactIds && opts.contactIds.length === 0) return presos;
+
+  const vivas = await lerTodasAsPaginas<{ id: string; name: string; status: StatusDaCampanha }>(
     (de, ate, pedirContagem) => {
       let consulta = admin
         .from("campaigns")
-        .select("id", pedirContagem ? { count: "exact" } : undefined)
+        .select("id, name, status", pedirContagem ? { count: "exact" } : undefined)
         .eq("organization_id", organizationId)
         .in("status", CAMPANHAS_VIVAS)
         .order("id", { ascending: true });
-      if (exceto) consulta = consulta.neq("id", exceto);
+      if (opts.exceto) consulta = consulta.neq("id", opts.exceto);
       return consulta.range(de, ate);
     },
     { paginasMaximas: PAGINAS_DAS_CAMPANHAS_VIVAS },
   );
   if (vivas.erro) throw new Error(`audiência: campanhas vivas — ${vivas.erro}`);
   if (vivas.truncado) throw new Error("audiência: campanhas vivas — leitura cortada");
-  const ids = vivas.linhas.map((c) => c.id);
-  if (ids.length === 0) return new Set();
+  const porId = new Map(vivas.linhas.map((c) => [c.id, c]));
+  if (porId.size === 0) return presos;
 
-  // Em lotes de 100 campanhas (o rascunho também é campanha viva, e centenas de
-  // ids num `in (...)` passam do tamanho da URL), cada lote lido até o fim.
-  const { data, error, truncado } = await buscaEmLotesSemTeto<{ contact_id: string }>(
-    ids,
-    (lote, contagem) =>
-      admin
+  const { data, error, truncado } = await buscaEmLotesSemTeto<{
+    contact_id: string;
+    campaign_id: string;
+    created_at?: string | null;
+  }>(
+    [...porId.keys()],
+    (lote, contagem) => {
+      let consulta = admin
         .from("campaign_recipients")
-        .select("contact_id", contagem)
+        .select("contact_id, campaign_id, created_at", contagem)
         .eq("organization_id", organizationId)
-        .in("campaign_id", lote),
+        .in("campaign_id", lote);
+      if (opts.contactIds) consulta = consulta.in("contact_id", [...opts.contactIds]);
+      return consulta;
+    },
     { paginasPorLote: PAGINAS_DOS_COMPROMETIDOS_POR_LOTE },
   );
   if (error) throw new Error(`audiência: comprometidos — ${error.message}`);
   if (truncado) throw new Error("audiência: comprometidos — leitura cortada");
-  return new Set(data.map((r) => r.contact_id));
+
+  // Quem entrou primeiro é quem prende (o veto é o mesmo da classificação, que
+  // olha o recorte); a legenda tem de nomear a MESMA.
+  const entrada = new Map<string, string>();
+  for (const linha of data) {
+    const campanha = porId.get(linha.campaign_id);
+    if (!campanha) continue;
+    const quando = linha.created_at ?? "";
+    const anterior = entrada.get(linha.contact_id);
+    if (anterior !== undefined && anterior <= quando) continue;
+    entrada.set(linha.contact_id, quando);
+    presos.set(linha.contact_id, { id: campanha.id, nome: campanha.name, status: campanha.status });
+  }
+  return presos;
 }
 
 /**

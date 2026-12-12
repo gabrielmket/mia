@@ -155,6 +155,17 @@ const CONHECIDAS: readonly Conhecida[] = [
     motivo: "As agendas de UMA conexão do Outlook (`connection_id`): o catálogo de uma conta.",
   },
   {
+    // FORK MIA (fusão v1.132 a v1.133, MIA-579): a fila de publicação no Outlook
+    // do upstream (#5591, migration 9631). O `vencidos(...)` monta a consulta, e o
+    // teto entra em quem chama: `.limit(LOTE_URGENTE)` (25) e `.limit(LOTE_DA_RELEITURA)` (500).
+    arquivo: "lib/agenda/microsoft/fila.ts",
+    tabela: "calendar_outlook_push_queue",
+    quantas: 1,
+    classe: "teto natural",
+    motivo:
+      "A consulta sai de `vencidos(...)` sem teto, e as duas chamadas põem o lote: `LOTE_URGENTE` (25) e `LOTE_DA_RELEITURA` (500).",
+  },
+  {
     arquivo: "lib/channels/historico/quedas.ts",
     tabela: "channel_sessions",
     quantas: 2,
@@ -989,6 +1000,15 @@ const RPC_CONHECIDAS: readonly RpcConhecida[] = [
     classe: "escalar",
     motivo:
       "Troca o espelho de ocupação de UMA agenda numa transação e devolve quantas linhas gravou (`returns integer`).",
+  },
+  {
+    // FORK MIA (fusão v1.132 a v1.133, MIA-579): o Outlook que escreve (migration 9631).
+    arquivo: "lib/agenda/microsoft/publicacao.ts",
+    funcao: "fn_microsoft_appointment_apply",
+    quantas: 1,
+    classe: "escalar",
+    motivo:
+      "Aplica a remarcação ou o cancelamento de UM compromisso (`p_id`, `p_revision`) e devolve o desfecho num `jsonb` só (`returns jsonb`).",
   },
   {
     arquivo: "lib/cadencias/worker.ts",

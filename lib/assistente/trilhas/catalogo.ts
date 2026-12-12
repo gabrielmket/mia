@@ -492,7 +492,9 @@ export const TRILHAS: readonly Trilha[] = [
         conferido: "O agente está aberto.",
       },
       {
-        texto: "Na aba Configuração, em Conversa com o cliente, desça até Horário de atendimento da IA.",
+        // FORK MIA (fusão v1.130 a v1.132, MIA-537): o editor do upstream abre na
+        // configuração simples, que desmonta a grade onde o horário mora.
+        texto: "Na aba Configuração, se a tela estiver na configuração simples, clique em Abrir configurações avançadas. Em Conversa com o cliente, desça até Horário de atendimento da IA.",
         tela: "/app/ai/agents/[id]",
         alvo: "horario-da-ia",
         retomaEm: 1,

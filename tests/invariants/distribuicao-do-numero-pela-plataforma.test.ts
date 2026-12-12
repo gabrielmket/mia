@@ -211,11 +211,34 @@ describe("9045 · a distribuição de um número pela plataforma", () => {
     }
   });
 
+  it("9187: a linha que o reset de um gestor deixou (9593) volta a carregar regra de gestor quando a plataforma grava", () => {
+    // O que o ramo de GESTOR da 9593 faz no reset: zera modo e destino, tira os
+    // responsáveis e marca a linha com `has_manager_rule = false` (a espera da IA
+    // e a fila ficam). Com a linha assim, a distribuição ignora a lista.
+    sql(`
+      update public.channel_routing_policies
+         set distribution_mode = null, default_assignee_user_id = null, has_manager_rule = false
+       where channel_session_id = '${NUMERO}';
+      delete from public.channel_routing_responsibles r
+       using public.channel_routing_policies p
+       where r.policy_id = p.id and p.channel_session_id = '${NUMERO}';
+    `);
+    const marca = () =>
+      lastLine(sql(`select has_manager_rule from public.channel_routing_policies where channel_session_id = '${NUMERO}';`));
+    expect(marca()).toBe("f");
+    const r = pelaPlataforma(TOKEN_VIVO, NUMERO, [BRUNO], { modo: "round_robin" });
+    expect(r.ok, r.saida).toBe(true);
+    expect(regraDe(NUMERO)).toBe(`round_robin|NULL|${BRUNO}`);
+    // Sem a 9187 a cópia (9045) deixava `false`: a lista acima ficaria gravada e ignorada.
+    expect(marca()).toBe("t");
+    expect(JSON.parse(r.saida)).toMatchObject({ has_manager_rule: true });
+  });
+
   it("`reset` apaga a regra do número: volta a valer a organização", () => {
     const r = pelaPlataforma(TOKEN_VIVO, NUMERO, [], { reset: true });
     expect(r.ok, r.saida).toBe(true);
     expect(regraDe(NUMERO)).toBe("SEM REGRA");
-    expect(JSON.parse(r.saida)).toMatchObject({ mode: "legacy_unconfigured", user_ids: [] });
+    expect(JSON.parse(r.saida)).toMatchObject({ mode: "legacy_unconfigured", user_ids: [], has_manager_rule: false });
   });
 
   it("o ator: token sem `implantar_configuracao`, revogado, vencido, ou de quem deixou de ser admin de plataforma, é recusado", () => {

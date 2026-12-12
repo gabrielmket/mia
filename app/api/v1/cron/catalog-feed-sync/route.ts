@@ -207,7 +207,10 @@ export async function sincronizarFontes(
       if (!leitura.ok) throw new Error(leitura.motivo);
 
       // FORK MIA (MIA-376) — o catálogo da empresa INTEIRO, página a página, na
-      // ordem de `id`. Antes era uma leitura só, sem `range`: o PostgREST corta
+      // ordem de `id`. Na v1.133 (#5606) o upstream consertou o mesmo defeito com
+      // `lerProdutosDoFeed` (por chave, sem teto); aqui fica a leitura do fork,
+      // que tem o teto de `PAGINAS_DO_CATALOGO` e falha fechada quando corta
+      // (fusão v1.132 a v1.133, MIA-579). A rota do feed usa a dele. Antes era uma leitura só, sem `range`: o PostgREST corta
       // em 1000 linhas sem avisar, e o produto fora da página pareceria novo
       // (gravado de novo, duplicado). Erro ou leitura cortada lança ANTES de
       // planejar: nada é escrito no catálogo, e a fonte registra a falha como

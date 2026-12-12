@@ -38,6 +38,7 @@ const estado = vi.hoisted(() => ({
 
 function cadeia(tabela: string) {
   const passo: Record<string, unknown> = {};
+  let depois: string | undefined;
   const registrar = (tipo: string) => (valor?: unknown) => {
     if (tipo === "insert" || tipo === "update" || tipo === "delete" || tipo === "upsert") {
       estado.escritas.push({ tabela, tipo, valor });
@@ -52,6 +53,10 @@ function cadeia(tabela: string) {
   let fatia: [number, number] | null = null;
   passo.range = (de: number, ate: number) => ((fatia = [de, ate]), passo);
   passo.eq = () => passo;
+  passo.gt = (_coluna: string, valor: string) => {
+    depois = valor;
+    return passo;
+  };
   passo.single = async () => ({ data: null, error: null });
   passo.maybeSingle = async () => ({ data: null, error: null });
   passo.then = (resolve: (v: unknown) => unknown) => {
@@ -59,8 +64,17 @@ function cadeia(tabela: string) {
     // A régua da organização operante lê `organizations` numa rodada com fonte:
     // nenhuma org parada neste duplo, e a lista vazia é o que ela devolve.
     if (tabela === "organizations") return Promise.resolve({ data: [], error: null }).then(resolve);
-    const produtos = fatia ? estado.produtos.slice(fatia[0], fatia[1] + 1) : estado.produtos;
-    return Promise.resolve({ data: produtos, error: null }).then(resolve);
+    // FORK MIA (MIA-376): a rota lê por `range` (a fatia pedida); a leitura por
+    // chave do upstream (`gt` + `limit`, `lerProdutosDoFeed`) fica para quem não
+    // pede fatia.
+    if (fatia) {
+      return Promise.resolve({ data: estado.produtos.slice(fatia[0], fatia[1] + 1), error: null }).then(resolve);
+    }
+    const produtos = estado.produtos as { id: string }[];
+    const pagina = produtos.filter((p) => !depois || p.id > depois)
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .slice(0, 1000);
+    return Promise.resolve({ data: pagina, error: null }).then(resolve);
   };
   return passo;
 }
@@ -151,6 +165,47 @@ describe("GET /api/v1/cron/catalog-feed-sync — o portão", () => {
 });
 
 describe("GET /api/v1/cron/catalog-feed-sync — a rodada", () => {
+  it("updates an existing feed product beyond the PostgREST row cap", async () => {
+    estado.portaoOcioso = false;
+    estado.fontes = [{
+      id: "fonte",
+      organization_id: ORG_ID,
+      url: "https://revenda.example/feed.json",
+      formato: "json",
+      mapeamento: {},
+    }];
+    const produtos = Array.from({ length: 1001 }, (_, i) => ({
+      id: `p-${String(i).padStart(4, "0")}`,
+      id_externo: `SKU-${i}`,
+      nome: "Carregador",
+      descricao: null,
+      preco_cents: 1000,
+      fotos: null,
+      quantidade: 1,
+      ativo: true,
+    }));
+    estado.produtos = produtos;
+    vi.mocked(buscarFeedDaUrl).mockResolvedValue({
+      ok: true,
+      texto: JSON.stringify(produtos.map((p, i) => ({
+        id: p.id_externo,
+        nome: p.nome,
+        preco: i === 1000 ? 12 : 10,
+      }))),
+    });
+    const { GET } = await import("@/app/api/v1/cron/catalog-feed-sync/route");
+
+    const res = await GET(pedido());
+
+    expect(res.status).toBe(200);
+    expect(await dadosDe(res)).toMatchObject({
+      fontes: [{ criados: 0, atualizados: 1, desativados: 0, inalterados: 1000 }],
+    });
+    expect(estado.escritas.filter((e) => e.tabela === "catalog_products")).toEqual([
+      { tabela: "catalog_products", tipo: "update", valor: { preco_cents: 1200 } },
+    ]);
+  });
+
   it("sincroniza a fonte ativa: cria, atualiza e desativa sem apagar", async () => {
     estado.portaoOcioso = false;
     estado.fontes = [

@@ -161,6 +161,14 @@ services:
       WHATSAPP_DEFAULT_ENGINE: NOWEB
       WAHA_DASHBOARD_ENABLED: "false"
       WHATSAPP_RESTART_ALL_SESSIONS: "True"
+      # FORK MIA (upstream v1.133, #5614): pasta e vida dos arquivos RECEBIDOS. O
+      # WAHA só lê WHATSAPP_FILES_*: sem as duas linhas ele gravava em
+      # /tmp/whatsapp-files do contêiner (o volume de /app/.media ficava vazio) e
+      # apagava cada arquivo em 180 s, menos que as tentativas do media-persist
+      # (2 + 4 + 8 + 16 min): a mídia de um lote virava waha_media_404. O
+      # `raio-x-leitor` fica com os 180 s dele (só transcreve áudio na hora).
+      WHATSAPP_FILES_FOLDER: /app/.media
+      WHATSAPP_FILES_LIFETIME: "3600"
     volumes:
       - waha-data:/app/.sessions
       - waha-media:/app/.media
